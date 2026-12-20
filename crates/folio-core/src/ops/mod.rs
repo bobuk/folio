@@ -1,0 +1,324 @@
+//! Operations (SPEC §2, §4; CM decisions 45, 165). `apply` is pure: it takes a document
+//! and returns the changed copy, or refuses and changes nothing. Every op carries its
+//! precondition: a block's content version, a message it answers, a suggestion's base.
+//! The person's ops with no base always apply to the current text (CM's rule).
+
+mod blocks;
+mod decisions;
+mod life;
+mod threads;
+
+use serde::{Deserialize, Serialize};
+
+use crate::error::{Error, Result};
+use crate::model::{
+    Attrs, Author, Content, ContentVersion, Document, MessageId, Section, SuggestionId, SuggestionStatus, ThreadId,
+    Tldr,
+};
+use crate::policy::Policy;
+
+/// A block to add.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NewBlock {
+    /// Stable id; the writer picks it (`p1`, `goal`, …).
+    pub id: String,
+    #[serde(default)]
+    pub section: Option<Section>,
+    #[serde(default)]
+    pub heading: Option<String>,
+    #[serde(default, skip_serializing_if = "Attrs::is_empty")]
+    pub attrs: Attrs,
+    #[serde(default)]
+    pub depends_on: Vec<String>,
+    pub content: Content,
+}
+
+/// Characters `start..end` of a block's text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CharRange {
+    pub start: usize,
+    pub end: usize,
+}
+
+/// What an op does.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case")]
+pub enum Kind {
+    /// The agent writes the whole document. Before the agent started, the person's
+    /// blocks stay and the agent's go to the end of their sections; after that it is
+    /// refused once the person added or changed a block, else it replaces all blocks.
+    Write {
+        tldr: Tldr,
+        blocks: Vec<NewBlock>,
+    },
+    /// The agent rewrites one block made on version `base`.
+    Revise {
+        block: String,
+        base: ContentVersion,
+        content: Content,
+        #[serde(default)]
+        depends_on: Option<Vec<String>>,
+        #[serde(default)]
+        heading: Option<String>,
+    },
+    /// Adds a block after `after` (at the end of its section when `None`).
+    Add {
+        #[serde(default)]
+        after: Option<String>,
+        block: NewBlock,
+    },
+    /// The person rewrites a text block, or the own answer of a decision.
+    Edit {
+        block: String,
+        #[serde(default)]
+        base: Option<ContentVersion>,
+        text: String,
+    },
+    /// Picks an option; code puts its text in.
+    Pick {
+        block: String,
+        option: usize,
+        #[serde(default)]
+        base: Option<ContentVersion>,
+    },
+    /// The person writes an own answer to a decision.
+    Own {
+        block: String,
+        text: String,
+        #[serde(default)]
+        base: Option<ContentVersion>,
+    },
+    /// Replaces the TL;DR.
+    Tldr {
+        tldr: Tldr,
+    },
+    /// Marks blocks seen; all blocks when the list is empty.
+    Seen {
+        #[serde(default)]
+        blocks: Vec<String>,
+    },
+    /// The person asks about some words of a block (the whole block with no range).
+    Ask {
+        #[serde(default)]
+        thread: Option<ThreadId>,
+        block: String,
+        #[serde(default)]
+        range: Option<CharRange>,
+        text: String,
+    },
+    /// The person goes on talking in a thread.
+    Reply {
+        thread: ThreadId,
+        text: String,
+    },
+    /// The agent answers; with `to`, that question, and a repeat is a no-op.
+    Answer {
+        thread: ThreadId,
+        #[serde(default)]
+        to: Option<MessageId>,
+        text: String,
+    },
+    /// The agent suggests a new text for the thread's words.
+    Suggest {
+        thread: ThreadId,
+        #[serde(default)]
+        id: Option<SuggestionId>,
+        #[serde(default)]
+        to: Option<MessageId>,
+        base: ContentVersion,
+        text: String,
+    },
+    /// The person accepts a suggestion made on `base`.
+    Accept {
+        suggestion: SuggestionId,
+        base: ContentVersion,
+    },
+    /// The person rejects a suggestion.
+    Reject {
+        suggestion: SuggestionId,
+    },
+    CloseThread {
+        thread: ThreadId,
+    },
+    ReopenThread {
+        thread: ThreadId,
+    },
+    /// Points a thread at other words of its block (the whole block with no range).
+    Reanchor {
+        thread: ThreadId,
+        #[serde(default)]
+        range: Option<CharRange>,
+    },
+    /// Done (CM: Accept), when nothing holds the document.
+    Done {
+        at: i64,
+    },
+    /// Back to open after Done.
+    Reopen,
+}
+
+/// An op with its author.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Op {
+    pub by: Author,
+    #[serde(flatten)]
+    pub kind: Kind,
+}
+
+impl Op {
+    pub fn person(kind: Kind) -> Op {
+        Op {
+            by: Author::Person,
+            kind,
+        }
+    }
+
+    pub fn agent(kind: Kind) -> Op {
+        Op {
+            by: Author::Agent,
+            kind,
+        }
+    }
+
+    pub fn daemon(kind: Kind) -> Op {
+        Op {
+            by: Author::Daemon,
+            kind,
+        }
+    }
+}
+
+/// The result of an applied op: the new document and what changed in it.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Changes {
+    pub document: Document,
+    /// Blocks the op changed itself (CM: their version grows).
+    pub touched: Vec<String>,
+    pub added: Vec<String>,
+    pub removed: Vec<String>,
+    /// Blocks newly marked `rewrite` because a choice they depend on changed.
+    pub marked_rewrite: Vec<String>,
+    /// The words of the document changed (CM: the planned Ticket goes).
+    pub text_changed: bool,
+    /// A repeat that changed nothing; the revision did not grow.
+    pub noop: bool,
+}
+
+/// Applies `op` to a copy of `doc`.
+pub fn apply(doc: &Document, op: Op, policy: &Policy) -> Result<Changes> {
+    check_rights(&op, policy)?;
+    check_state(doc, &op.kind)?;
+    let mut c = Changes {
+        document: doc.clone(),
+        ..Changes::default()
+    };
+    let by = op.by;
+    match op.kind {
+        Kind::Write { tldr, blocks } => c.write(tldr, blocks, policy)?,
+        Kind::Revise {
+            block,
+            base,
+            content,
+            depends_on,
+            heading,
+        } => c.revise(&block, base, content, depends_on, heading, policy)?,
+        Kind::Add { after, block } => {
+            c.insert(after.as_deref(), block, by, policy)?;
+            c.text_changed = true;
+        }
+        Kind::Edit { block, base, text } => c.edit(&block, base, text)?,
+        Kind::Pick { block, option, base } => c.pick(&block, option, base, by)?,
+        Kind::Own { block, text, base } => c.own(&block, text, base)?,
+        Kind::Tldr { tldr } => {
+            c.document.tldr = tldr;
+            c.text_changed = true;
+        }
+        Kind::Seen { blocks } => c.seen(&blocks),
+        Kind::Ask {
+            thread,
+            block,
+            range,
+            text,
+        } => c.ask(thread, &block, range, text)?,
+        Kind::Reply { thread, text } => c.say(&thread, Author::Person, None, text)?,
+        Kind::Answer { thread, to, text } => c.say(&thread, Author::Agent, to, text)?,
+        Kind::Suggest {
+            thread,
+            id,
+            to,
+            base,
+            text,
+        } => c.suggest(&thread, id, to, base, text)?,
+        Kind::Accept { suggestion, base } => c.accept(&suggestion, base)?,
+        Kind::Reject { suggestion } => c.reject(&suggestion)?,
+        Kind::CloseThread { thread } => c.set_thread_state(&thread, true)?,
+        Kind::ReopenThread { thread } => c.set_thread_state(&thread, false)?,
+        Kind::Reanchor { thread, range } => c.reanchor(&thread, range)?,
+        Kind::Done { at } => c.done(at, policy)?,
+        Kind::Reopen => c.reopen()?,
+    }
+    c.finish();
+    Ok(c)
+}
+
+/// Who may do what (CM decision 45 and the Analyst's rights).
+fn check_rights(op: &Op, policy: &Policy) -> Result<()> {
+    use Kind::*;
+    let ok = match op.by {
+        Author::Person => !matches!(
+            op.kind,
+            Write { .. } | Revise { .. } | Tldr { .. } | Answer { .. } | Suggest { .. }
+        ),
+        Author::Agent => match op.kind {
+            Done { .. } => policy.agent_may_finish,
+            Write { .. } | Revise { .. } | Add { .. } | Pick { .. } | Tldr { .. } | Answer { .. } | Suggest { .. } => {
+                true
+            }
+            CloseThread { .. } | ReopenThread { .. } | Reanchor { .. } => true,
+            _ => false,
+        },
+        Author::Daemon => matches!(op.kind, Done { .. } | Reopen),
+    };
+    if ok {
+        Ok(())
+    } else {
+        Err(Error::refused(
+            "rights",
+            format!("{:?} may not do this", op.by).to_lowercase(),
+        ))
+    }
+}
+
+/// A done document takes only `seen` and `reopen`.
+fn check_state(doc: &Document, kind: &Kind) -> Result<()> {
+    match kind {
+        Kind::Seen { .. } | Kind::Reopen => Ok(()),
+        Kind::Done { .. } if doc.done() => Err(Error::refused("done.already", "the document is done already")),
+        _ if doc.done() => Err(Error::refused("done", "the document is done; reopen it first")),
+        _ => Ok(()),
+    }
+}
+
+impl Changes {
+    /// Proposed suggestions whose block moved on go stale; the revision grows.
+    fn finish(&mut self) {
+        if self.noop {
+            return;
+        }
+        let versions: Vec<(String, ContentVersion)> = self
+            .document
+            .blocks
+            .iter()
+            .map(|b| (b.id.clone(), b.content_version()))
+            .collect();
+        for t in &mut self.document.threads {
+            let now = versions.iter().find(|(id, _)| id == t.block()).map(|(_, v)| *v);
+            for s in &mut t.suggestions {
+                if s.status == SuggestionStatus::Proposed && now != Some(s.base) {
+                    s.status = SuggestionStatus::Stale;
+                }
+            }
+        }
+        self.document.revision += 1;
+    }
+}

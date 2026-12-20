@@ -1,0 +1,74 @@
+{
+  "request": 1,
+  "version": 2,
+  "tldr": {
+    "decided": "Доска в SQLite",
+    "from_you": null,
+    "risk": null
+  },
+  "blocks": [
+    {
+      "id": "goal",
+      "section": "goal",
+      "version": 1,
+      "author": "analyst",
+      "depends_on": [],
+      "rewrite": false,
+      "seen": false,
+      "content": {
+        "kind": "text",
+        "text": "Хранить Доску в SQLite."
+      }
+    },
+    {
+      "id": "where",
+      "section": "what_we_do",
+      "version": 1,
+      "author": "analyst",
+      "depends_on": [],
+      "rewrite": false,
+      "seen": false,
+      "content": {
+        "kind": "decision",
+        "question": "Где?",
+        "options": [
+          {
+            "label": "SQLite",
+            "text": "В SQLite."
+          },
+          {
+            "label": "Файлы",
+            "text": "В файлах."
+          }
+        ],
+        "chosen": 0,
+        "own": null,
+        "recommended": 0,
+        "reason": "одна база",
+        "decided_by": "analyst",
+        "waits": "scope",
+        "product": false
+      }
+    }
+  ],
+  "comments": [
+    {
+      "id": 1,
+      "anchor": {
+        "block": "goal",
+        "start": 0,
+        "end": 7,
+        "quote": "Хранить"
+      },
+      "thread": [
+        {
+          "author": "person",
+          "text": "А журнал?"
+        }
+      ]
+    }
+  ],
+  "state": {
+    "state": "open"
+  }
+}

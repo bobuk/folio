@@ -1,0 +1,100 @@
+---
+source: crates/folio-core/tests/done.rs
+expression: d
+---
+{
+  "meta": {
+    "title": null,
+    "state": "done",
+    "done_at": 1766000000
+  },
+  "revision": 5,
+  "tldr": {
+    "decided": "Drafts in SQLite.",
+    "from_you": null,
+    "risk": null
+  },
+  "blocks": [
+    {
+      "id": "goal",
+      "section": "goal",
+      "heading": null,
+      "author": "agent",
+      "depends_on": [],
+      "rewrite": false,
+      "seen": false,
+      "content": {
+        "kind": "text",
+        "text": "Keep Drafts."
+      }
+    },
+    {
+      "id": "store",
+      "section": "what",
+      "heading": null,
+      "author": "person",
+      "depends_on": [],
+      "rewrite": false,
+      "seen": true,
+      "content": {
+        "kind": "decision",
+        "question": "Where do drafts live?",
+        "options": [
+          {
+            "label": "a",
+            "text": "Drafts live in the Board database."
+          },
+          {
+            "label": "b",
+            "text": "Drafts live in files."
+          }
+        ],
+        "chosen": 1,
+        "own": null,
+        "recommended": 0,
+        "reason": "one store",
+        "decided_by": "person",
+        "confirmed_at": "82766c66789d3d94570a2573cab1049a",
+        "waits": "irreversible",
+        "product": true
+      }
+    },
+    {
+      "id": "p1",
+      "section": "what",
+      "heading": null,
+      "author": "agent",
+      "depends_on": [
+        "store"
+      ],
+      "rewrite": false,
+      "seen": false,
+      "content": {
+        "kind": "text",
+        "text": "A file per Draft."
+      }
+    }
+  ],
+  "threads": [
+    {
+      "id": "t0001",
+      "anchor": {
+        "block": "goal",
+        "quote": "Drafts",
+        "prefix": "Keep ",
+        "suffix": ".",
+        "start": 5,
+        "end": 11
+      },
+      "state": "open",
+      "messages": [
+        {
+          "id": "t0001.1",
+          "author": "person",
+          "text": "which drafts?",
+          "in_reply_to": null
+        }
+      ]
+    }
+  ]
+}

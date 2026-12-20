@@ -1,0 +1,19 @@
+{
+  "request": 1,
+  "draft_version": 3,
+  "tldr": {
+    "decided": "Drafts in SQLite.",
+    "from_you": null,
+    "risk": null
+  },
+  "decisions": [
+    {
+      "block": "store",
+      "question": "Where do drafts live?",
+      "answer": "Drafts live in SQLite, ops in a log.",
+      "decided_by": "person",
+      "product": true
+    }
+  ],
+  "markdown": "**TL;DR.** Drafts in SQLite.\n\n## Goal\n\nKeep Drafts.\n\n## What we do\n\nDrafts live in SQLite, ops in a log.\n\nA table per Draft.\n\n## Bounds\n\nNo web.\n"
+}

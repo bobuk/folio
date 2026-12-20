@@ -1,0 +1,86 @@
+{
+  "request": 1,
+  "version": 3,
+  "tldr": {
+    "decided": "Drafts in SQLite.",
+    "from_you": null,
+    "risk": null
+  },
+  "blocks": [
+    {
+      "id": "goal",
+      "section": "goal",
+      "version": 1,
+      "author": "analyst",
+      "depends_on": [],
+      "rewrite": false,
+      "seen": false,
+      "content": {
+        "kind": "text",
+        "text": "Keep Drafts."
+      }
+    },
+    {
+      "id": "store",
+      "section": "what_we_do",
+      "version": 2,
+      "author": "person",
+      "depends_on": [],
+      "rewrite": false,
+      "seen": true,
+      "content": {
+        "kind": "decision",
+        "question": "Where do drafts live?",
+        "options": [
+          {
+            "label": "SQLite",
+            "text": "Drafts live in the Board database."
+          },
+          {
+            "label": "Files",
+            "text": "Drafts live in files."
+          }
+        ],
+        "chosen": 0,
+        "own": "Drafts live in SQLite, ops in a log.",
+        "recommended": 0,
+        "reason": "one store",
+        "decided_by": "person",
+        "waits": "irreversible",
+        "product": true
+      }
+    },
+    {
+      "id": "p1",
+      "section": "what_we_do",
+      "version": 1,
+      "author": "analyst",
+      "depends_on": [
+        "store"
+      ],
+      "rewrite": true,
+      "seen": false,
+      "content": {
+        "kind": "text",
+        "text": "A table per Draft."
+      }
+    },
+    {
+      "id": "b1",
+      "section": "bounds",
+      "version": 1,
+      "author": "person",
+      "depends_on": [],
+      "rewrite": false,
+      "seen": true,
+      "content": {
+        "kind": "text",
+        "text": "No web."
+      }
+    }
+  ],
+  "comments": [],
+  "state": {
+    "state": "open"
+  }
+}

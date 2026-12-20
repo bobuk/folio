@@ -1,0 +1,58 @@
+---
+source: crates/folio-core/tests/done.rs
+expression: d.outcome()
+---
+{
+  "revision": 5,
+  "title": null,
+  "state": "done",
+  "done_at": 1766000000,
+  "tldr": {
+    "decided": "Drafts in SQLite.",
+    "from_you": null,
+    "risk": null
+  },
+  "blocks": [
+    {
+      "id": "goal",
+      "section": "goal",
+      "heading": null,
+      "text": "Keep Drafts."
+    },
+    {
+      "id": "store",
+      "section": "what",
+      "heading": null,
+      "text": "Drafts live in files."
+    },
+    {
+      "id": "p1",
+      "section": "what",
+      "heading": null,
+      "text": "A file per Draft."
+    }
+  ],
+  "decisions": [
+    {
+      "block": "store",
+      "question": "Where do drafts live?",
+      "choice": {
+        "kind": "option",
+        "index": 1,
+        "label": "b"
+      },
+      "answer": "Drafts live in files.",
+      "decided_by": "person",
+      "product": true
+    }
+  ],
+  "suggestions": [],
+  "open_threads": [
+    {
+      "id": "t0001",
+      "block": "goal",
+      "quote": "Drafts",
+      "question": "which drafts?"
+    }
+  ]
+}
