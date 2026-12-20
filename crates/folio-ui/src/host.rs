@@ -3,6 +3,7 @@
 //! file host lives in `folio`, CM's in CM.app.
 
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use folio_core::{Changes, Document, Error, MessageId, Op, Policy, Readiness, apply};
@@ -55,6 +56,12 @@ pub trait Host: 'static {
     fn look(&self) -> Option<Saved> {
         None
     }
+    /// The folder the document's relative paths start from (`src/x.rs:12` in the words): a
+    /// press on one opens that file with the system's opener, unless the host's
+    /// [`crate::Parts::open_link`] took it. `None`: such a press opens nothing.
+    fn files_root(&self) -> Option<PathBuf> {
+        None
+    }
 }
 
 /// A host in memory, for tests and the demo. Clones share one document.
@@ -69,6 +76,7 @@ struct Inner {
     agent: AgentStatus,
     conflict: Option<String>,
     look: Option<Saved>,
+    root: Option<PathBuf>,
     applied: Vec<Op>,
     watchers: Vec<Notify>,
 }
@@ -82,6 +90,7 @@ impl MemoryHost {
                 agent: AgentStatus::default(),
                 conflict: None,
                 look: None,
+                root: None,
                 applied: Vec::new(),
                 watchers: Vec::new(),
             })),
@@ -135,6 +144,12 @@ impl MemoryHost {
         self.change(|i| i.conflict = conflict);
     }
 
+    /// The folder the document's relative paths start from.
+    pub fn with_files_root(self, root: impl Into<PathBuf>) -> MemoryHost {
+        self.lock().root = Some(root.into());
+        self
+    }
+
     /// CM's look changed (the person picked another theme in CM's Settings).
     pub fn set_look(&self, look: Option<Saved>) {
         self.change(|i| i.look = look);
@@ -167,6 +182,10 @@ impl Host for MemoryHost {
 
     fn look(&self) -> Option<Saved> {
         self.lock().look.clone()
+    }
+
+    fn files_root(&self) -> Option<PathBuf> {
+        self.lock().root.clone()
     }
 }
 

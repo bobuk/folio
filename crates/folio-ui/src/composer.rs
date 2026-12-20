@@ -47,6 +47,10 @@ pub fn take_selection(s: &mut Window, c: &SelectionChange, tx: &mut Tx) {
     let Some((block, hint)) = block_of(first.path(), d) else {
         return;
     };
+    // The word a double click selects, when the click opened the block's editor.
+    if s.editor.as_ref().is_some_and(|e| e.block == block) {
+        return;
+    }
     let mine: Vec<_> = picked
         .iter()
         .filter(|t| block_of(t.path(), d).is_some_and(|(b, _)| b == block))

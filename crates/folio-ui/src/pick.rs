@@ -3,8 +3,9 @@
 //! (`draft/pick.rs`), open in the text instead of a popover.
 
 use folio_core::{Author, Block, Decision, WaitReason};
-use rune::{El, col, el, row, text};
+use rune::{El, Tx, col, el, row, text};
 
+use crate::edit::{self, Writes};
 use crate::icons;
 use crate::look::Look;
 use crate::win::Window;
@@ -67,26 +68,7 @@ pub fn decision(s: &Window, b: &Block, dec: &Decision, look: Look) -> El {
             look,
         ));
     }
-    if let Some(own) = &dec.own {
-        list = list.child(
-            row()
-                .w_full()
-                .gap(6.0)
-                .px(8.0)
-                .py(6.0)
-                .radius(6.0)
-                .fill(k.c.layer_02)
-                .child(check(true, look))
-                .child(
-                    text(own)
-                        .font(k.ty.small)
-                        .color(k.c.text_base)
-                        .wrap()
-                        .grow(1.0)
-                        .min_w(0.0),
-                ),
-        );
-    }
+    list = list.child(own(b, dec, look));
     if !dec.reason.is_empty() {
         list = list.child(
             text(&dec.reason)
@@ -99,6 +81,9 @@ pub fn decision(s: &Window, b: &Block, dec: &Decision, look: Look) -> El {
         );
     }
     c = c.child(list);
+    if let Some(e) = s.editor_on(&b.id, Writes::Own) {
+        return c.child(edit::editor(s, e, dec.own.clone(), look));
+    }
     if let Some(e) = s.error.as_ref().filter(|e| e.at.as_deref() == Some(&b.id)) {
         c = c.child(
             text(&e.text)
@@ -190,6 +175,40 @@ fn option(b: &Block, i: usize, label: &str, words: &str, chosen: bool, recommend
         .child(head)
         .child(text(words).font(k.ty.text_xsmall).color(k.c.text_muted).wrap().pl(18.0))
         .on_press(move |s: &mut Window| s.pick(&id, i))
+}
+
+/// The row of the own answer (CM's «Свой вариант…»): the answer with a check when there is
+/// one; a press opens its field.
+fn own(b: &Block, dec: &Decision, look: Look) -> El {
+    let k = look.k;
+    let (words, color) = match &dec.own {
+        Some(own) => (own.clone(), k.c.text_base),
+        None => (look.tr("own_more"), k.c.text_muted),
+    };
+    let mut r = row()
+        .key(format!("own-{}", b.id))
+        .w_full()
+        .gap(6.0)
+        .items_center()
+        .px(8.0)
+        .py(6.0)
+        .radius(6.0)
+        .fill(if dec.own.is_some() {
+            k.c.layer_02
+        } else {
+            rune::Color::TRANSPARENT
+        })
+        .cursor(rune::Cursor::Pointer)
+        .label(look.tr("own_label"))
+        .child(check(dec.own.is_some(), look));
+    if dec.own.is_some() {
+        r = r.child(el().size(0.0, 0.0).key(format!("own-chosen-{}", b.id)));
+    }
+    let id = b.id.clone();
+    r.child(text(words).font(k.ty.small).color(color).wrap().grow(1.0).min_w(0.0))
+        .on_press(move |s: &mut Window, tx: &mut Tx| {
+            s.open_editor(&id, Writes::Own, tx);
+        })
 }
 
 /// A check mark for the current row, or the same room empty.

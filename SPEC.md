@@ -204,6 +204,22 @@ Exit codes: 0 ok, 2 bad usage, 3 not found, 4 refused, 5 precondition failed, 6 
   `look.files`, `look.lang`), and restyles live when they change; with no CM: CM's default theme, the
   system's mode, 13 pt. `folio open --theme ID --mode light|dark|system --size N` override.
 - ⌘Enter sends, ⌘W closes, ⌘D Done.
+- The person's own words in place: a double click on a text block's words opens its editor, «Свой
+  вариант…» under a decision's options opens the field of an own answer; ⌘Enter saves (Edit or Own on
+  the version the field opened on), Esc closes. A block changed meanwhile keeps the typed words and
+  shows its new ones; a second save writes over them.
+- Links in the words: written links, `path:line` (`src/x.rs:12`, `a/b.md:3-9`, also in backticks;
+  CM's files#04 rule: the last part has an extension that starts with a letter) and a path in
+  backticks (`crates/x/y.rs`). A press goes to the host's `Parts::open_link`; else a written link
+  opens in the browser and a place opens with the system's opener from `Host::files_root` (the file
+  host: the nearest folder up with `.git` or `.jj`, else the document's folder).
+- A host adds its own parts without touching folio's tree: `Window::with_parts(impl Parts)`
+  (`run_with_parts`). `Parts` has a default for each of: `header` (above the title), `after_tldr`
+  (after the TL;DR and preamble), `side` (a column right of the text; `scroll_to(tx, block)` takes
+  the page to a block), `under_block` (under a block's words, before its threads), `action` and
+  `done_line` (the footer's main action in place of «Готово» / «Открыть снова», and the words after
+  Done), `overlay` (over the page), `on_key` (before folio's keys), `open_link`, `start` (the
+  window's waker) and `poll` (after folio's). With no parts the window is folio's own.
 - Ported from `crates/cm-app/src/draft/` (selection comments, anchors, blocks, pick, rail).
 
 ## 8. Order of work

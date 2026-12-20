@@ -71,7 +71,11 @@ fn message(id: &str, who: &str, words: &str, look: Look) -> El {
     let words = words.trim();
     let style = MarkdownStyle::from_kit(k).body_font(k.ty.small).text(k.c.text_base);
     let plain = !words.contains('\n') && !words.starts_with(['-', '*', '#', '>', '`', '|', '+']);
-    let md = |t: String| Markdown::new(t).style(style.clone()).build(k).w_full();
+    let md = |t: String| {
+        crate::links::wire(Markdown::new(t).style(style.clone()), look.accent)
+            .build(k)
+            .w_full()
+    };
     if plain {
         return md(format!("{who}: {words}")).key(format!("msg-{id}"));
     }

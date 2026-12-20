@@ -19,5 +19,6 @@ rune-theme-opencode = { git = "https://github.com/anomalyco/rune", rev = "8cad1e
 similar = "2.7.0"
 
 [dev-dependencies]
+insta.workspace = true
 proptest.workspace = true
 rstest.workspace = true

@@ -2,7 +2,8 @@
 //! functions of [`crate::host`]. It watches the file, its `.folio/` folder (events, status,
 //! conflicts) and tells the window after its own writes. It gives the window CM.app's look
 //! from CM's prefs file (read only) and watches that file too, so the window restyles when the
-//! person picks another theme in CM's Settings.
+//! person picks another theme in CM's Settings. A `path:line` in the words opens from the
+//! project the file is in ([`files_root`]).
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -113,6 +114,10 @@ impl Host for FileHost {
         out.map(|a| a.changes).map_err(to_core)
     }
 
+    fn files_root(&self) -> Option<PathBuf> {
+        files_root(&self.paths.file)
+    }
+
     fn look(&self) -> Option<Saved> {
         let prefs = self.prefs.as_deref()?;
         let now = stamp(prefs);
@@ -170,6 +175,16 @@ impl Host for FileHost {
     }
 }
 
+/// Where the relative paths of a document start: the project it is in (the nearest folder up
+/// with `.git` or `.jj`), else its own folder.
+pub fn files_root(file: &Path) -> Option<PathBuf> {
+    let dir = file.parent()?;
+    let project = dir
+        .ancestors()
+        .find(|d| d.join(".git").exists() || d.join(".jj").exists());
+    Some(project.unwrap_or(dir).to_path_buf())
+}
+
 /// Watches CM's prefs file: its folder (CM replaces the file by a rename), by its contents (a
 /// poll compares times in whole seconds; the person may switch twice in one). A CM installed
 /// later is not seen until the window opens again.
@@ -193,4 +208,25 @@ fn prefs_watcher(prefs: &Path, watchers: Arc<Mutex<Vec<Notify>>>) -> Option<noti
 /// the same folder: /private/var for /var).
 fn same_file(a: &Path, b: &Path) -> bool {
     a.file_name() == b.file_name() && a.parent().and_then(Path::file_name) == b.parent().and_then(Path::file_name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn relative_paths_start_from_the_nearest_project_of_the_file() {
+        let tmp = tempfile::tempdir().unwrap();
+        let plans = tmp.path().join("app/docs/plans");
+        std::fs::create_dir_all(&plans).unwrap();
+        std::fs::create_dir(tmp.path().join(".git")).unwrap();
+        let file = plans.join("plan.md");
+        assert_eq!(files_root(&file), Some(tmp.path().to_path_buf()));
+        std::fs::create_dir(tmp.path().join("app/.jj")).unwrap();
+        assert_eq!(
+            files_root(&file),
+            Some(tmp.path().join("app")),
+            "not the nearest project"
+        );
+    }
 }

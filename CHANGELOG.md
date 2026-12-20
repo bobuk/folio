@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+- folio-ui: a host's own parts without tree surgery: the `Parts` trait (`header`, `after_tldr`,
+  `side`, `under_block`, `action`, `done_line`, `overlay`, `on_key`, `open_link`, `start`,
+  `poll`, each with a default that adds nothing), `Window::with_parts`, `run_with_parts`,
+  `scroll_to(tx, block)` and `block_key`; `Look` is exported. With no parts the window keeps its
+  keyed parts (a snapshot of the key tree taken before the change).
+- folio-ui: edit a text block in place (double click; ⌘Enter or «Сохранить ⌘↵», Esc or «Отмена»)
+  as Op Edit on the version it opened on; a stale base keeps the typed words, shows the block's
+  new words, and the next save writes over them. `Window::open_editor`, `save_editor`,
+  `close_editor`, `op_result`.
+- folio-ui: an own answer in a decision: the «Свой вариант…» row opens a field that sends Op Own on
+  the decision's version; the own answer shows checked in that row.
+- folio-ui: links in the words: `path:line` and a path in backticks (CM's files#04 rule, `links`:
+  `FileRef`, `Link`, `find`, `code_place`) found by rune's Markdown without changing the source;
+  a press goes to `Parts::open_link`, else a written link opens in the browser and a place opens
+  with the system's opener from the new `Host::files_root` (`MemoryHost::with_files_root`).
+- folio: the file host's `files_root` is the nearest folder up with `.git` or `.jj`, else the
+  document's folder.
+
 - folio-look: CM.app's theme system as a crate (ported from `cm-app`: `theme.rs`,
   `theme_import.rs`, `theme_mode.rs`, `theme_size.rs`, the read and write of `look_state.rs`):
   13 built-in themes, light and dark, with their names in Russian, English and Ukrainian; CM

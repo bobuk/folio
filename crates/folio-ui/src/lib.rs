@@ -8,14 +8,20 @@
 //! ```
 //!
 //! Keys: ⌘Enter sends a question or a reply, ⌘W closes, ⌘D is «Готово».
+//!
+//! A host adds its own parts (a header, a side column, its footer action, an overlay, keys,
+//! links) through [`Parts`] and [`Window::with_parts`]; with none the window is folio's own.
 
 pub mod anchor;
 mod blocks;
 mod composer;
+pub mod edit;
 pub mod host;
 mod icons;
+pub mod links;
 pub mod look;
 mod marks;
+mod parts;
 mod pick;
 pub mod sample;
 pub mod status;
@@ -27,10 +33,13 @@ pub mod win;
 
 use rune::{App, AppSpec, KeyEvent, Tx};
 
+pub use edit::{Editor, Writes};
 pub use folio_look;
 pub use folio_look::{Mode, Saved, ThemeId};
 pub use host::{AgentStatus, Host, MemoryHost, Notify, Snapshot, Working};
-pub use look::LookChoice;
+pub use links::{FileRef, Link};
+pub use look::{Look, LookChoice};
+pub use parts::{NoParts, Parts, block_key, scroll_to};
 pub use texts::Lang;
 pub use view::holds;
 pub use win::{Composer, Options, Shown, Window};
@@ -48,8 +57,12 @@ pub fn spec() -> AppSpec<Window> {
     }
 }
 
-/// ⌘W closes, ⌘D is Done (only when nothing holds it).
+/// The host's keys first ([`Parts::on_key`]); then ⌘W closes, ⌘D is Done (only when nothing
+/// holds it).
 pub fn on_key(s: &mut Window, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    if s.parts().on_key(s, ev, tx) {
+        return true;
+    }
     if ev.is_command('w') {
         tx.close_window();
         return true;
@@ -66,6 +79,13 @@ pub fn on_key(s: &mut Window, ev: &KeyEvent, tx: &mut Tx) -> bool {
 /// dark|light`) from the process's arguments.
 pub fn run(host: impl Host, options: Options) {
     App::new(spec()).init(move || Window::new(host, options)).run();
+}
+
+/// [`run`] with a host's own parts.
+pub fn run_with_parts(host: impl Host, options: Options, parts: impl Parts) {
+    App::new(spec())
+        .init(move || Window::new(host, options).with_parts(parts))
+        .run();
 }
 
 /// [`run`] for a program with flags of its own: Rune reads none from the process's arguments.

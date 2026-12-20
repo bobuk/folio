@@ -1,86 +1,12 @@
-//! The window headless over a MemoryHost (in the style of CM.app's Draft tests): every test
-//! builds its own host and runtime, with a frame clock that only moves forward.
+//! folio's standalone window: every part of the sample, questions, picks, Done, reloads,
+//! suggestions, replies, marks, keys and CM's look.
 
-use folio_core::{Author, CharRange, Content, Kind, MessageId, Op, Policy, ThreadId};
-use folio_ui::{Host, MemoryHost, Options, Window, sample};
-use rune::{App, Env, Key, KeyEvent, Mods, Runtime};
+mod common;
 
-const SIZE: (f32, f32) = (980.0, 2600.0);
-
-/// A fixed clock: the statuses read it.
-fn clock() -> i64 {
-    1_000_000
-}
-
-struct Win {
-    rt: Runtime<Window>,
-    host: MemoryHost,
-    t: f64,
-}
-
-fn window() -> Win {
-    let host = MemoryHost::new(sample::document(), Policy::standalone());
-    let h = host.clone();
-    let mut rt = App::new(folio_ui::spec())
-        .init(move || Window::with_clock(h, Options::default(), clock))
-        .headless_runtime(SIZE, Env::new(true, 1.0));
-    rt.frame(0.0);
-    let mut w = Win { rt, host, t: 0.0 };
-    w.settle();
-    w
-}
-
-fn tid(n: u32) -> ThreadId {
-    ThreadId::from_number(n).unwrap()
-}
-
-impl Win {
-    /// Lets motion finish (new elements take presses only once they are in).
-    fn settle(&mut self) {
-        self.t += 2.0;
-        self.rt.frame(self.t);
-    }
-
-    fn has(&self, key: &str) -> bool {
-        self.rt.find(key).is_some()
-    }
-
-    fn disabled(&self, key: &str) -> bool {
-        let els = self.rt.elements();
-        let e = els.iter().find(|e| e.key.as_deref() == Some(key));
-        e.unwrap_or_else(|| panic!("no element `{key}`")).disabled
-    }
-
-    fn press(&mut self, key: &str) {
-        self.settle();
-        let (x, y) = self.rt.find(key).unwrap_or_else(|| panic!("no element `{key}`"));
-        self.rt.pointer_down(x, y);
-        self.rt.pointer_up(x, y);
-        self.settle();
-    }
-
-    fn cmd(&mut self, key: Key) {
-        let mods = Mods {
-            cmd: true,
-            ..Default::default()
-        };
-        self.rt.key(KeyEvent { key, mods });
-        self.settle();
-    }
-
-    /// Types into the focused field, as the person does.
-    fn type_text(&mut self, t: &str) {
-        self.rt.key(KeyEvent {
-            key: Key::Text(t.into()),
-            mods: Mods::default(),
-        });
-        self.settle();
-    }
-
-    fn last_op(&self) -> Option<Op> {
-        self.host.applied().last().cloned()
-    }
-}
+use common::*;
+use folio_core::{Author, CharRange, Content, Kind, MessageId, Op};
+use folio_ui::{Host, sample};
+use rune::Key;
 
 #[test]
 fn the_window_shows_every_part_of_the_document() {

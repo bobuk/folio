@@ -1,12 +1,14 @@
-//! One block: its heading, its words as Markdown (or a decision's option rows), the threads on
-//! it, and a mark on the margin when it changed or an answer came since the person looked. A
-//! press on a marked block marks it looked at.
+//! One block: its heading, its words as Markdown (or a decision's option rows), the host's
+//! part under it, the threads on it, and a mark on the margin when it changed or an answer came
+//! since the person looked. A press on a marked block marks it looked at; a double click on a
+//! text block's words opens its editor ([`crate::edit`]).
 
 use folio_core::{Author, Block, Content, Resolution, byte_range};
 use rune::{Color, El, Tx, col, el, row, text};
 use rune_kit::markdown::Highlight;
 use rune_kit::{Badge, BadgeVariant, Button, ButtonVariant, ControlSize, Markdown, MarkdownStyle};
 
+use crate::edit::{self, Writes};
 use crate::look::Look;
 use crate::win::Window;
 use crate::{composer, pick, threads};
@@ -47,7 +49,10 @@ pub fn block(s: &Window, b: &Block, look: Look) -> El {
         .build(k)
         .key(format!("ask-{}", b.id));
     let content = match &b.content {
-        Content::Text { text } => words(s, b, text, k.c.text_base, look),
+        Content::Text { text } => match s.editor_on(&b.id, Writes::Text) {
+            Some(e) => edit::editor(s, e, Some(text.clone()), look),
+            None => editable(words(s, b, text, k.c.text_base, look), &b.id, look),
+        },
         Content::Decision(dec) => pick::decision(s, b, dec, look),
     };
     // A block with no heading starts with its words, as in CM's Draft; «Спросить» stands
@@ -62,6 +67,9 @@ pub fn block(s: &Window, b: &Block, look: Look) -> El {
             .child(col().grow(1.0).min_w(0.0).child(content))
             .child(ask)
     };
+    // Keyed, so a press on the words keeps its path when the mark above it goes: the first
+    // click of a double click marks the block looked at, the second still opens the editor.
+    let head = head.key(format!("top-{}", b.id));
     // A changed block, or one with a new answer, has an accent edge on its left (CM decision
     // 45); the rest keep the same room.
     let why = mark(b, fresh, look);
@@ -78,6 +86,9 @@ pub fn block(s: &Window, b: &Block, look: Look) -> El {
             .child(el().size(0.0, 0.0).key(format!("mark-{}", b.id)));
     }
     c = c.child(head);
+    if let Some(p) = s.parts().under_block(s, b, look) {
+        c = c.child(p);
+    }
     for t in mine {
         c = c.child(threads::thread(s, t, look));
     }
@@ -130,11 +141,22 @@ pub fn words(s: &Window, b: &Block, t: &str, color: Color, look: Look) -> El {
     {
         marks.push((r, Highlight::new().bg(look.accent.alpha(0.3)).radius(3.0)));
     }
-    Markdown::new(t.to_owned())
+    let md = Markdown::new(t.to_owned())
         .selectable(true)
         .style(style)
-        .highlights(marks)
+        .highlights(marks);
+    crate::links::wire(md, look.accent)
         .build(k)
         .key(format!("{WORDS}{}", b.id))
         .w_full()
+}
+
+/// A text block's words: a double click opens its editor (CM's Draft has no «Edit» button).
+fn editable(words: El, id: &str, look: Look) -> El {
+    let id = id.to_owned();
+    words
+        .help(look.tr("edit_help"))
+        .on_double_press(move |s: &mut Window, tx: &mut Tx| {
+            s.open_editor(&id, Writes::Text, tx);
+        })
 }

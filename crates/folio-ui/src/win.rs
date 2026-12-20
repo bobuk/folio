@@ -4,6 +4,7 @@
 
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -12,8 +13,11 @@ use rune::{TextEdit, TextMark, Tx, Waker};
 
 use folio_look::Saved;
 
+use crate::edit::Editor;
 use crate::host::{Host, Snapshot};
+use crate::links::Link;
 use crate::look::LookChoice;
+use crate::parts::{NoParts, Parts};
 use crate::texts::{self, Lang};
 
 /// How the window starts.
@@ -56,6 +60,8 @@ pub fn now_secs() -> i64 {
 
 pub struct Window {
     host: Box<dyn Host>,
+    /// The host's own parts of the window ([`Parts`]); none for the standalone window.
+    parts: Rc<dyn Parts>,
     pub options: Options,
     pub snap: Snapshot,
     /// CM's look as the host gave it last; CM's defaults when it gives none.
@@ -68,6 +74,8 @@ pub struct Window {
     /// The clock; tests set their own.
     pub clock: fn() -> i64,
     pub composer: Option<Composer>,
+    /// The person's own words being written on a block: its text, or a decision's own answer.
+    pub editor: Option<Editor>,
     /// Reply fields by thread, kept while typed.
     pub replies: BTreeMap<ThreadId, TextEdit>,
     /// Closed threads the person unfolded.
@@ -78,7 +86,7 @@ pub struct Window {
     /// The last selection box the view saw; the selection handler reads it.
     pub last_rect: Cell<Option<[f32; 4]>>,
     /// Takes keys typed while no field is open (a field closed between two events).
-    scratch: TextEdit,
+    pub(crate) scratch: TextEdit,
 }
 
 impl Window {
@@ -100,12 +108,14 @@ impl Window {
             snap: host.snapshot(),
             cm,
             host: Box::new(host),
+            parts: Rc::new(NoParts),
             options,
             dirty,
             opened: now,
             now,
             clock,
             composer: None,
+            editor: None,
             replies: BTreeMap::new(),
             unfolded: BTreeSet::new(),
             looked: BTreeSet::new(),
@@ -115,17 +125,30 @@ impl Window {
         }
     }
 
+    /// The window with a host's own parts.
+    pub fn with_parts(mut self, parts: impl Parts) -> Window {
+        self.parts = Rc::new(parts);
+        self
+    }
+
+    /// The host's parts (a clone of the handle: call them with the window borrowed).
+    pub fn parts(&self) -> Rc<dyn Parts> {
+        self.parts.clone()
+    }
+
     pub fn lang(&self) -> Lang {
         self.options.lang
     }
 
-    /// Wakes the window when the host notifies (from any thread).
+    /// Wakes the window when the host notifies (from any thread), and tells the parts.
     pub fn start(&mut self, waker: Waker) {
         let dirty = self.dirty.clone();
+        let wake = waker.clone();
         self.host.watch(Arc::new(move || {
             dirty.store(true, Ordering::SeqCst);
-            waker();
+            wake();
         }));
+        self.parts.start(waker);
     }
 
     /// Takes a new snapshot when the host said something changed; moves the clock. True when
@@ -146,7 +169,9 @@ impl Window {
             // The statuses age: «агент отвечает» turns into «в очереди» after two minutes.
             tx.wake_after(std::time::Duration::from_secs(5));
         }
-        moved || (ticked && waits)
+        let parts = self.parts();
+        let theirs = parts.poll(self, moved, tx);
+        moved || (ticked && waits) || theirs
     }
 
     /// A new snapshot; the composer's words are found again in the new text.
@@ -171,19 +196,35 @@ impl Window {
     /// The person's op, through the host. A refusal shows at `at` (or on top); a success
     /// clears the last refusal.
     pub fn op(&mut self, kind: Kind, at: Option<String>) -> bool {
-        match self.host.apply(Op::person(kind)) {
-            Ok(_) => {
-                self.error = None;
-                self.reload();
-                true
+        self.op_result(kind, at).is_ok()
+    }
+
+    /// [`Window::op`] with the host's refusal.
+    pub fn op_result(&mut self, kind: Kind, at: Option<String>) -> Result<(), Error> {
+        let out = self.host.apply(Op::person(kind));
+        self.error = out.as_ref().err().map(|e| Shown {
+            at,
+            text: refusal(self.lang(), e),
+        });
+        self.reload();
+        out.map(|_| ())
+    }
+
+    /// A press on a link in the words: the host's parts first; else a written link opens in the
+    /// browser, and a place in a file with the system's opener from the host's files root.
+    pub fn follow(&mut self, link: &Link, tx: &mut Tx) {
+        let parts = self.parts();
+        if parts.open_link(self, link, tx) {
+            return;
+        }
+        match link {
+            Link::Url(url) => {
+                let _ = tx.open_url(url);
             }
-            Err(e) => {
-                self.error = Some(Shown {
-                    at,
-                    text: refusal(self.lang(), &e),
-                });
-                self.reload();
-                false
+            Link::File(f) => {
+                if let Some(root) = self.host.files_root() {
+                    let _ = tx.open_path(root.join(&f.path));
+                }
             }
         }
     }
@@ -310,6 +351,7 @@ impl Window {
     pub fn unsent(&self) -> bool {
         self.composer.as_ref().is_some_and(|c| !c.edit.text.trim().is_empty())
             || self.replies.values().any(|e| !e.text.trim().is_empty())
+            || self.editor.as_ref().is_some_and(|e| e.edit.text != e.start)
     }
 }
 
