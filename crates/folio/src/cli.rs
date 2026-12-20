@@ -26,6 +26,30 @@ pub enum Who {
     Agent,
 }
 
+/// How the window looks over CM.app's look.
+#[derive(clap::Args, Clone, Debug, Default, PartialEq, Eq)]
+pub struct LookArgs {
+    /// A built-in theme (cm, mono, colour, nord, rose_pine, dracula, catppuccin, solarized,
+    /// gruvbox, tokyo_night, everforest, github, one) or a theme file (CM's .toml, a VS Code
+    /// .json, a base16 .yaml).
+    #[arg(long, value_name = "ID")]
+    pub theme: Option<String>,
+    #[arg(long, value_enum)]
+    pub mode: Option<ModeArg>,
+    /// The text size in points: 13, 15, 17 or 20.
+    #[arg(long, value_name = "N")]
+    pub size: Option<u32>,
+}
+
+/// Light, dark, as the system, or the opposite of the system.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub enum ModeArg {
+    Light,
+    Dark,
+    System,
+    Inverted,
+}
+
 /// A text argument: the words, or `-` for stdin.
 pub type Text = String;
 
@@ -60,8 +84,13 @@ pub enum Command {
     },
     /// Problems of the file with line numbers. Exit 6: not folio; 7: errors.
     Check { file: PathBuf },
-    /// Open the window.
-    Open { file: PathBuf },
+    /// Open the window. It looks as CM.app (its theme, mode and text size, followed live);
+    /// the flags override.
+    Open {
+        file: PathBuf,
+        #[command(flatten)]
+        look: LookArgs,
+    },
     /// The person asks about a block, or some words of it.
     Ask {
         file: PathBuf,

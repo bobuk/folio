@@ -1,0 +1,19 @@
+# Rosé Pine (rosepinetheme.com), the dusty rose: Dawn for the light look, Main for the dark one;
+# rose and love for the accent and the waiting mark. Columns: Parking, Backlog, Ready, Running,
+# Train, Done.
+
+[light]
+bg = "#faf4ed"
+fg = "#575279"
+accent = "#b4637a"
+holds = "#d7827e"
+look = "#286983"
+columns = ["#9893a5", "#907aa9", "#286983", "#ea9d34", "#b4637a", "#56949f"]
+
+[dark]
+bg = "#191724"
+fg = "#e0def4"
+accent = "#ebbcba"
+holds = "#eb6f92"
+look = "#9ccfd8"
+columns = ["#6e6a86", "#c4a7e7", "#9ccfd8", "#f6c177", "#eb6f92", "#31748f"]

@@ -3,6 +3,7 @@
 members = [
     "crates/folio-core",
     "crates/folio-cm",
+    "crates/folio-look",
     "crates/folio-ui",
     "crates/folio",
 ]
@@ -21,6 +22,7 @@ folio-core = { path = "crates/folio-core", version = "0.1.0" }
 clap = { version = "4.6.10", features = ["derive"] }
 folio-cm = { path = "crates/folio-cm" }
 folio-ui = { path = "crates/folio-ui" }
+folio-look = { path = "crates/folio-look" }
 insta = { version = "1.49.0", features = ["json"] }
 jiff = "0.2.46"
 proptest = "1.12.0"
@@ -33,3 +35,4 @@ sha2 = "0.11.2"
 similar = "2.7.0"
 tempfile = "3.27.0"
 thiserror = "2.0.21"
+toml = "1.0.0"

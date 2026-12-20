@@ -1,0 +1,18 @@
+# Nord (nordtheme.com): Polar Night for the dark look, Snow Storm for the light one, Frost for
+# the accent, Aurora for the marks. Columns: Parking, Backlog, Ready, Running, Train, Done.
+
+[light]
+bg = "#eceff4"
+fg = "#2e3440"
+accent = "#5e81ac"
+holds = "#bf616a"
+look = "#4c7a8c"
+columns = ["#7b8394", "#5e81ac", "#4c7a8c", "#b4862f", "#966c8f", "#6f8f4e"]
+
+[dark]
+bg = "#2e3440"
+fg = "#eceff4"
+accent = "#88c0d0"
+holds = "#d08770"
+look = "#81a1c1"
+columns = ["#7b88a1", "#81a1c1", "#88c0d0", "#ebcb8b", "#b48ead", "#a3be8c"]

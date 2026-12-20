@@ -1,19 +1,46 @@
-//! The look of the window: OpenCode's kit for the system's light or dark mode (as CM.app), the
-//! few colours of folio's own marks, and the language.
+//! The look of the window: CM.app's (crate `folio-look`): its theme, mode and text size, the
+//! colours of its Draft window, and the language. By default the window follows the look its
+//! host gives ([`crate::Host::look`]: CM's prefs for the file host, CM's own state in CM.app);
+//! a [`LookChoice`] overrides parts of it.
 
+use folio_look::{Mode, Saved, ThemeId, Tokens};
 use rune::{Color, Cx, El, TextEdit, TextStyle, text_input};
 use rune_kit::Kit;
 
 use crate::texts::{self, Lang};
+use crate::win::Window;
+
+/// What the person chose over CM's look (`folio open --theme --mode --size`); `None` parts
+/// follow CM.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LookChoice {
+    pub theme: Option<ThemeId>,
+    pub mode: Option<Mode>,
+    /// Points, one of [`folio_look::SIZES`].
+    pub size: Option<u32>,
+}
+
+impl LookChoice {
+    /// The theme, mode and size to draw with, over CM's saved look.
+    pub fn over(&self, cm: &Saved) -> (ThemeId, Mode, u32) {
+        (
+            self.theme.unwrap_or(cm.theme),
+            self.mode.unwrap_or(cm.mode),
+            self.size.unwrap_or(cm.size),
+        )
+    }
+}
 
 /// What every view part needs.
 #[derive(Clone, Copy)]
 pub struct Look {
     pub k: &'static Kit,
+    /// The theme's own tokens (CM's marks read them).
+    pub t: &'static Tokens,
     pub lang: Lang,
     /// Marks of what is new, the chosen option, the painted quote.
     pub accent: Color,
-    /// What holds Done: a waiting decision, a rewrite.
+    /// What waits for the person: a waiting decision, what holds Done.
     pub holds: Color,
     /// Words a suggestion takes out, and the ones it puts in.
     pub gone: Color,
@@ -21,20 +48,36 @@ pub struct Look {
 }
 
 impl Look {
-    pub fn of<S>(lang: Lang, cx: &mut Cx<S>) -> Look {
-        Look::new(lang, cx.system_dark())
+    pub fn of(s: &Window, cx: &mut Cx<Window>) -> Look {
+        let (theme, mode, size) = s.options.look.over(&s.cm);
+        Look::new(theme, mode.dark(cx.system_dark()), size, s.lang())
     }
 
-    pub fn new(lang: Lang, dark: bool) -> Look {
-        let k = rune_theme_opencode::kit(dark);
+    pub fn new(theme: ThemeId, dark: bool, size: u32, lang: Lang) -> Look {
+        let (t, k) = folio_look::kit(theme, dark, size);
         Look {
             k,
+            t,
             lang,
-            accent: rune_theme_opencode::brand(dark),
-            holds: k.c.warning.icon,
+            accent: t.accent,
+            holds: t.holds,
             gone: k.c.danger.fg,
             new: k.c.success.fg,
         }
+    }
+
+    pub fn dark(&self) -> bool {
+        self.t.bg.luminance() < 0.3
+    }
+
+    /// The selection colour of fields (CM's `sel`).
+    pub fn sel(&self) -> Color {
+        self.accent.alpha(if self.dark() { 0.18 } else { 0.14 })
+    }
+
+    /// The quiet fill of a field (CM's `fill`).
+    pub fn fill(&self) -> Color {
+        self.t.fg.alpha(if self.dark() { 0.06 } else { 0.05 })
     }
 
     pub fn tr(&self, key: &str) -> String {
@@ -46,15 +89,61 @@ impl Look {
     }
 }
 
-/// A text field in the kit's colours.
+/// A text field in the theme's colours, as CM's `style::field`: its text, caret, selection and
+/// placeholder; on a quiet fill, so an empty field shows where it is.
 pub fn field(edit: &TextEdit, font: TextStyle, placeholder: impl Into<String>, look: Look) -> El {
-    let k = look.k;
     text_input(edit, font)
-        .color(k.c.text_base)
-        .caret(look.accent, look.accent.alpha(0.25))
-        .placeholder(placeholder, k.c.text_faint)
+        .color(look.t.fg)
+        .caret(look.accent, look.sel())
+        .placeholder(placeholder, look.t.fg.alpha(0.38))
         .padding(8.0)
         .radius(6.0)
-        .fill(k.c.bg_base)
-        .border(1.0, k.c.border_weak)
+        .fill(look.fill())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// WCAG contrast of two colours, 1..21.
+    fn contrast(a: Color, b: Color) -> f32 {
+        let (x, y) = (a.luminance() + 0.05, b.luminance() + 0.05);
+        x.max(y) / x.min(y)
+    }
+
+    #[test]
+    fn folios_marks_read_in_every_built_in_theme() {
+        for theme in ThemeId::ALL {
+            for dark in [false, true] {
+                let l = Look::new(theme, dark, 13, Lang::Ru);
+                let bg = l.k.c.bg_base;
+                let marks = [
+                    ("accent", l.accent, 3.0),
+                    ("holds", l.holds, 2.5),
+                    ("gone", l.gone, 3.0),
+                    ("new", l.new, 3.0),
+                ];
+                for (what, c, least) in marks {
+                    let got = contrast(c, bg);
+                    assert!(got >= least, "{theme:?} dark={dark}: {what} {got:.2}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_choice_overrides_only_its_parts() {
+        let cm = Saved {
+            theme: ThemeId::Nord,
+            lang: "ru".into(),
+            mode: Mode::Dark,
+            size: 15,
+        };
+        assert_eq!(LookChoice::default().over(&cm), (ThemeId::Nord, Mode::Dark, 15));
+        let mine = LookChoice {
+            mode: Some(Mode::Light),
+            ..LookChoice::default()
+        };
+        assert_eq!(mine.over(&cm), (ThemeId::Nord, Mode::Light, 15));
+    }
 }

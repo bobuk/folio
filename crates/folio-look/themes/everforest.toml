@@ -1,0 +1,18 @@
+# Everforest (github.com/sainnhe/everforest), medium contrast in both looks; green accent.
+# Columns: Parking, Backlog, Ready, Running, Train, Done.
+
+[light]
+bg = "#fdf6e3"
+fg = "#5c6a72"
+accent = "#6f8a00"
+holds = "#e66868"
+look = "#3a94c5"
+columns = ["#939f91", "#df69ba", "#3a94c5", "#c88a00", "#35a77c", "#6f8a00"]
+
+[dark]
+bg = "#2d353b"
+fg = "#d3c6aa"
+accent = "#a7c080"
+holds = "#e69875"
+look = "#7fbbb3"
+columns = ["#859289", "#d699b6", "#7fbbb3", "#dbbc7f", "#83c092", "#a7c080"]

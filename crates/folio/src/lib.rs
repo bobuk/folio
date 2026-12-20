@@ -5,33 +5,45 @@ pub mod cli;
 pub mod commands;
 pub mod host;
 #[cfg(feature = "window")]
+pub mod look;
+#[cfg(feature = "window")]
 pub mod window;
 
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// Runs `printer` beside the window of `file` (on this, the main thread) and stops it when
-/// the window closes. With no window feature, runs `printer` alone and says so.
-pub fn open_window<F>(file: &Path, close_on_done: bool, printer: F, stop: &AtomicBool) -> host::Result<i32>
+/// the window closes. The window looks as CM.app, with `look` over it. With no window feature,
+/// runs `printer` alone and says so.
+pub fn open_window<F>(
+    file: &Path,
+    close_on_done: bool,
+    look: &cli::LookArgs,
+    printer: F,
+    stop: &AtomicBool,
+) -> host::Result<i32>
 where
     F: FnOnce() -> host::Result<i32> + Send,
 {
     #[cfg(feature = "window")]
     {
+        let options = folio_ui::Options {
+            close_on_done,
+            look: look::choice(look)?,
+            ..Default::default()
+        };
+        let file_host = window::FileHost::new(file).with_prefs(folio_look::cm_prefs_path());
         std::thread::scope(|s| {
             let printing = s.spawn(printer);
-            let options = folio_ui::Options {
-                close_on_done,
-                ..Default::default()
-            };
-            folio_ui::run(window::FileHost::new(file), options);
+            // folio's own flags are not Rune's.
+            folio_ui::run_with_args(file_host, options, Vec::new());
             stop.store(true, Ordering::SeqCst);
             printing.join().unwrap_or(Ok(0))
         })
     }
     #[cfg(not(feature = "window"))]
     {
-        let _ = (file, close_on_done);
+        let _ = (file, close_on_done, look);
         stop.store(false, Ordering::SeqCst);
         eprintln!("folio: this build has no window; printing events only (as --no-window)");
         printer()

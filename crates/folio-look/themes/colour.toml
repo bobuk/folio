@@ -1,0 +1,18 @@
+# Colourful: a teal accent and one hue per Board column
+# (Parking, Backlog, Ready, Running, Train, Done).
+
+[light]
+bg = "#f7f6f2"
+fg = "#1d2321"
+accent = "#1f6f66"
+holds = "#b4541a"
+look = "#2f6fb5"
+columns = ["#8a8f8c", "#6b7a99", "#2f6fb5", "#c08a16", "#8a4fbf", "#2c8a4a"]
+
+[dark]
+bg = "#121614"
+fg = "#e6ebe9"
+accent = "#5fbfb2"
+holds = "#ef9350"
+look = "#6ea8ec"
+columns = ["#8d948f", "#8f9bb8", "#6ea8ec", "#e3b448", "#b88ae6", "#6cc98a"]

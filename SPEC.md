@@ -22,8 +22,13 @@ person can open a standalone file in a plain editor and lose nothing at the agen
     `Policy` the host gives (standalone allows open threads at Done; CM does not, decisions 157/166).
   - `markdown`: parse and print the file format (§3), span-based and lossless.
   - `result`: the immutable outcome (CM's Spec is built from it).
+- `folio-look`: CM's look as a library (moved from CM.app: decisions 149, 297, 300): 13 built-in themes
+  as tokens, light and dark, theme files (CM tokens, VS Code, base16), the mode, the text size, the
+  rune-kit Kit of each, and CM.app's saved look (its prefs keys and file). CM.app and folio-ui both draw
+  with it.
 - `folio-ui`: the Rune view. It gets a snapshot and sends typed actions through a `Host` trait; it never
-  reads files. Two hosts: `FileHost` (in `folio`) and CM.app's daemon client.
+  reads files. Two hosts: `FileHost` (in `folio`) and CM.app's daemon client. The host also gives CM's
+  look (`Host::look`), which the window follows live.
 - `folio`: the binary: CLI and the window, the file host, the question queue (§5).
 
 CM keeps its own: `RequestId`, the TicketPlan, Tickets and Runs, SQLite history, auto-accept with undo,
@@ -192,7 +197,13 @@ Exit codes: 0 ok, 2 bad usage, 3 not found, 4 refused, 5 precondition failed, 6 
 - Marks on the margin for answers and block changes since the person last looked.
 - «Готово» at the bottom, disabled with the list of what holds it.
 - Reloads on change without losing scroll or the composer's text; shows a conflict file when §4 made one.
-- Light and dark like CM.app (rune-theme-opencode). ⌘Enter sends, ⌘W closes, ⌘D Done.
+- CM.app's look (`folio-look`): its theme, mode and text size, and its Draft window's styling (the bar
+  under the traffic lights, accent edges on new blocks, thread boxes, CM's pill and list rows for
+  decisions). The standalone window follows CM's settings, read only from CM's prefs
+  (`io.bobuk.cm/prefs.json` in rune's config folder: `look.theme`, `look.mode`, `look.text_size`,
+  `look.files`, `look.lang`), and restyles live when they change; with no CM: CM's default theme, the
+  system's mode, 13 pt. `folio open --theme ID --mode light|dark|system --size N` override.
+- ⌘Enter sends, ⌘W closes, ⌘D Done.
 - Ported from `crates/cm-app/src/draft/` (selection comments, anchors, blocks, pick, rail).
 
 ## 8. Order of work

@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use folio_core::{Changes, Document, Error, MessageId, Op, Policy, Readiness, apply};
+use folio_look::Saved;
 
 /// A callback the host calls, from any thread, when the document or a status changed.
 pub type Notify = Arc<dyn Fn() + Send + Sync>;
@@ -49,6 +50,11 @@ pub trait Host: 'static {
     /// Keeps `notify` and calls it whenever the document or a status changed, also by another
     /// writer (the agent, a plain editor). The window calls it once, when it starts.
     fn watch(&self, notify: Notify);
+    /// CM's look as the host knows it now (the file host reads CM.app's prefs; CM.app gives its
+    /// own); the window follows it and calls `notify` when it changes. `None`: CM's defaults.
+    fn look(&self) -> Option<Saved> {
+        None
+    }
 }
 
 /// A host in memory, for tests and the demo. Clones share one document.
@@ -62,6 +68,7 @@ struct Inner {
     policy: Policy,
     agent: AgentStatus,
     conflict: Option<String>,
+    look: Option<Saved>,
     applied: Vec<Op>,
     watchers: Vec<Notify>,
 }
@@ -74,6 +81,7 @@ impl MemoryHost {
                 policy,
                 agent: AgentStatus::default(),
                 conflict: None,
+                look: None,
                 applied: Vec::new(),
                 watchers: Vec::new(),
             })),
@@ -126,6 +134,11 @@ impl MemoryHost {
     pub fn set_conflict(&self, conflict: Option<String>) {
         self.change(|i| i.conflict = conflict);
     }
+
+    /// CM's look changed (the person picked another theme in CM's Settings).
+    pub fn set_look(&self, look: Option<Saved>) {
+        self.change(|i| i.look = look);
+    }
 }
 
 impl Host for MemoryHost {
@@ -150,6 +163,10 @@ impl Host for MemoryHost {
 
     fn watch(&self, notify: Notify) {
         self.lock().watchers.push(notify);
+    }
+
+    fn look(&self) -> Option<Saved> {
+        self.lock().look.clone()
     }
 }
 

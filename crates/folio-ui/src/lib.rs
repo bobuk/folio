@@ -13,7 +13,8 @@ pub mod anchor;
 mod blocks;
 mod composer;
 pub mod host;
-mod look;
+mod icons;
+pub mod look;
 mod marks;
 mod pick;
 pub mod sample;
@@ -26,7 +27,10 @@ pub mod win;
 
 use rune::{App, AppSpec, KeyEvent, Tx};
 
+pub use folio_look;
+pub use folio_look::{Mode, Saved, ThemeId};
 pub use host::{AgentStatus, Host, MemoryHost, Notify, Snapshot, Working};
+pub use look::LookChoice;
 pub use texts::Lang;
 pub use view::holds;
 pub use win::{Composer, Options, Shown, Window};
@@ -40,7 +44,7 @@ pub fn spec() -> AppSpec<Window> {
         setup: Some(|s, waker| s.start(waker)),
         poll: Some(|s, _, tx| s.poll(tx)),
         on_key: Some(on_key),
-        ..AppSpec::without_init("folio", (980.0, 860.0), view::root)
+        ..AppSpec::without_init("folio", (960.0, 860.0), view::root)
     }
 }
 
@@ -58,7 +62,16 @@ pub fn on_key(s: &mut Window, ev: &KeyEvent, tx: &mut Tx) -> bool {
 }
 
 /// Opens the window over `host` and runs until it closes. Call it on the main thread; the host
-/// may notify from any thread.
+/// may notify from any thread. Rune reads its own flags (`--snap`, `--size`, `--theme
+/// dark|light`) from the process's arguments.
 pub fn run(host: impl Host, options: Options) {
     App::new(spec()).init(move || Window::new(host, options)).run();
+}
+
+/// [`run`] for a program with flags of its own: Rune reads none from the process's arguments.
+pub fn run_with_args(host: impl Host, options: Options, rune_args: Vec<String>) {
+    App::new(spec())
+        .args(rune_args)
+        .init(move || Window::new(host, options))
+        .run();
 }

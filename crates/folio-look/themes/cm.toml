@@ -1,0 +1,18 @@
+# CM: «teal and coral» (decision 300), the default theme. `holds` is the waiting coral; the
+# column hues are the Request hues.
+
+[light]
+bg = "#f5f4ef"
+fg = "#1d2423"
+accent = "#0f7c74"
+holds = "#e0663b"
+look = "#6c726d"
+columns = ["#0f7c74", "#e0663b", "#7a5ac8", "#2f7fd0", "#c8436a", "#6f9a2c"]
+
+[dark]
+bg = "#121716"
+fg = "#e9eeeb"
+accent = "#3fc0b2"
+holds = "#ff8a5c"
+look = "#98a29e"
+columns = ["#2fae9f", "#f07a4c", "#9a7ce0", "#4f9cf0", "#e0607f", "#8fbb44"]

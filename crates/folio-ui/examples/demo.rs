@@ -1,5 +1,10 @@
 //! The window over a document in memory, to try it before the CLI wires it:
-//! `cargo run -p folio-ui --example demo` (headless picture: `-- --snap demo.png`).
+//! `cargo run -p folio-ui --example demo` (headless picture: `-- --snap demo.png`, with
+//! `--theme dark` for the system's dark look).
+//!
+//! The look: `FOLIO_THEME=nord` (a built-in theme's key), `FOLIO_MODE=light|dark|system`,
+//! `FOLIO_SIZE=13|15|17|20`; with none, CM's defaults. `FOLIO_SAMPLE=cm` shows CM.app's fake
+//! Draft instead of folio's sample, to put the two windows side by side.
 //!
 //! A pretend agent answers: it says it works on every waiting question, then answers it a few
 //! seconds later.
@@ -7,7 +12,7 @@
 use std::time::Duration;
 
 use folio_core::{Kind, Op, Policy};
-use folio_ui::{Host, MemoryHost, Options, sample, win::now_secs};
+use folio_ui::{Host, LookChoice, MemoryHost, Mode, Options, ThemeId, sample, win::now_secs};
 
 fn agent(host: MemoryHost) {
     loop {
@@ -34,9 +39,26 @@ fn agent(host: MemoryHost) {
     }
 }
 
+/// The look from `FOLIO_THEME`, `FOLIO_MODE` and `FOLIO_SIZE`.
+fn look() -> LookChoice {
+    let var = |k: &str| std::env::var(k).ok();
+    LookChoice {
+        theme: var("FOLIO_THEME").and_then(|k| ThemeId::ALL.into_iter().find(|t| t.key() == k)),
+        mode: var("FOLIO_MODE").and_then(|m| Mode::of_key(&m)),
+        size: var("FOLIO_SIZE").and_then(|n| n.parse().ok()),
+    }
+}
+
 fn main() {
-    let host = MemoryHost::new(sample::document(), Policy::standalone());
+    let host = match std::env::var("FOLIO_SAMPLE").as_deref() {
+        Ok("cm") => MemoryHost::new(sample::cm_draft(), Policy::cm()),
+        _ => MemoryHost::new(sample::document(), Policy::standalone()),
+    };
     let busy = host.clone();
     std::thread::spawn(move || agent(busy));
-    folio_ui::run(host, Options::default());
+    let options = Options {
+        look: look(),
+        ..Options::default()
+    };
+    folio_ui::run(host, options);
 }

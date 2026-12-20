@@ -99,7 +99,7 @@ pub fn card(c: &Composer, look: Look) -> El {
         format!("«{}»", c.anchor.quote)
     };
     col()
-        .w(360.0)
+        .w(340.0)
         .gap(8.0)
         .padding(12.0)
         .radius(10.0)

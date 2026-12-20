@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- folio-look: CM.app's theme system as a crate (ported from `cm-app`: `theme.rs`,
+  `theme_import.rs`, `theme_mode.rs`, `theme_size.rs`, the read and write of `look_state.rs`):
+  13 built-in themes, light and dark, with their names in Russian, English and Ukrainian; CM
+  token, VS Code and base16 theme files; Mode (system, light, dark, inverted); text sizes 13, 15,
+  17, 20; the Kit of (theme, dark, size); CM's saved look and the path of its prefs
+  (`io.bobuk.cm/prefs.json` in rune's config folder), read without writing.
+- folio-ui: draws with CM's look and its Draft window's styling; `Options::look` (`LookChoice`:
+  theme, mode, size over CM's; default follows CM); `Host::look`, which the window follows live;
+  `MemoryHost::set_look`; `run_with_args`; `sample::cm_draft` (CM's fake Draft) and the demo's
+  `FOLIO_THEME`, `FOLIO_MODE`, `FOLIO_SIZE`, `FOLIO_SAMPLE=cm`.
+- folio: the window follows CM.app's look from CM's prefs and restyles when the person changes it
+  in CM's Settings; `folio open --theme ID|FILE --mode light|dark|system|inverted --size N`.
+
 - folio-core: the model (document, blocks, decisions with a person's confirmation, threads,
   messages, suggestions, anchors that resolve to whole block, resolved, ambiguous or
   orphaned), ids (`t` + 4 base32, `<thread>.<n>`, `s` + 4), content versions (128-bit

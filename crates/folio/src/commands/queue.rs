@@ -157,7 +157,8 @@ pub fn review(file: &Path, context: Option<&Path>, no_window: bool, resume: Opti
     if no_window || resume.is_some() {
         return stream(file, resume, &stop);
     }
-    crate::open_window(file, true, || stream(file, resume, &stop), &stop)
+    let look = crate::cli::LookArgs::default();
+    crate::open_window(file, true, &look, || stream(file, resume, &stop), &stop)
 }
 
 pub fn working(file: &Path, to: &str, note: Option<&str>) -> Result<i32> {

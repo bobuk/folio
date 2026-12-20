@@ -15,12 +15,13 @@ path = "src/main.rs"
 [features]
 default = ["window"]
 # The Rune window (folio-ui); without it `review` prints events only.
-window = ["dep:folio-ui", "dep:notify"]
+window = ["dep:folio-ui", "dep:folio-look", "dep:notify"]
 
 [dependencies]
 clap.workspace = true
 folio-core.workspace = true
 folio-ui = { workspace = true, optional = true }
+folio-look = { workspace = true, optional = true }
 notify = { version = "8.2.2", optional = true }
 jiff.workspace = true
 serde.workspace = true

@@ -1,0 +1,18 @@
+# GitHub (Primer): the light and the dark default themes; blue accent.
+# Columns: Parking, Backlog, Ready, Running, Train, Done.
+
+[light]
+bg = "#ffffff"
+fg = "#1f2328"
+accent = "#0969da"
+holds = "#bc4c00"
+look = "#59636e"
+columns = ["#818b98", "#bf3989", "#0969da", "#9a6700", "#8250df", "#1a7f37"]
+
+[dark]
+bg = "#0d1117"
+fg = "#e6edf3"
+accent = "#4493f8"
+holds = "#db6d28"
+look = "#9198a1"
+columns = ["#656c76", "#db61a2", "#4493f8", "#d29922", "#a371f7", "#3fb950"]

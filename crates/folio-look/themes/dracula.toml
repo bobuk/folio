@@ -1,0 +1,18 @@
+# Dracula (draculatheme.com): Dracula for the dark look, Alucard (its official light theme) for
+# the light one. Columns: Parking, Backlog, Ready, Running, Train, Done.
+
+[light]
+bg = "#fffbeb"
+fg = "#1f1f1f"
+accent = "#644ac9"
+holds = "#a34d14"
+look = "#036a96"
+columns = ["#6c664b", "#a3144d", "#036a96", "#846e15", "#644ac9", "#14710a"]
+
+[dark]
+bg = "#282a36"
+fg = "#f8f8f2"
+accent = "#bd93f9"
+holds = "#ffb86c"
+look = "#8be9fd"
+columns = ["#6272a4", "#ff79c6", "#8be9fd", "#f1fa8c", "#bd93f9", "#50fa7b"]

@@ -1,12 +1,17 @@
 //! The window's host over a file (SPEC §1: `FileHost`): `folio_ui::Host` on the plain
 //! functions of [`crate::host`]. It watches the file, its `.folio/` folder (events, status,
-//! conflicts) and tells the window after its own writes.
+//! conflicts) and tells the window after its own writes. It gives the window CM.app's look
+//! from CM's prefs file (read only) and watches that file too, so the window restyles when the
+//! person picks another theme in CM's Settings.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use std::time::SystemTime;
+
 use folio_core::{Changes, Error, MessageId, Op};
+use folio_look::Saved;
 use folio_ui::{AgentStatus, Host, Notify, Snapshot, Working};
 use notify::{RecursiveMode, Watcher};
 
@@ -17,17 +22,38 @@ pub struct FileHost {
     path: PathBuf,
     paths: Paths,
     watchers: Arc<Mutex<Vec<Notify>>>,
-    watcher: Mutex<Option<notify::PollWatcher>>,
+    watcher: Mutex<Vec<notify::PollWatcher>>,
+    /// CM.app's prefs file, and the look read from it with the file's stamp.
+    prefs: Option<PathBuf>,
+    read: Mutex<Option<(Stamp, Option<Saved>)>>,
+}
+
+/// When a file changed last, and its length: a new stamp means read it again.
+type Stamp = Option<(SystemTime, u64)>;
+
+fn stamp(path: &Path) -> Stamp {
+    let m = std::fs::metadata(path).ok()?;
+    Some((m.modified().ok()?, m.len()))
 }
 
 impl FileHost {
+    /// A host with no CM look: the window draws CM's defaults.
     pub fn new(path: &Path) -> FileHost {
         FileHost {
             path: path.to_path_buf(),
             paths: Paths::of(path),
             watchers: Arc::default(),
-            watcher: Mutex::new(None),
+            watcher: Mutex::new(Vec::new()),
+            prefs: None,
+            read: Mutex::new(None),
         }
+    }
+
+    /// Follows the look kept in this prefs file of CM.app ([`folio_look::cm_prefs_path`]);
+    /// a missing file gives CM's defaults until it comes.
+    pub fn with_prefs(mut self, prefs: Option<PathBuf>) -> FileHost {
+        self.prefs = prefs;
+        self
     }
 
     fn tell(watchers: &Mutex<Vec<Notify>>) {
@@ -87,12 +113,26 @@ impl Host for FileHost {
         out.map(|a| a.changes).map_err(to_core)
     }
 
+    fn look(&self) -> Option<Saved> {
+        let prefs = self.prefs.as_deref()?;
+        let now = stamp(prefs);
+        let mut read = self.read.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some((at, look)) = read.as_ref()
+            && *at == now
+        {
+            return look.clone();
+        }
+        let look = folio_look::saved::read_file(prefs);
+        *read = Some((now, look.clone()));
+        look
+    }
+
     fn watch(&self, notify: Notify) {
         if let Ok(mut w) = self.watchers.lock() {
             w.push(notify);
         }
         let mut slot = self.watcher.lock().unwrap_or_else(|p| p.into_inner());
-        if slot.is_some() {
+        if !slot.is_empty() {
             return;
         }
         let watchers = self.watchers.clone();
@@ -104,9 +144,10 @@ impl Host for FileHost {
                 || (p.parent().and_then(Path::file_name).is_some_and(|d| d == ".folio")
                     && p.file_name().is_some_and(|n| n.to_string_lossy().starts_with(&name)))
         };
+        let tell = watchers.clone();
         let handler = move |res: notify::Result<notify::Event>| {
             if res.is_ok_and(|e| e.paths.iter().any(|p| ours(p))) {
-                FileHost::tell(&watchers);
+                FileHost::tell(&tell);
             }
         };
         // Polling: FSEvents does not reach every process (sandboxes, temp folders); a stat of
@@ -122,6 +163,34 @@ impl Host for FileHost {
             let _ = w.watch(&real(parent), RecursiveMode::NonRecursive);
         }
         let _ = w.watch(&real(&self.paths.dir), RecursiveMode::NonRecursive);
-        *slot = Some(w);
+        slot.push(w);
+        if let Some(w) = self.prefs.as_deref().and_then(|p| prefs_watcher(p, watchers)) {
+            slot.push(w);
+        }
     }
+}
+
+/// Watches CM's prefs file: its folder (CM replaces the file by a rename), by its contents (a
+/// poll compares times in whole seconds; the person may switch twice in one). A CM installed
+/// later is not seen until the window opens again.
+fn prefs_watcher(prefs: &Path, watchers: Arc<Mutex<Vec<Notify>>>) -> Option<notify::PollWatcher> {
+    let dir = std::fs::canonicalize(prefs.parent()?).ok()?;
+    let file = prefs.to_path_buf();
+    let handler = move |res: notify::Result<notify::Event>| {
+        if res.is_ok_and(|e| e.paths.iter().any(|p| same_file(p, &file))) {
+            FileHost::tell(&watchers);
+        }
+    };
+    let config = notify::Config::default()
+        .with_poll_interval(Duration::from_millis(500))
+        .with_compare_contents(true);
+    let mut w = notify::PollWatcher::new(handler, config).ok()?;
+    w.watch(&dir, RecursiveMode::NonRecursive).ok()?;
+    Some(w)
+}
+
+/// The same file by its name and its folder's name (the watcher may report another path to
+/// the same folder: /private/var for /var).
+fn same_file(a: &Path, b: &Path) -> bool {
+    a.file_name() == b.file_name() && a.parent().and_then(Path::file_name) == b.parent().and_then(Path::file_name)
 }

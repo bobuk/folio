@@ -1,0 +1,18 @@
+# Catppuccin (catppuccin.com): Latte for the light look, Mocha for the dark one; mauve accent.
+# Columns: Parking, Backlog, Ready, Running, Train, Done.
+
+[light]
+bg = "#eff1f5"
+fg = "#4c4f69"
+accent = "#8839ef"
+holds = "#fe640b"
+look = "#1e66f5"
+columns = ["#8c8fa1", "#7287fd", "#1e66f5", "#df8e1d", "#ea76cb", "#40a02b"]
+
+[dark]
+bg = "#1e1e2e"
+fg = "#cdd6f4"
+accent = "#cba6f7"
+holds = "#fab387"
+look = "#89b4fa"
+columns = ["#7f849c", "#b4befe", "#89b4fa", "#f9e2af", "#f5c2e7", "#a6e3a1"]

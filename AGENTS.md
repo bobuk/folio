@@ -11,7 +11,11 @@ you change first.
 - `crates/folio-cm`: CM's Draft on folio-core: CM's JSON (`wire`), the conversion, CM's op
   kinds and its own parts (Request, planned Ticket, auto-accept with Undo), op-log replay, and
   the compatibility suite with fixtures copied from CM's snapshots.
-- `crates/folio-ui`: the Rune window; it talks to a `Host` and reads no files.
+- `crates/folio-look`: CM's look (themes, theme files, mode, text size, the Kit of each, CM.app's
+  saved look and where its prefs are), moved from CM.app so both draw the same; a CM rule of the
+  look changes in both.
+- `crates/folio-ui`: the Rune window; it talks to a `Host` and reads no files. It draws with
+  `folio-look` and follows the look its host gives.
 - `crates/folio`: the binary. `host/` is the file host as plain functions (load, apply,
   pending, events since, working: lock, base, three-way merge, event log, status);
   `window.rs` is `folio_ui::Host` over it (feature `window`, on by default); `commands/` the

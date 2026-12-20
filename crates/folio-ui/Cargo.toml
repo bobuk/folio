@@ -11,6 +11,7 @@ publish = false
 
 [dependencies]
 folio-core.workspace = true
+folio-look.workspace = true
 # Rune, pinned to the rev CM.app uses (CM's workspace Cargo.toml).
 rune = { git = "https://github.com/anomalyco/rune", rev = "8cad1eff6abc5e20e67471b75bdf11f5d622c0ff" }
 rune-kit = { git = "https://github.com/anomalyco/rune", rev = "8cad1eff6abc5e20e67471b75bdf11f5d622c0ff", default-features = false, features = ["markdown"] }

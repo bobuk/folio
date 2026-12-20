@@ -20,11 +20,11 @@ pub fn thread(s: &Window, t: &Thread, look: Look) -> El {
     let mut c = col()
         .key(format!("thread-{}", t.id))
         .w_full()
-        .gap(6.0)
+        .gap(4.0)
         .padding(10.0)
         .radius(8.0)
         .fill(k.c.surface_raised_base)
-        .border_sides([0.0, 0.0, 0.0, 3.0], if fresh { look.accent } else { k.c.border_weak });
+        .border_sides([0.0, 0.0, 0.0, 3.0], if fresh { look.accent } else { look.t.look });
     let quote = if t.anchor.is_whole_block() {
         look.tr("whole_block")
     } else {
@@ -37,15 +37,7 @@ pub fn thread(s: &Window, t: &Thread, look: Look) -> El {
             Author::Agent => "agent",
             Author::Daemon => "daemon",
         };
-        let style = MarkdownStyle::from_kit(k).body_font(k.ty.small).text(k.c.text_base);
-        c = c.child(
-            col()
-                .key(format!("msg-{}", m.id))
-                .w_full()
-                .gap(2.0)
-                .child(text(look.tr(who)).font(k.ty.text_xsmall_medium).color(k.c.text_strong))
-                .child(Markdown::new(m.text.clone()).style(style).build(k).w_full()),
-        );
+        c = c.child(message(&m.id.to_string(), &look.tr(who), &m.text, look));
     }
     for sg in &t.suggestions {
         c = c.child(suggestion(s, t, sg, look));
@@ -70,6 +62,25 @@ pub fn thread(s: &Window, t: &Thread, look: Look) -> El {
         );
     }
     c.child(reply(s, t, look))
+}
+
+/// A message as CM's thread line, «Кто: слова» (Markdown); one of several paragraphs (a list,
+/// code) puts the name above its words.
+fn message(id: &str, who: &str, words: &str, look: Look) -> El {
+    let k = look.k;
+    let words = words.trim();
+    let style = MarkdownStyle::from_kit(k).body_font(k.ty.small).text(k.c.text_base);
+    let plain = !words.contains('\n') && !words.starts_with(['-', '*', '#', '>', '`', '|', '+']);
+    let md = |t: String| Markdown::new(t).style(style.clone()).build(k).w_full();
+    if plain {
+        return md(format!("{who}: {words}")).key(format!("msg-{id}"));
+    }
+    col()
+        .key(format!("msg-{id}"))
+        .w_full()
+        .gap(2.0)
+        .child(text(format!("{who}:")).font(k.ty.small).color(k.c.text_base))
+        .child(md(words.to_owned()))
 }
 
 fn folded(t: &Thread, look: Look) -> El {

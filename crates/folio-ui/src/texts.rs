@@ -9,6 +9,15 @@ pub enum Lang {
     Ru,
 }
 
+impl Lang {
+    /// The language of a code from CM's prefs (`ru`, `en`, `uk`). Only Russian has a table
+    /// yet: every code is Russian until English comes.
+    pub fn of_code(code: &str) -> Lang {
+        let _ = code;
+        Lang::Ru
+    }
+}
+
 const RU: &[(&str, &str)] = &[
     ("title", "folio"),
     ("untitled", "Без названия"),

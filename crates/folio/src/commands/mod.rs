@@ -7,7 +7,7 @@ pub mod view;
 
 use std::path::Path;
 
-use crate::cli::{Cli, Command};
+use crate::cli::{Cli, Command, LookArgs};
 use crate::host::{self, Result};
 
 /// Runs a command; returns its exit code.
@@ -42,7 +42,7 @@ pub fn run(cli: &Cli) -> Result<i32> {
             ..
         } => queue::review(file, context.as_deref(), *no_window, *resume),
         Command::Working { file, to, note } => queue::working(file, to, note.as_deref()),
-        Command::Open { file } => open(file),
+        Command::Open { file, look } => open(file, look),
         Command::Skill => {
             print!("{}", include_str!("../skill.md"));
             Ok(0)
@@ -56,10 +56,10 @@ pub fn run(cli: &Cli) -> Result<i32> {
     }
 }
 
-fn open(file: &Path) -> Result<i32> {
+fn open(file: &Path, look: &LookArgs) -> Result<i32> {
     host::read(file)?;
     let stop = std::sync::atomic::AtomicBool::new(false);
-    crate::open_window(file, false, || Ok(0), &stop)
+    crate::open_window(file, false, look, || Ok(0), &stop)
 }
 
 fn file_of(cmd: &Command) -> &Path {

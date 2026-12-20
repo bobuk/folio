@@ -81,7 +81,7 @@ agent's status) and conflict files; the lock is `plan.md.lock`.
 | `folio fmt FILE [--dry-run] [--ids]` | Makes the file folio (front matter, id lines); `--ids` gives headings ids; shows the diff |
 | `folio check FILE` | Problems with line numbers; exit 6 not folio, 7 errors |
 | `folio show FILE [--json]` | Blocks with versions, decisions, threads, what holds Done |
-| `folio open FILE` | Opens the window |
+| `folio open FILE [--theme ID] [--mode light\|dark\|system] [--size N]` | Opens the window; it looks as CM.app (theme, mode, text size, followed live) unless the flags say otherwise |
 | `folio ask FILE BLOCK [--quote Q \| --range A..B] TEXT` | The person asks |
 | `folio reply FILE --to THREAD TEXT` | The person goes on in a thread |
 | `folio answer FILE --to MSG TEXT` | The agent answers; the same answer again is a no-op |

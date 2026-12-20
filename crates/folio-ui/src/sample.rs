@@ -3,8 +3,8 @@
 //! Built by ops, as an agent and a person would.
 
 use folio_core::{
-    Attrs, Author, CharRange, Content, Decision, DecisionOption, Document, Kind, NewBlock, Op, Policy, ThreadId, Tldr,
-    WaitReason, apply,
+    Attrs, Author, CharRange, Content, Decision, DecisionOption, Document, Kind, NewBlock, Op, Policy, Section,
+    ThreadId, Tldr, WaitReason, apply,
 };
 
 /// The words of the first block (Markdown: the anchors count its characters).
@@ -141,3 +141,123 @@ pub fn document() -> Document {
     );
     d
 }
+
+/// CM.app's fake Draft (`crates/cm-app/src/fake_draft.rs`) in folio: the same blocks, decisions
+/// and thread, to put the two windows side by side.
+pub fn cm_draft() -> Document {
+    let p = Policy::cm();
+    let mut d = Document::default();
+    d.meta.title = Some("Память проекта: хранилище и поиск".into());
+    let step = |d: &mut Document, op: Op| *d = apply(d, op, &p).expect("sample op").document;
+    let in_section = |id: &str, section, words: &str| NewBlock {
+        section: Some(section),
+        heading: None,
+        ..text(id, "", words)
+    };
+    let decision =
+        |id: &str, question: &str, options: [(&str, &str); 2], chosen: Option<usize>, waits: Option<WaitReason>| {
+            NewBlock {
+                id: id.into(),
+                section: Some(Section::What),
+                heading: None,
+                attrs: Attrs::default(),
+                depends_on: vec![],
+                content: Content::Decision(Decision {
+                    question: question.into(),
+                    options: options.iter().map(|(l, t)| option(l, t)).collect(),
+                    chosen,
+                    own: None,
+                    recommended: Some(0),
+                    reason: if waits.is_some() {
+                        "В репозитории уже 3844 файла истории: это шум в каждом коммите.".into()
+                    } else {
+                        String::new()
+                    },
+                    decided_by: Author::Agent,
+                    confirmed_at: None,
+                    waits,
+                    product: waits.is_some(),
+                }),
+            }
+        };
+    let goal = "У каждого Проекта своё хранилище памяти с **поиском по словам** в любой форме.";
+    step(
+        &mut d,
+        Op::agent(Kind::Write {
+            tldr: Tldr {
+                decided: "Хранилище на Проект, поиск по формам слов, записи на английском.".into(),
+                from_you: Some("Выбери, где хранить историю Доски.".into()),
+                risk: None,
+            },
+            blocks: vec![
+                in_section("goal", Section::Goal, goal),
+                decision(
+                    "where",
+                    "Где хранить историю Доски?",
+                    [
+                        (
+                            "В хранилище daemon",
+                            "История хранится в данных daemon и ищется в окне Памяти.",
+                        ),
+                        ("В репозитории", "История выгружается в репозиторий вместе с памятью."),
+                    ],
+                    None,
+                    Some(WaitReason::Scope),
+                ),
+                decision(
+                    "lang",
+                    "На каком языке записи?",
+                    [
+                        ("Английский", "Записи на английском, окно Памяти показывает перевод."),
+                        ("Язык человека", "Записи на языке человека, агенты читают как есть."),
+                    ],
+                    Some(0),
+                    None,
+                ),
+                in_section("how", Section::What, CM_HOW),
+                in_section(
+                    "bounds",
+                    Section::Bounds,
+                    "Без векторного поиска и без правки памяти с телефона.",
+                ),
+                in_section(
+                    "check",
+                    Section::Check,
+                    "Поиск находит «песочница» по слову «песочнице».",
+                ),
+            ],
+        }),
+    );
+    let t = ThreadId::from_number(1).expect("id");
+    step(
+        &mut d,
+        Op::person(Kind::Ask {
+            thread: Some(t.clone()),
+            block: "goal".into(),
+            range: range_of(goal, "У каждого"),
+            text: "А общий поиск по всем Проектам?".into(),
+        }),
+    );
+    step(
+        &mut d,
+        Op::agent(Kind::Answer {
+            thread: t,
+            to: None,
+            text: "Пока нет: память у каждого Проекта своя.".into(),
+        }),
+    );
+    d
+}
+
+/// The block of CM's fake Draft with the Markdown a Draft can hold.
+const CM_HOW: &str = "**Как устроено.** Хранилище — файл SQLite в данных daemon:
+
+- запись — решение или Spec области;
+- поиск по [формам слов](https://snowballstem.org) и их английскому.
+
+Проверить: `cm memory search --project 1 песочница`.
+
+| Поле | Что в нём | Пример |
+|---|---|---|
+| key | ключ записи | d-0332 |
+| short | коротко, для промпта агента | Подписи корешков шрифтом IBM Plex Sans Condensed SemiBold прописными |";

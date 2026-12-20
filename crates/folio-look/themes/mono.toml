@@ -1,0 +1,17 @@
+# Monochrome: greys only; the accent is the text colour itself.
+
+[light]
+bg = "#f6f6f5"
+fg = "#1c1c1b"
+accent = "#3a3a38"
+holds = "#1c1c1b"
+look = "#8a8a86"
+columns = ["#8a8a86", "#8a8a86", "#8a8a86", "#8a8a86", "#8a8a86", "#8a8a86"]
+
+[dark]
+bg = "#161616"
+fg = "#e8e8e6"
+accent = "#c9c9c6"
+holds = "#e8e8e6"
+look = "#8f8f8b"
+columns = ["#8f8f8b", "#8f8f8b", "#8f8f8b", "#8f8f8b", "#8f8f8b", "#8f8f8b"]

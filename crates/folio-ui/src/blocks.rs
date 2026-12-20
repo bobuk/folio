@@ -19,50 +19,72 @@ pub fn block(s: &Window, b: &Block, look: Look) -> El {
     let d = &s.snap.document;
     let mine: Vec<_> = d.threads.iter().filter(|t| t.block() == b.id).collect();
     let fresh = mine.iter().any(|t| s.fresh(t));
-    let mut top = row().w_full().gap(8.0).items_center();
+    let mut top = row().w_full().gap(6.0).items_center();
+    let mut titled = false;
     for (on, key) in [(b.rewrite, "rewrite"), (b.author == Author::Person, "by_you")] {
         if on {
+            titled = true;
             top = top.child(Badge::new(look.tr(key)).variant(BadgeVariant::Subtle).build(k));
         }
     }
     top = top.child(match &b.heading {
-        Some(h) => text(h)
-            .font(k.ty.body_medium)
-            .color(k.c.text_strong)
-            .wrap()
-            .grow(1.0)
-            .min_w(0.0),
+        Some(h) => {
+            titled = true;
+            text(h)
+                .font(k.ty.body_medium)
+                .color(k.c.text_strong)
+                .wrap()
+                .grow(1.0)
+                .min_w(0.0)
+        }
         None => el().grow(1.0),
     });
     let id = b.id.clone();
-    top = top.child(
-        Button::new(look.tr("ask"))
-            .variant(ButtonVariant::Ghost)
-            .control_size(ControlSize::Small)
-            .on_press(move |s: &mut Window, tx: &mut Tx| s.ask_block(&id, tx))
-            .build(k)
-            .key(format!("ask-{}", b.id)),
-    );
-    let mut body = col().w_full().min_w(0.0).gap(8.0).grow(1.0).child(top);
-    body = body.child(match &b.content {
+    let ask = Button::new(look.tr("ask"))
+        .variant(ButtonVariant::Ghost)
+        .control_size(ControlSize::Small)
+        .on_press(move |s: &mut Window, tx: &mut Tx| s.ask_block(&id, tx))
+        .build(k)
+        .key(format!("ask-{}", b.id));
+    let content = match &b.content {
         Content::Text { text } => words(s, b, text, k.c.text_base, look),
         Content::Decision(dec) => pick::decision(s, b, dec, look),
-    });
-    for t in mine {
-        body = body.child(threads::thread(s, t, look));
-    }
-    if let Some(c) = s.composer.as_ref().filter(|c| c.block == b.id && c.rect.is_none()) {
-        body = body.child(composer::card(c, look).key("ask-inline"));
-    }
-    let marked = !b.seen || fresh;
-    let c = row()
+    };
+    // A block with no heading starts with its words, as in CM's Draft; «Спросить» stands
+    // beside them.
+    let head = if titled {
+        col().w_full().gap(6.0).child(top.child(ask)).child(content)
+    } else {
+        row()
+            .w_full()
+            .gap(8.0)
+            .items_start()
+            .child(col().grow(1.0).min_w(0.0).child(content))
+            .child(ask)
+    };
+    // A changed block, or one with a new answer, has an accent edge on its left (CM decision
+    // 45); the rest keep the same room.
+    let why = mark(b, fresh, look);
+    let edge = if why.is_some() { look.accent } else { Color::TRANSPARENT };
+    let mut c = col()
         .key(format!("block-{}", b.id))
         .w_full()
-        .gap(10.0)
-        .items_stretch()
-        .child(margin(b, fresh, look))
-        .child(body);
-    if marked {
+        .gap(6.0)
+        .pl(10.0)
+        .border_sides([0.0, 0.0, 0.0, 3.0], edge);
+    if let Some(why) = &why {
+        c = c
+            .help(why.clone())
+            .child(el().size(0.0, 0.0).key(format!("mark-{}", b.id)));
+    }
+    c = c.child(head);
+    for t in mine {
+        c = c.child(threads::thread(s, t, look));
+    }
+    if let Some(cm) = s.composer.as_ref().filter(|c| c.block == b.id && c.rect.is_none()) {
+        c = c.child(composer::card(cm, look).key("ask-inline"));
+    }
+    if why.is_some() {
         let id = b.id.clone();
         c.on_press(move |s: &mut Window| s.look_block(&id))
     } else {
@@ -70,22 +92,13 @@ pub fn block(s: &Window, b: &Block, look: Look) -> El {
     }
 }
 
-/// The mark on the margin: a bar in the accent colour, named by what is new.
-fn margin(b: &Block, fresh: bool, look: Look) -> El {
-    let why = match (!b.seen, fresh) {
+/// What is new on a block: it changed, an answer came, or both.
+fn mark(b: &Block, fresh: bool, look: Look) -> Option<String> {
+    match (!b.seen, fresh) {
         (true, true) => Some(format!("{} · {}", look.tr("changed"), look.tr("new_answer"))),
         (true, false) => Some(look.tr("changed")),
         (false, true) => Some(look.tr("new_answer")),
         (false, false) => None,
-    };
-    match why {
-        Some(why) => el()
-            .key(format!("mark-{}", b.id))
-            .w(3.0)
-            .radius(2.0)
-            .fill(look.accent)
-            .help(why),
-        None => el().w(3.0),
     }
 }
 

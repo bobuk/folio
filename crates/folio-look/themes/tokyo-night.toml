@@ -1,0 +1,18 @@
+# Tokyo Night (github.com/folke/tokyonight.nvim): Day for the light look, Night for the dark
+# one. Columns: Parking, Backlog, Ready, Running, Train, Done.
+
+[light]
+bg = "#e1e2e7"
+fg = "#3760bf"
+accent = "#2e7de9"
+holds = "#b15c00"
+look = "#007197"
+columns = ["#848cb5", "#9854f1", "#2e7de9", "#8c6c3e", "#f52a65", "#587539"]
+
+[dark]
+bg = "#1a1b26"
+fg = "#c0caf5"
+accent = "#7aa2f7"
+holds = "#ff9e64"
+look = "#7dcfff"
+columns = ["#565f89", "#bb9af7", "#7aa2f7", "#e0af68", "#f7768e", "#9ece6a"]

@@ -1,0 +1,18 @@
+# Solarized (ethanschoonover.com/solarized): base3 and base03 grounds, the same eight accents
+# in both looks. Columns: Parking, Backlog, Ready, Running, Train, Done.
+
+[light]
+bg = "#fdf6e3"
+fg = "#586e75"
+accent = "#268bd2"
+holds = "#cb4b16"
+look = "#2aa198"
+columns = ["#93a1a1", "#6c71c4", "#268bd2", "#b58900", "#d33682", "#859900"]
+
+[dark]
+bg = "#002b36"
+fg = "#93a1a1"
+accent = "#268bd2"
+holds = "#cb4b16"
+look = "#2aa198"
+columns = ["#657b83", "#6c71c4", "#268bd2", "#b58900", "#d33682", "#859900"]

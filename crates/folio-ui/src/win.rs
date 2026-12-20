@@ -10,15 +10,21 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use folio_core::{Anchor, CharRange, Content, Error, Kind, MessageId, Op, Resolution, SuggestionId, Thread, ThreadId};
 use rune::{TextEdit, TextMark, Tx, Waker};
 
+use folio_look::Saved;
+
 use crate::host::{Host, Snapshot};
+use crate::look::LookChoice;
 use crate::texts::{self, Lang};
 
 /// How the window starts.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Options {
+    /// The language; a host that gives CM's look gives its language too.
     pub lang: Lang,
     /// Close the window once the document is done (`folio review` ends there).
     pub close_on_done: bool,
+    /// The theme, mode and size over CM's look; the default follows CM.
+    pub look: LookChoice,
 }
 
 /// A question being written: on some words of a block, or on the whole block.
@@ -52,6 +58,8 @@ pub struct Window {
     host: Box<dyn Host>,
     pub options: Options,
     pub snap: Snapshot,
+    /// CM's look as the host gave it last; CM's defaults when it gives none.
+    pub cm: Saved,
     /// Set by the host's notify; the next poll takes a new snapshot.
     dirty: Arc<AtomicBool>,
     /// When the window opened, and the time it draws at (seconds since the epoch).
@@ -83,8 +91,14 @@ impl Window {
         let mark = dirty.clone();
         host.watch(Arc::new(move || mark.store(true, Ordering::SeqCst)));
         let now = clock();
+        let mut options = options;
+        let cm = host
+            .look()
+            .inspect(|l| options.lang = Lang::of_code(&l.lang))
+            .unwrap_or_default();
         Window {
             snap: host.snapshot(),
+            cm,
             host: Box::new(host),
             options,
             dirty,
@@ -138,6 +152,10 @@ impl Window {
     /// A new snapshot; the composer's words are found again in the new text.
     pub fn reload(&mut self) {
         self.snap = self.host.snapshot();
+        if let Some(l) = self.host.look() {
+            self.options.lang = Lang::of_code(&l.lang);
+            self.cm = l;
+        }
         if let Some(c) = &mut self.composer
             && let Some(b) = self.snap.document.block(&c.block)
         {

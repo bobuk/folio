@@ -10,14 +10,15 @@ use crate::win::Window;
 use crate::{blocks, composer};
 
 pub fn root(s: &Window, cx: &mut Cx<Window>) -> El {
-    let look = Look::of(s.lang(), cx);
+    let look = Look::of(s, cx);
     let k = look.k;
     composer::track_selection(s, cx);
+    // CM's Draft window: the text on the left at 24 pt, up to 880 pt wide.
     let column = col()
         .key("column")
-        .w_full()
-        .max_w(820.0)
+        .grow(1.0)
         .min_w(0.0)
+        .max_w(880.0)
         .gap(18.0)
         .child(head(s, look))
         .child(document(s, look));
@@ -28,10 +29,33 @@ pub fn root(s: &Window, cx: &mut Cx<Window>) -> El {
         .min_h(0.0)
         .fill(k.c.bg_base)
         .scroll(ScrollSpec::default())
-        .child(row().w_full().padding(28.0).justify_center().child(column));
-    let window = col().w_full().h_full().child(page).child(footer(s, look));
+        .child(row().w_full().padding(24.0).items_start().child(column));
+    let window = col()
+        .w_full()
+        .h_full()
+        .child(bar(cx, look))
+        .child(page)
+        .child(footer(s, look));
     let layer: Vec<El> = composer::floating(s, look).into_iter().collect();
     rune_kit::root(window, layer)
+}
+
+/// The window's own bar under the traffic lights, as CM's Draft window: the text scrolls below
+/// it, never under the lights (the window draws its content to the top edge).
+fn bar(cx: &mut Cx<Window>, look: Look) -> El {
+    let k = look.k;
+    let inset = cx.titlebar_inset().max(0.0);
+    row()
+        .key("bar")
+        .w_full()
+        .min_h(38.0)
+        .pl(if inset > 0.0 { inset + 16.0 } else { 16.0 })
+        .pr(12.0)
+        .center_y()
+        .window_drag()
+        .fill(k.c.bg_base)
+        .border_sides([0.0, 0.0, 0.5, 0.0], k.c.border_weak)
+        .child(el().grow(1.0))
 }
 
 fn head(s: &Window, look: Look) -> El {
@@ -47,7 +71,7 @@ fn head(s: &Window, look: Look) -> El {
         h = h.child(line(look.tf("conflict", &[("what", c)]), look.holds, look).key("conflict"));
     }
     if let Some(e) = s.error.as_ref().filter(|e| e.at.is_none()) {
-        h = h.child(line(e.text.clone(), look.gone, look).key("page-error"));
+        h = h.child(line(e.text.clone(), look.holds, look).key("page-error"));
     }
     if let Some(t) = tldr(d, look) {
         h = h.child(t);
@@ -78,7 +102,7 @@ fn head(s: &Window, look: Look) -> El {
 }
 
 fn line(t: String, color: rune::Color, look: Look) -> El {
-    text(t).font(look.k.ty.small).color(color).wrap()
+    text(t).font(look.k.ty.text_xsmall).color(color).wrap()
 }
 
 fn tldr(d: &Document, look: Look) -> Option<El> {
@@ -130,28 +154,38 @@ fn section_key(s: Section) -> &'static str {
     }
 }
 
+/// The blocks, a section's under its title (CM's Draft: a title and its blocks 10 pt apart,
+/// sections 16 pt apart); blocks with no section stand on their own.
 fn document(s: &Window, look: Look) -> El {
     let k = look.k;
     let mut doc = col()
         .key("doc")
         .w_full()
-        .gap(14.0)
+        .gap(16.0)
         .selection_group(true)
         .on_selection_change(composer::take_selection);
-    let mut last = None;
-    for b in &s.snap.document.blocks {
-        if let Some(sec) = b.section
-            && last != Some(sec)
-        {
-            doc = doc.child(
+    let blocks = &s.snap.document.blocks;
+    let mut i = 0;
+    while i < blocks.len() {
+        let Some(sec) = blocks[i].section else {
+            doc = doc.child(blocks::block(s, &blocks[i], look));
+            i += 1;
+            continue;
+        };
+        let mut group = col()
+            .key(format!("section-{}", section_key(sec)))
+            .w_full()
+            .gap(10.0)
+            .child(
                 text(look.tr(section_key(sec)))
                     .font(k.ty.ui_medium)
-                    .color(k.c.text_strong)
-                    .key(format!("section-{}", section_key(sec))),
+                    .color(k.c.text_strong),
             );
+        while i < blocks.len() && blocks[i].section == Some(sec) {
+            group = group.child(blocks::block(s, &blocks[i], look));
+            i += 1;
         }
-        last = b.section;
-        doc = doc.child(blocks::block(s, b, look));
+        doc = doc.child(group);
     }
     doc
 }
@@ -201,7 +235,7 @@ fn footer(s: &Window, look: Look) -> El {
         .key("footer")
         .w_full()
         .gap(12.0)
-        .px(28.0)
+        .px(24.0)
         .py(12.0)
         .items_center()
         .fill(k.c.bg_base)
@@ -234,7 +268,7 @@ fn footer(s: &Window, look: Look) -> El {
             why = why.child(
                 text(l)
                     .font(k.ty.small)
-                    .color(k.c.text_base)
+                    .color(k.c.text_muted)
                     .wrap()
                     .key(format!("hold-{i}")),
             );

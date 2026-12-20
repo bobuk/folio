@@ -268,3 +268,33 @@ fn cmd_w_closes_the_window() {
     w.cmd(Key::Command('w'));
     assert_eq!(w.rt.take_shell_request(), Some(rune::Shell::Close));
 }
+
+#[test]
+fn the_window_follows_cms_look_while_it_is_open() {
+    use folio_ui::{LookChoice, Mode, Saved, ThemeId};
+    let mut w = window();
+    assert_eq!(w.rt.state.cm, Saved::default(), "no look from the host: CM's defaults");
+    let nord = Saved {
+        theme: ThemeId::Nord,
+        lang: "ru".into(),
+        mode: Mode::Dark,
+        size: 17,
+    };
+    w.host.set_look(Some(nord.clone()));
+    w.settle();
+    assert_eq!(w.rt.state.cm, nord, "the window did not take CM's new look");
+    let s = &w.rt.state;
+    assert_eq!(s.options.look.over(&s.cm), (ThemeId::Nord, Mode::Dark, 17));
+    assert!(w.has("block-goal"), "the window does not draw in the new look");
+    // A choice on the command line stays over CM's look.
+    w.rt.update(|s, _| {
+        s.options.look = LookChoice {
+            theme: Some(ThemeId::Gruvbox),
+            ..LookChoice::default()
+        }
+    });
+    w.settle();
+    let s = &w.rt.state;
+    assert_eq!(s.options.look.over(&s.cm), (ThemeId::Gruvbox, Mode::Dark, 17));
+    assert!(w.has("block-goal"));
+}
