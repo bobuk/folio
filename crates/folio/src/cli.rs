@@ -241,6 +241,30 @@ pub enum Command {
         #[arg(long)]
         note: Option<String>,
     },
-    /// Print the instructions for a coding agent.
+    /// Print the agent skill (`skills/folio/SKILL.md`, built in).
     Skill,
+    /// Put the skill where an agent reads it, or take it away.
+    Agent {
+        #[command(subcommand)]
+        action: AgentAction,
+    },
+}
+
+#[derive(Subcommand, Debug)]
+pub enum AgentAction {
+    /// Write the skill for the agent (only when it differs); prints its path.
+    Install(AgentArgs),
+    /// Remove the skill's folder, when its SKILL.md is folio's.
+    Uninstall(AgentArgs),
+}
+
+#[derive(clap::Args, Debug)]
+pub struct AgentArgs {
+    #[arg(value_enum)]
+    pub agent: crate::agent::Agent,
+    /// For the user (`$CLAUDE_CONFIG_DIR` or `~/.claude`, `~/.agents`), not the project.
+    #[arg(long)]
+    pub global: bool,
+    #[arg(long)]
+    pub json: bool,
 }

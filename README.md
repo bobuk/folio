@@ -21,7 +21,25 @@ cargo install --path crates/folio
 cargo install --path crates/folio --no-default-features
 ```
 
-Then `folio skill` prints the instructions to give a coding agent.
+Then give the skill to your coding agent (see [Agents](#agents)).
+
+## Agents
+
+folio's agent skill is one file, `skills/folio/SKILL.md`, built into the binary: it tells
+the agent when to show the person a plan in folio, how to write the file, listen and answer.
+Install it where the agent reads skills:
+
+```sh
+folio agent install claude            # .claude/skills/folio/SKILL.md in this project
+folio agent install codex             # .agents/skills/folio/SKILL.md (Codex and others)
+folio agent install claude --global   # $CLAUDE_CONFIG_DIR or ~/.claude, skills/folio/SKILL.md
+folio agent install codex --global    # ~/.agents/skills/folio/SKILL.md
+```
+
+The project is the nearest folder up with `.git` or `.jj`, else the current folder. Install
+writes only when the file differs and prints its path; run it again after you update folio.
+`folio agent uninstall claude|codex [--global]` removes the folder only when its SKILL.md is
+folio's. Both take `--json`. `folio skill` prints the same text.
 
 ## The format in short
 
@@ -97,7 +115,8 @@ agent's status) and conflict files; the lock is `plan.md.lock`.
 | `folio wait FILE [--since C] [--timeout 30] [--json]` | Events after the cursor, or waits for them |
 | `folio review FILE [--no-window] [--resume C] [--context F]` | The window, and events as JSON lines until Done; the last line is the result |
 | `folio working FILE --to MSG [--note N]` | The agent works on a question; the window shows it |
-| `folio skill` | Instructions for Claude Code and Codex |
+| `folio skill` | The agent skill (`skills/folio/SKILL.md`, built in) |
+| `folio agent install\|uninstall claude\|codex [--global] [--json]` | Puts the skill where the agent reads it, or removes it |
 
 Text arguments take `-` for stdin. `--as person|agent` changes who does an op.
 

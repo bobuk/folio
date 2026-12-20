@@ -7,7 +7,8 @@ pub mod view;
 
 use std::path::Path;
 
-use crate::cli::{Cli, Command, LookArgs};
+use crate::agent::{self as skill, Places};
+use crate::cli::{AgentAction, Cli, Command, LookArgs};
 use crate::host::{self, Result};
 
 /// Runs a command; returns its exit code.
@@ -44,9 +45,10 @@ pub fn run(cli: &Cli) -> Result<i32> {
         Command::Working { file, to, note } => queue::working(file, to, note.as_deref()),
         Command::Open { file, look } => open(file, look),
         Command::Skill => {
-            print!("{}", include_str!("../skill.md"));
+            print!("{}", crate::agent::SKILL);
             Ok(0)
         }
+        Command::Agent { action } => agent(action),
         cmd => {
             let file = file_of(cmd);
             let doc = host::read(file)?.doc;
@@ -54,6 +56,28 @@ pub fn run(cli: &Cli) -> Result<i32> {
             ops::run(file, op, now)
         }
     }
+}
+
+fn agent(action: &AgentAction) -> Result<i32> {
+    let places = Places::from_env()?;
+    let report = match action {
+        AgentAction::Install(a) => skill::install(&places, a.agent, a.global)?,
+        AgentAction::Uninstall(a) => skill::uninstall(&places, a.agent, a.global)?,
+    };
+    let (AgentAction::Install(a) | AgentAction::Uninstall(a)) = action;
+    if a.json {
+        println!("{}", serde_json::to_string(&report).unwrap_or_default());
+        return Ok(0);
+    }
+    let path = report.path.display();
+    match (report.written, report.kept) {
+        (Some(true), _) => println!("installed {path}"),
+        (Some(false), _) => println!("up to date {path}"),
+        (None, None) => println!("removed {}", report.path.parent().unwrap_or(&report.path).display()),
+        (None, Some("not_folio")) => println!("kept {path}: not folio's skill"),
+        (None, Some(_)) => println!("no skill at {path}"),
+    }
+    Ok(0)
 }
 
 fn open(file: &Path, look: &LookArgs) -> Result<i32> {

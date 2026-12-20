@@ -12,7 +12,19 @@ pub struct Run {
 }
 
 pub fn folio(dir: &Path, args: &[&str], stdin: Option<&str>) -> Run {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_folio"))
+    folio_env(dir, args, stdin, &[])
+}
+
+/// As [`folio`], with environment variables set (`Some`) or removed (`None`) on the child only.
+pub fn folio_env(dir: &Path, args: &[&str], stdin: Option<&str>, env: &[(&str, Option<&Path>)]) -> Run {
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_folio"));
+    for (k, v) in env {
+        match v {
+            Some(v) => cmd.env(k, v),
+            None => cmd.env_remove(k),
+        };
+    }
+    let mut child = cmd
         .args(args)
         .current_dir(dir)
         .stdin(Stdio::piped())

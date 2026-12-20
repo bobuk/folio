@@ -305,5 +305,5 @@ fn working_and_skill_speak_to_the_agent() {
     let status = std::fs::read_to_string(d.path().join(".folio/plan.status.json")).unwrap();
     assert!(!status.contains("reads src"), "an answer ends the work: {status}");
     let skill = folio(d.path(), &["skill"], None).out;
-    assert!(skill.contains("folio review plan.md --json") && skill.contains("folio wait plan.md --since"));
+    assert!(skill.contains("folio review plan.md --no-window --json") && skill.contains("folio wait plan.md --since"));
 }

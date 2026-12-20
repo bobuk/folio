@@ -167,9 +167,20 @@ question message with no answer that has `re=` to it, in an open thread.
   small local socket (`.folio/<name>.sock`, owned by the window), never into the Markdown file. The answer
   is written to the file once, whole.
 - After Done the result is a snapshot; an answer that comes later is refused (exit 4) with the result.
-- `folio skill` prints the agent instructions (plan as a folio file, `review` in the background or a
-  `wait` loop, `working` then `answer` for each question, `suggest` when the text should change, short
-  answers in the person's language). Installing a Claude Code skill is a later step.
+- The agent skill is one file, `skills/folio/SKILL.md` (Claude Code's skill format: front matter
+  `name: folio` and a description of when to use it), built into the binary; `folio skill` prints
+  exactly it. It says when to take folio (a plan or decisions the person should read, or when the person
+  asks to open or discuss a document; not for a yes/no or a two-way choice, not for code review, never
+  where no person is), how to write the file, the window and the events apart (`folio open` in the
+  background, `review --no-window --json` under Monitor or a `wait` loop), `working` then `answer` for
+  each question, `suggest` or `revise` when the text should change, what the agent never does, and the
+  result at Done.
+- `folio agent install claude|codex [--global] [--json]` writes the skill where the agent reads it:
+  Claude Code `<project>/.claude/skills/folio/SKILL.md`, or `$CLAUDE_CONFIG_DIR` (else `~/.claude`) +
+  `/skills/folio/SKILL.md`; Codex and other agents of `.agents/skills`: `<project>/.agents/skills/folio/
+  SKILL.md`, or `~/.agents/skills/folio/SKILL.md`. The project is the nearest folder up with `.git` or
+  `.jj`, else the current folder. It writes only when the file differs and prints the path. `folio agent
+  uninstall` removes the folder only when its SKILL.md is folio's.
 
 Exit codes: 0 ok, 2 bad usage, 3 not found, 4 refused, 5 precondition failed, 6 not folio, 7 check errors.
 

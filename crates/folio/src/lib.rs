@@ -1,6 +1,7 @@
 //! folio's binary as a library: the file host ([`host`]), the commands, and the window
 //! over the file ([`window`], with the `window` feature).
 
+pub mod agent;
 pub mod cli;
 pub mod commands;
 pub mod host;

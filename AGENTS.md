@@ -19,7 +19,8 @@ you change first.
 - `crates/folio`: the binary. `host/` is the file host as plain functions (load, apply,
   pending, events since, working: lock, base, three-way merge, event log, status);
   `window.rs` is `folio_ui::Host` over it (feature `window`, on by default); `commands/` the
-  CLI; `skill.md` the agent's instructions.
+  CLI; `agent.rs` the agent skill (`skills/folio/SKILL.md` at the root, built in) and where
+  `folio agent install` puts it.
 
 ## Rules
 

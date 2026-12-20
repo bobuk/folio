@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- folio's agent skill is one file, `skills/folio/SKILL.md` (front matter `name: folio` and a
+  description of when to use it), built into the binary; `folio skill` prints exactly it. The
+  text now says when to take folio (a plan or decisions the person should read, or when asked
+  to open or discuss a document; not for a yes/no, code review or runs with no person), keeps
+  the window and the events apart (`folio open` in the background, `folio review --no-window
+  --json` under Monitor, re-armed with `--resume`), and lists what the agent never does.
+- `folio agent install claude|codex [--global] [--json]`: writes the skill to
+  `.claude/skills/folio/SKILL.md` or `.agents/skills/folio/SKILL.md` in the project (the nearest
+  folder up with `.git` or `.jj`, else the current folder), or to `$CLAUDE_CONFIG_DIR` (else
+  `~/.claude`) and `~/.agents` with `--global`; only when the file differs. `folio agent
+  uninstall` removes the folder only when its SKILL.md is folio's.
+
 - The window speaks English and Ukrainian too: `Lang::En`, `Lang::Uk`, chosen by CM's language setting (`Lang::of_code`), Russian for an unknown code.
 
 - folio-ui: a host's own parts without tree surgery: the `Parts` trait (`header`, `after_tldr`,
