@@ -1,0 +1,204 @@
+# folio: a Draft you discuss while you read it
+
+folio keeps a plan or a Draft with its discussion. A person reads it in folio's native window (Rune),
+selects words that trouble them and asks right there; the agent that opened it answers in the same place
+while the person reads on. Decisions have options and a recommendation; only the ones that cannot be
+undone, change the scope or have no recommendation wait for the person. On «Done» the agent gets the
+result: chosen options, accepted and rejected suggestions, open threads.
+
+Two hosts use one model: a Markdown file (standalone: a chat with a coding agent instead of Plannotator)
+and CM (its Draft, kept in SQLite with an operation log). Sources: CM's Draft (decisions 44, 45, 157,
+165–167, 257), the discussion of 2026-12-20 (CM `drafts/drafts-01-standalone.md`), Codex's review of v1.
+
+**Done means:** every existing CM Draft goes through `folio-core` with no change of behaviour, and a
+person can open a standalone file in a plain editor and lose nothing at the agent's next action.
+
+## 1. Crates and modules
+
+- `folio-core`, no GUI, no async runtime, no file needed:
+  - `model`: Document, Block, Decision, Thread, Message, Suggestion, Anchor, ids, versions.
+  - `ops`: `apply(&Document, Op, &Policy) -> Result<Changes>`. Pure. Every op carries its preconditions.
+  - `readiness`: what still holds the document (waiting decisions, rewrites, open threads); the rule is a
+    `Policy` the host gives (standalone allows open threads at Done; CM does not, decisions 157/166).
+  - `markdown`: parse and print the file format (§3), span-based and lossless.
+  - `result`: the immutable outcome (CM's Spec is built from it).
+- `folio-ui`: the Rune view. It gets a snapshot and sends typed actions through a `Host` trait; it never
+  reads files. Two hosts: `FileHost` (in `folio`) and CM.app's daemon client.
+- `folio`: the binary: CLI and the window, the file host, the question queue (§5).
+
+CM keeps its own: `RequestId`, the TicketPlan, Tickets and Runs, SQLite history, auto-accept with undo,
+the Analyst's rights. CM stores `CmDraft { document, request, plan, lifecycle }` and its op log in one
+transaction as today (`cm-store/src/drafts.rs`).
+
+MIT, Rust 2024. Spruce's rules: libraries first, tests with insta/rstest/proptest, each test in its own
+temp folder, no sleeps for timing, files under 600 lines (aim for 300).
+
+## 2. The model
+
+- **Document**: front matter (title, state open|done, done_at, unknown keys kept), TL;DR
+  (`decided`, `from_you?`, `risk?`), ordered blocks, threads.
+- **Block**: id, section (`goal`, `what`, `bounds`, `check`, `finding_out`, or none for standalone), heading,
+  attributes, author (`person`, `agent`, `daemon`; CM names its agent the Analyst), `depends_on`,
+  `rewrite` flag, `seen` flag, content = text or Decision.
+- **Two versions.** `content_version`: the first 128 bits (32 hex) of SHA-256 over the heading, the
+  meaningful attributes (class, `waits`, `by`, `product`, section, `depends_on`) and the body; computed,
+  never stored in the file; every op that changes a block names it as `base`. `revision`: a number that grows
+  with every applied op, for the op log of a host that keeps one (CM). Neither replaces the other.
+- **Decision**: question text, 2–6 options with unique labels, at most one `recommended`, at most one
+  `chosen`, `own` (the person's own answer, kept apart from the options), `reason`, `decided_by`
+  (`person`, `agent`), `confirmed_at` (the content_version the person's choice was made on: a later change of
+  the question or the options voids it), `waits` (`irreversible`, `scope`, `norec`), `product`.
+  It waits while `waits` is set and there is no valid person confirmation, or while nothing is chosen.
+  The agent's choice by its recommendation is an explicit `chosen` with `decided_by = agent`: `recommended`
+  alone never counts as a choice. A changed choice marks blocks whose `depends_on` names it `rewrite`;
+  confirming the same option again changes nothing (keeps CM's plan).
+- **Thread**: a stable id (`t` + 4 base32 chars), its block, an Anchor, state (`open`, `closed`), messages.
+  **Message**: id (`<thread>.<n>`), author, text, `in_reply_to` (for an answer: the question it answers).
+  **Suggestion** (inside a thread): id (`s` + 4 chars), base content_version, the new text, status
+  (`proposed`, `accepted`, `rejected`, `stale`), kept after it is decided so the result can list it.
+- **Anchor**: block, quote, a short prefix and suffix (up to 24 chars each), character offsets at the time.
+  Resolving it against the current block gives `whole_block` (no quote), `resolved(range)`, `ambiguous`
+  (the quote with its context matches more than once) or `orphaned` (not found). A suggestion on an
+  `ambiguous` or `orphaned` anchor cannot be accepted until the thread is anchored again; it never widens to
+  the whole block.
+- **Readiness** (Done for standalone, Accept for CM): no waiting decision, no `rewrite` block, a document
+  with at least one block, and (CM policy) no thread whose last message is a question.
+
+## 3. The file format
+
+```markdown
+---
+folio: 1
+title: Черновики отдельным инструментом
+state: open
+---
+
+## Цель {#goal .goal}
+
+A paragraph about it.
+
+q> {#t7f2.1 «отдельным инструментом» ctx="…ми: |отдельным инструментом| вне…"}
+q> а почему не внутри CM?
+a> {#t7f2.2 re=t7f2.1}
+a> Потому что так им можно пользоваться и вне CM.
+
+### р1. Имя {#r1 .decision waits=norec by=person@3fa9…}
+
+Как назвать инструмент?
+
+- [x] а) folio — лист с пометками
+- [ ] б) quill — перо {rec}
+- [ ] в) margin — поля
+- own:
+
+Мне ближе б), но это вкус.
+```
+
+- **Extensions only outside code**: folio reads its lines only where Markdown has a paragraph (pulldown-cmark
+  events with offsets): inside fenced or indented code they are plain text. `\q>` at the start of a line is
+  a literal `q>`.
+- **Blocks**: a heading with `{#id}` starts a block, up to the next heading with an id. Attributes are
+  Pandoc-style `{#id .class key=value}`. Text before the first block is the preamble. Headings without an id
+  are text of their block. `folio fmt` adds missing ids only when asked, shows the change first
+  (`--dry-run`), and refuses when it would move threads to another block.
+- **Threads**: lines starting with `q>` (person) or `a>` (agent) inside a block. The first line of every
+  message is its id line in braces; the window and `folio show` hide it. The first message's id line holds
+  the anchor (`«quote»`, `ctx`) and `closed` when the thread is closed; the thread id is the part before the
+  dot. A message's text is the following lines with the same prefix (one space after `>` dropped; `q>`
+  alone is an empty line). A thread ends at a blank line or a line that is not a thread line. Two questions
+  in a row are two messages because each has its id line.
+- **Suggestions**: `s>` lines inside a thread, the first is `s> {#s1a2 base=<version> status=proposed}`.
+- **Decisions**: a block with class `.decision`. Options are the task list items; the label is the text
+  before the first `)` when that is at most 3 characters, else the item's number; `{rec}` marks the
+  recommended one; `[x]` the chosen one. `- own: text` (with `[x]` when chosen) is the own answer and is not
+  an option. Attributes: `waits=…`, `by=person@<content_version>` or `by=agent`, `.product`.
+- **No guessing**: folio writes no words of a language into the file. States are attributes; the window
+  draws «принято», «закрыто» and the like in the person's language from its settings.
+- **Lossless**: the parser keeps byte spans; an op rewrites only the lines it owns, so CRLF, a BOM, a file
+  with no final newline, YAML comments, unknown attributes and any Unicode survive. Tests: proptest
+  `print(parse(s)) == s`, and for every op a locality test (bytes outside its lines unchanged) over that
+  matrix.
+- **`folio check FILE`**: diagnostics with line numbers (duplicate ids, bad attributes, a decision with one
+  option or two `[x]`, orphaned anchors, broken `re=`). Exit 6 when the file is not folio, 7 on errors.
+
+## 4. Writes and conflicts
+
+- **Cooperating writers** (the window, the CLI, CM): an exclusive lock (`<file>.lock`, flock), read, check
+  the op's preconditions, apply, write a temp file, fsync, rename. Every op carries preconditions:
+  `revise`/`suggest` the block's content_version; `pick` the decision's content_version; `accept` the
+  suggestion's id and base; `answer` the question message id it answers (`re=`); a repeated answer to
+  the same message with the same text is a no-op (idempotent). A failed precondition is exit 5 with the
+  current version, and nothing is written.
+- **A plain editor** ignores the lock. folio keeps the last version it wrote or read
+  (`.folio/<name>.base`, next to the file, git-ignored by `folio new`). When the file on disk differs from it,
+  the next op first merges three ways (base, disk, the op's result) by blocks and thread messages; a clash
+  keeps both versions (the disk one wins, folio's lands in `.folio/<name>.conflict-<time>.md`) and the window
+  says so. Limit, said plainly: an editor that saves an old copy over a newer file can lose what was written
+  in between; folio sees it and keeps the lost part in the conflict file, but cannot stop it.
+
+## 5. The agent's side: a question queue
+
+The calling agent answers (decision of 2026-12-20), so questions must survive a busy agent, a restart and
+several questions at once. The source of truth is the document itself: a **pending question** is a
+question message with no answer that has `re=` to it, in an open thread.
+
+- `folio pending FILE [--json]` — every pending question with its id, block, anchor text and the block's text.
+- `folio wait FILE [--since CURSOR] [--timeout 30] [--json]` — returns at once with the events after CURSOR
+  (or all pending questions with no cursor), else waits up to the timeout; prints a new cursor. It works in
+  any tool loop: the agent calls it, answers, calls it again.
+- `folio review FILE [--context FILE] [--no-window]` — opens the window and prints the same events as JSON
+  lines as they happen, until Done; the last line is the result. For Claude Code's Monitor; after a Monitor
+  ends (5 to 30 minutes), `folio review --resume CURSOR` goes on without opening a second window.
+- Events: `question`, `reply` (the person added to a thread), `pick`, `accepted`, `rejected`, `closed`,
+  `edited` (a block changed), `done`. Each has an id; the cursor is the last id seen. Events come from the
+  document (for questions) and an append-only event log next to it (`.folio/<name>.events`, written by the
+  cooperating writers), not from diffs of saves.
+- `folio answer FILE --to MSG TEXT|-`, `folio suggest FILE --to MSG --base V TEXT|-`, `folio revise`,
+  `folio add`, `folio pick`, `folio accept|reject|close|reopen`, `folio done` — each with its precondition.
+- **Live status, not fake streaming.** While the agent works on a question it runs
+  `folio working FILE --to MSG [--note "reads src/store.rs"]`: the window shows «агент отвечает · reads …»
+  for that thread; a status older than 2 minutes with no answer shows «в очереди». A window with no `wait`,
+  `review` or `working` call from the agent for 2 minutes says «агент не слушает». Status goes through a
+  small local socket (`.folio/<name>.sock`, owned by the window), never into the Markdown file. The answer
+  is written to the file once, whole.
+- After Done the result is a snapshot; an answer that comes later is refused (exit 4) with the result.
+- `folio skill` prints the agent instructions (plan as a folio file, `review` in the background or a
+  `wait` loop, `working` then `answer` for each question, `suggest` when the text should change, short
+  answers in the person's language). Installing a Claude Code skill is a later step.
+
+Exit codes: 0 ok, 2 bad usage, 3 not found, 4 refused, 5 precondition failed, 6 not folio, 7 check errors.
+
+## 6. CM
+
+- CM moves its Draft model onto `folio-core`: `cm-model/src/draft*.rs` becomes an adapter. First a
+  compatibility suite: every Draft snapshot CM has in its tests (and a dump of the person's real Drafts)
+  goes through folio-core and back with the same JSON and the same readiness. CM's op kinds map one to one:
+  `Write`, `Add`, `Edit`, `Revise`, `Tldr`, `Seen`, `Plan` (Plan stays CM's), comments → threads.
+- The first slice runs one scenario both ways, Markdown file and CM SQLite: a question, an answer, a pick,
+  a rewrite of a dependent block, Accept; the states must match after every step.
+- CM.app's Draft window becomes `folio-ui` with CM's host.
+- The live Analyst is a separate change in CM: comments stop being `Comment` tasks in the Analyst queue
+  (`task_prompt.rs`); a warm Analyst session per open Draft takes questions from the same queue (§5)
+  and answers with `working` then `answer`.
+
+## 7. The window (folio-ui)
+
+- One window per document. Rendered Markdown block by block; decisions as option rows (pick by click; the
+  recommended one marked; waiting ones highlighted); threads under their block, closed ones folded.
+- Select words → a small composer at the selection with the quote → ⌘Enter sends. The quote stays painted.
+- Thread status from §5 (в очереди, агент отвечает · note, агент не слушает). A suggestion shows as a diff
+  with «Принять» and «Отклонить», disabled with the reason when the anchor is ambiguous or orphaned or the
+  base is stale.
+- Marks on the margin for answers and block changes since the person last looked.
+- «Готово» at the bottom, disabled with the list of what holds it.
+- Reloads on change without losing scroll or the composer's text; shows a conflict file when §4 made one.
+- Light and dark like CM.app (rune-theme-opencode). ⌘Enter sends, ⌘W closes, ⌘D Done.
+- Ported from `crates/cm-app/src/draft/` (selection comments, anchors, blocks, pick, rail).
+
+## 8. Order of work
+
+1. `folio-core` model, ops, readiness, result, and the CM compatibility suite.
+2. `markdown` with the lossless and locality tests, `folio check`, the CLI ops, `pending`/`wait`/`review`,
+   the event log, locks and three-way merge.
+3. `folio-ui` and the window, `working` status over the socket.
+4. CM: the adapter, the Draft window on `folio-ui`, then the live Analyst.
