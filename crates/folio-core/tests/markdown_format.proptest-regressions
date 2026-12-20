@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 7d55dd4506d8f505392cb9829bd872dad91a0c42a18d6e0ea046d9d370ef8285 # shrinks to s = "## Цель {#goal .goal .x k=\"v w\"}\nq> {#t0001.1 «слово» ctx=\"a|слово|b\" at=3 closed}\ns> {#s0001 base=12ae32cb1ec02d01eda3581b127c1fee status=proposed}\nq>"

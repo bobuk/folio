@@ -1,0 +1,26 @@
+---
+source: crates/folio-core/tests/markdown_format.rs
+expression: text
+---
+---
+folio: 1
+title: Drafts
+state: open
+tldr:
+  decided: "Drafts: files"
+  from_you: a name
+---
+
+## {#goal .goal}
+
+Keep Drafts.
+
+## Store {#store .what .decision .product waits=scope by=agent}
+
+Where?
+
+- [x] In the Board database. {label=SQLite rec}
+- [ ] b) In files.
+- own:
+
+one store

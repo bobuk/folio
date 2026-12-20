@@ -80,6 +80,18 @@ impl Thread {
         self.messages.iter().rev().find(|m| m.author == Author::Person)
     }
 
+    /// The person's messages nothing answers yet (SPEC §5: a pending question): no
+    /// message or suggestion names it in `in_reply_to`. None in a closed thread.
+    pub fn unanswered(&self) -> impl Iterator<Item = &Message> {
+        let answered = |id: &MessageId| {
+            self.messages.iter().any(|m| m.in_reply_to.as_ref() == Some(id))
+                || self.suggestions.iter().any(|s| s.in_reply_to.as_ref() == Some(id))
+        };
+        self.messages
+            .iter()
+            .filter(move |m| !self.closed() && m.author == Author::Person && !answered(&m.id))
+    }
+
     /// The person spoke last and nothing answers it yet: the thread is open, its last
     /// message is a question and no suggestion replies to it.
     pub fn awaits_answer(&self) -> bool {

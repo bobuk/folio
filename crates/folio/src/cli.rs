@@ -1,0 +1,217 @@
+//! The command line (SPEC §5). Exit codes: 0 ok, 2 bad usage, 3 not found, 4 refused,
+//! 5 precondition failed, 6 not folio, 7 check errors.
+
+use std::path::PathBuf;
+
+use clap::{Parser, Subcommand, ValueEnum};
+
+#[derive(Parser, Debug)]
+#[command(
+    name = "folio",
+    version,
+    about = "A plan or a Draft discussed while it is read: a Markdown file, a window and a question queue for the agent."
+)]
+pub struct Cli {
+    /// Who does the op; each command has its own default (the person for ask, reply,
+    /// accept, reject, reopen, done; the agent for the rest).
+    #[arg(long = "as", global = true, value_enum)]
+    pub who: Option<Who>,
+    #[command(subcommand)]
+    pub command: Command,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub enum Who {
+    Person,
+    Agent,
+}
+
+/// A text argument: the words, or `-` for stdin.
+pub type Text = String;
+
+#[derive(Subcommand, Debug)]
+pub enum Command {
+    /// Make a new folio file; BODY (or `-` for stdin) is the Markdown after the front matter.
+    New {
+        file: PathBuf,
+        #[arg(long)]
+        title: Option<String>,
+        /// Overwrite a file that exists.
+        #[arg(long)]
+        force: bool,
+        body: Option<Text>,
+    },
+    /// Make the file folio (front matter, id lines); with --ids also give headings ids.
+    Fmt {
+        file: PathBuf,
+        /// Show the change, write nothing.
+        #[arg(long)]
+        dry_run: bool,
+        /// Give every top-level heading with no id one (`{#b1}`); refused when that would
+        /// move threads to another block.
+        #[arg(long)]
+        ids: bool,
+    },
+    /// The document: blocks with their versions, decisions, threads, what holds Done.
+    Show {
+        file: PathBuf,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Problems of the file with line numbers. Exit 6: not folio; 7: errors.
+    Check { file: PathBuf },
+    /// Open the window.
+    Open { file: PathBuf },
+    /// The person asks about a block, or some words of it.
+    Ask {
+        file: PathBuf,
+        block: String,
+        /// The words to ask about (found in the source, else as drawn).
+        #[arg(long, conflicts_with = "range")]
+        quote: Option<String>,
+        /// Characters START..END of the block text.
+        #[arg(long)]
+        range: Option<String>,
+        text: Text,
+    },
+    /// The person goes on in a thread.
+    Reply {
+        file: PathBuf,
+        /// The thread (or one of its messages).
+        #[arg(long)]
+        to: String,
+        text: Text,
+    },
+    /// The agent answers a question; the same answer again changes nothing.
+    Answer {
+        file: PathBuf,
+        #[arg(long)]
+        to: String,
+        text: Text,
+    },
+    /// The agent suggests new words for the thread's quote, made on block version BASE.
+    Suggest {
+        file: PathBuf,
+        #[arg(long)]
+        to: String,
+        #[arg(long)]
+        base: String,
+        text: Text,
+    },
+    /// The agent rewrites a block made on version BASE; TEXT is the body as the file has it
+    /// (for a decision: question, task list, reason).
+    Revise {
+        file: PathBuf,
+        block: String,
+        #[arg(long)]
+        base: String,
+        #[arg(long)]
+        heading: Option<String>,
+        /// Blocks it depends on, comma separated.
+        #[arg(long)]
+        depends_on: Option<String>,
+        text: Text,
+    },
+    /// Add a block; TEXT is its body as the file has it.
+    Add {
+        file: PathBuf,
+        block: String,
+        #[arg(long)]
+        after: Option<String>,
+        #[arg(long)]
+        heading: Option<String>,
+        /// goal, what, bounds, check or finding_out.
+        #[arg(long)]
+        section: Option<String>,
+        /// The body is a decision.
+        #[arg(long)]
+        decision: bool,
+        /// irreversible, scope or norec: the decision waits for the person.
+        #[arg(long)]
+        waits: Option<String>,
+        /// The choice changes how the product behaves.
+        #[arg(long)]
+        product: bool,
+        #[arg(long)]
+        depends_on: Option<String>,
+        text: Text,
+    },
+    /// Choose an option of a decision (its label or number), or write an own answer.
+    Pick {
+        file: PathBuf,
+        block: String,
+        #[arg(required_unless_present = "own")]
+        option: Option<String>,
+        #[arg(long, conflicts_with = "option")]
+        own: Option<String>,
+        /// The decision's content version: the pick is refused if it moved on.
+        #[arg(long)]
+        base: Option<String>,
+    },
+    /// The person accepts a suggestion.
+    Accept {
+        file: PathBuf,
+        suggestion: String,
+        #[arg(long)]
+        base: Option<String>,
+    },
+    /// The person rejects a suggestion.
+    Reject { file: PathBuf, suggestion: String },
+    /// Close a thread.
+    Close { file: PathBuf, thread: String },
+    /// Reopen a thread, or with no thread the document after Done.
+    Reopen { file: PathBuf, thread: Option<String> },
+    /// The person finishes the document (only when nothing holds it).
+    Done { file: PathBuf },
+    /// The result: chosen options, suggestions, open threads, the text.
+    Result {
+        file: PathBuf,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Every question that waits for an answer.
+    Pending {
+        file: PathBuf,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Events after CURSOR (with none: every pending question) or the next ones, waiting up
+    /// to the timeout; prints the new cursor.
+    Wait {
+        file: PathBuf,
+        #[arg(long)]
+        since: Option<u64>,
+        /// Seconds.
+        #[arg(long, default_value_t = 30)]
+        timeout: u64,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Open the window and print events as JSON lines until Done; the last line is the
+    /// result. For Claude Code's Monitor.
+    Review {
+        file: PathBuf,
+        /// A file the agent worked from, for the window.
+        #[arg(long)]
+        context: Option<PathBuf>,
+        /// Print events only, open no window.
+        #[arg(long)]
+        no_window: bool,
+        /// Go on after an earlier review: events after this cursor, no second window.
+        #[arg(long)]
+        resume: Option<u64>,
+        /// JSON lines (they always are; kept for agents that ask for it).
+        #[arg(long)]
+        json: bool,
+    },
+    /// The agent works on a question: the window shows it with the note.
+    Working {
+        file: PathBuf,
+        #[arg(long)]
+        to: String,
+        #[arg(long)]
+        note: Option<String>,
+    },
+    /// Print the instructions for a coding agent.
+    Skill,
+}

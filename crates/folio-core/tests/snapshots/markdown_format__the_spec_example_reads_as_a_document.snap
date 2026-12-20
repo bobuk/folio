@@ -1,0 +1,95 @@
+---
+source: crates/folio-core/tests/markdown_format.rs
+expression: p.doc
+---
+{
+  "meta": {
+    "title": "Черновики отдельным инструментом",
+    "state": "open",
+    "done_at": null
+  },
+  "revision": 0,
+  "tldr": {
+    "decided": "",
+    "from_you": null,
+    "risk": null
+  },
+  "blocks": [
+    {
+      "id": "goal",
+      "section": "goal",
+      "heading": "Цель",
+      "author": "agent",
+      "depends_on": [],
+      "rewrite": false,
+      "seen": true,
+      "content": {
+        "kind": "text",
+        "text": "A paragraph about it, with отдельным инструментом."
+      }
+    },
+    {
+      "id": "r1",
+      "section": null,
+      "heading": "р1. Имя",
+      "author": "agent",
+      "depends_on": [],
+      "rewrite": false,
+      "seen": true,
+      "content": {
+        "kind": "decision",
+        "question": "Как назвать инструмент?",
+        "options": [
+          {
+            "label": "а",
+            "text": "folio — лист с пометками"
+          },
+          {
+            "label": "б",
+            "text": "quill — перо"
+          },
+          {
+            "label": "в",
+            "text": "margin — поля"
+          }
+        ],
+        "chosen": 0,
+        "own": null,
+        "recommended": 1,
+        "reason": "Мне ближе б), но это вкус.",
+        "decided_by": "person",
+        "confirmed_at": "3fa9a1b2c3d4e5f60718293a4b5c6d7e",
+        "waits": "norec",
+        "product": false
+      }
+    }
+  ],
+  "threads": [
+    {
+      "id": "t7f2a",
+      "anchor": {
+        "block": "goal",
+        "quote": "отдельным инструментом",
+        "prefix": "about it, with ",
+        "suffix": ".",
+        "start": 27,
+        "end": 49
+      },
+      "state": "open",
+      "messages": [
+        {
+          "id": "t7f2a.1",
+          "author": "person",
+          "text": "а почему не внутри CM?",
+          "in_reply_to": null
+        },
+        {
+          "id": "t7f2a.2",
+          "author": "agent",
+          "text": "Потому что так им можно пользоваться и вне CM.",
+          "in_reply_to": "t7f2a.1"
+        }
+      ]
+    }
+  ]
+}

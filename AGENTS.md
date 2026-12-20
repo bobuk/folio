@@ -5,13 +5,17 @@ you change first.
 ## Layout
 
 - `crates/folio-core`: the model, `apply` (pure ops with preconditions), readiness by a
-  `Policy`, the result. No GUI, no async runtime, no IO; it reads no environment and never
+  `Policy`, the result, and `markdown` (feature, on by default): the file format parsed and
+  printed span by span. No GUI, no async runtime, no IO; it reads no environment and never
   prints.
 - `crates/folio-cm`: CM's Draft on folio-core: CM's JSON (`wire`), the conversion, CM's op
   kinds and its own parts (Request, planned Ticket, auto-accept with Undo), op-log replay, and
   the compatibility suite with fixtures copied from CM's snapshots.
-- Later stages (SPEC §8): the `markdown` module in folio-core, `crates/folio-ui`,
-  `crates/folio` (the binary). Add them to the workspace members when they come.
+- `crates/folio-ui`: the Rune window; it talks to a `Host` and reads no files.
+- `crates/folio`: the binary. `host/` is the file host as plain functions (load, apply,
+  pending, events since, working: lock, base, three-way merge, event log, status);
+  `window.rs` is `folio_ui::Host` over it (feature `window`, on by default); `commands/` the
+  CLI; `skill.md` the agent's instructions.
 
 ## Rules
 

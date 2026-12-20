@@ -4,10 +4,13 @@
 //! - [`ops`]: [`apply`], pure: every op carries its preconditions.
 //! - [`readiness`]: what still holds the document, by the host's [`Policy`].
 //! - [`result`]: the immutable outcome.
+//! - `markdown` (feature, on by default): the file format, parsed and printed losslessly.
 //!
 //! No GUI, no async runtime, no IO.
 
 pub mod error;
+#[cfg(feature = "markdown")]
+pub mod markdown;
 pub mod model;
 pub mod ops;
 pub mod policy;

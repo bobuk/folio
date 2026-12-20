@@ -1,0 +1,37 @@
+[package]
+name = "folio"
+description = "folio's command line and its file host: a Markdown plan or Draft discussed with a coding agent."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "folio"
+path = "src/main.rs"
+
+[features]
+default = ["window"]
+# The Rune window (folio-ui); without it `review` prints events only.
+window = ["dep:folio-ui", "dep:notify"]
+
+[dependencies]
+clap.workspace = true
+folio-core.workspace = true
+folio-ui = { workspace = true, optional = true }
+notify = { version = "8.2.2", optional = true }
+jiff.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+similar.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+folio-cm.workspace = true
+insta.workspace = true
+proptest.workspace = true
+rstest.workspace = true
+tempfile.workspace = true

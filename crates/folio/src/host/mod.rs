@@ -1,0 +1,299 @@
+//! The file host: a Markdown file as a folio document (SPEC §4, §5). Plain functions over a
+//! path — [`load`], [`apply`], [`pending`], [`events_since`], [`working`] — that the CLI
+//! and the window's host both use.
+//!
+//! A write takes the lock `<file>.lock`, reads the file, checks the op's preconditions,
+//! applies it, writes a temp file, fsyncs and renames. When the file differs from
+//! `.folio/<name>.base` (the last version folio wrote) a plain editor changed it: the op is
+//! made on the base and merged three ways (see [`merge`]); a clash keeps the disk's part and
+//! puts folio's version into `.folio/<name>.conflict-<time>.md`.
+
+pub mod events;
+pub mod merge;
+pub mod status;
+pub mod store;
+
+use std::collections::BTreeMap;
+use std::io;
+use std::path::{Path, PathBuf};
+
+use folio_core::markdown::{Diagnostic, Parsed, Severity, Unwritable, canonical, parse};
+use folio_core::{Changes, ContentVersion, Document, MessageId, Op, Outcome, Policy, Readiness};
+
+pub use events::{Event, EventKind, Pending};
+pub use store::Paths;
+
+/// The rules of a standalone file.
+pub const POLICY: Policy = Policy::standalone();
+
+/// Why the host refused; each has an exit code of SPEC §5.
+#[derive(Debug, thiserror::Error)]
+pub enum HostError {
+    #[error("{}: no such file", .0.display())]
+    Missing(PathBuf),
+    #[error("{} is not a folio file (no `folio: 1` in its front matter); `folio fmt` makes it one", .0.display())]
+    NotFolio(PathBuf),
+    #[error("{} has errors; fix them first (`folio check`)", .0.display())]
+    Check(PathBuf, Vec<Diagnostic>),
+    #[error("the document is done; its result stands (reopen it to change it)")]
+    Done(Box<Outcome>),
+    #[error(transparent)]
+    Core(#[from] folio_core::Error),
+    #[error(transparent)]
+    Unwritable(#[from] Unwritable),
+    #[error("{what} changed in the file too: the file's version stays, yours is in {}; redo on the new text", .kept.display())]
+    Clash { what: String, kept: PathBuf },
+    #[error("{0}")]
+    NotFound(String),
+    #[error("{0}")]
+    Refused(String),
+    #[error("{0}")]
+    Usage(String),
+    #[error(transparent)]
+    Io(#[from] io::Error),
+}
+
+impl HostError {
+    pub fn exit_code(&self) -> i32 {
+        match self {
+            HostError::Missing(_) | HostError::NotFound(_) => 3,
+            HostError::NotFolio(_) => 6,
+            HostError::Check(..) => 7,
+            HostError::Done(_) | HostError::Unwritable(_) | HostError::Refused(_) => 4,
+            HostError::Core(e) => e.exit_code().code(),
+            HostError::Clash { .. } => 5,
+            HostError::Usage(_) => 2,
+            HostError::Io(_) => 1,
+        }
+    }
+}
+
+pub type Result<T> = std::result::Result<T, HostError>;
+
+/// Reads a file that must be folio (errors in it are allowed: they are diagnostics).
+pub fn read(file: &Path) -> Result<Parsed> {
+    let src = std::fs::read_to_string(file).map_err(|e| match e.kind() {
+        io::ErrorKind::NotFound => HostError::Missing(file.to_path_buf()),
+        _ => HostError::Io(e),
+    })?;
+    let p = parse(&src);
+    if !p.folio {
+        return Err(HostError::NotFolio(file.to_path_buf()));
+    }
+    Ok(p)
+}
+
+/// The file has no errors: folio may write it.
+pub fn writable(file: &Path, p: Parsed) -> Result<Parsed> {
+    if p.has_errors() {
+        let errors = p
+            .diagnostics
+            .into_iter()
+            .filter(|d| d.severity == Severity::Error)
+            .collect();
+        return Err(HostError::Check(file.to_path_buf(), errors));
+    }
+    Ok(p)
+}
+
+/// A document as the agent and the window see it.
+#[derive(Clone, Debug)]
+pub struct Snapshot {
+    pub parsed: Parsed,
+    pub readiness: Readiness,
+    /// Content versions by block: the bases of `revise`, `suggest`, `pick`.
+    pub versions: BTreeMap<String, ContentVersion>,
+}
+
+impl Snapshot {
+    pub fn document(&self) -> &Document {
+        &self.parsed.doc
+    }
+}
+
+pub fn load(file: &Path) -> Result<Snapshot> {
+    let parsed = read(file)?;
+    Ok(Snapshot {
+        readiness: parsed.doc.readiness(&POLICY),
+        versions: parsed
+            .doc
+            .blocks
+            .iter()
+            .map(|b| (b.id.clone(), b.content_version()))
+            .collect(),
+        parsed,
+    })
+}
+
+/// What an applied op did.
+#[derive(Clone, Debug)]
+pub struct Applied {
+    /// The document as the file reads now.
+    pub document: Document,
+    pub changes: Changes,
+    /// The events it logged.
+    pub events: Vec<Event>,
+    /// Where folio's version went when the file had lost parts.
+    pub conflict: Option<PathBuf>,
+    /// Parts of folio's last version the file had lost.
+    pub lost: Vec<String>,
+}
+
+fn core(doc: &Document, op: Op) -> Result<Changes> {
+    folio_core::apply(doc, op, &POLICY).map_err(|e| match e {
+        folio_core::Error::Refused { rule: "done", .. } => HostError::Done(Box::new(doc.outcome())),
+        e => HostError::Core(e),
+    })
+}
+
+/// Applies `op` to the file at `now` (seconds since 1970), under its lock.
+pub fn apply(file: &Path, op: Op, now: i64) -> Result<Applied> {
+    let paths = Paths::of(file);
+    let _lock = store::lock(&paths)?;
+    let disk = writable(file, read(file)?)?;
+    let base = std::fs::read_to_string(paths.base())
+        .ok()
+        .filter(|b| b != disk.source())
+        .map(|b| parse(&b))
+        .filter(|b| b.folio && !b.has_errors());
+    let by = op.by;
+    let to = match &op.kind {
+        folio_core::Kind::Answer { to, .. } | folio_core::Kind::Suggest { to, .. } => to.clone(),
+        _ => None,
+    };
+    let mut conflict = None;
+    let mut lost = Vec::new();
+    let ours = base
+        .as_ref()
+        .and_then(|b| folio_core::apply(&b.doc, op.clone(), &POLICY).ok());
+    let (changes, doc) = match (base, ours) {
+        (Some(b), Some(c)) => {
+            let m = merge::merge3(&b.doc, &disk.doc, &c.document);
+            if !m.clashes.is_empty() || !m.lost.is_empty() {
+                let kept = paths.conflict(now);
+                store::write_atomic(&kept, &b.print(&c.document))?;
+                conflict = Some(kept);
+            }
+            lost = m.lost;
+            if let (Some(what), Some(kept)) = (m.clashes.first(), &conflict) {
+                write_doc(&paths, &disk, &m.doc)?;
+                return Err(HostError::Clash {
+                    what: what.clone(),
+                    kept: kept.clone(),
+                });
+            }
+            (c, m.doc)
+        }
+        (base, _) => {
+            let c = core(&disk.doc, op)?;
+            if let Some(b) = base {
+                lost = merge::merge3(&b.doc, &disk.doc, &b.doc).lost;
+                if !lost.is_empty() {
+                    let kept = paths.conflict(now);
+                    store::write_atomic(&kept, b.source())?;
+                    conflict = Some(kept);
+                }
+            }
+            let doc = c.document.clone();
+            (c, doc)
+        }
+    };
+    let document = write_doc(&paths, &disk, &doc)?;
+    let events = events::append(&paths.events(), events::of_change(&disk.doc, &document, by, now))?;
+    if let Some(to) = to {
+        status::update(&paths, |s| {
+            s.working.remove(&to.to_string());
+        })?;
+    }
+    Ok(Applied {
+        document,
+        changes,
+        events,
+        conflict,
+        lost,
+    })
+}
+
+/// Writes `doc` over `disk` when it differs, and keeps the result as the base. Returns
+/// what the file reads as.
+fn write_doc(paths: &Paths, disk: &Parsed, doc: &Document) -> Result<Document> {
+    if canonical(doc) == canonical(&disk.doc) {
+        store::write_atomic(&paths.base(), disk.source())?;
+        return Ok(disk.doc.clone());
+    }
+    let out = disk.write(doc)?;
+    store::write_atomic(&paths.file, &out)?;
+    store::write_atomic(&paths.base(), &out)?;
+    Ok(parse(&out).doc)
+}
+
+/// Writes new text over the file under its lock (`folio fmt`, `folio new`), as the base too.
+pub fn replace(file: &Path, text: &str) -> Result<()> {
+    let paths = Paths::of(file);
+    let _lock = store::lock(&paths)?;
+    store::write_atomic(&paths.file, text)?;
+    store::write_atomic(&paths.base(), text)?;
+    Ok(())
+}
+
+/// Every pending question of the file.
+pub fn pending(file: &Path) -> Result<Vec<Pending>> {
+    Ok(events::pending(&read(file)?.doc))
+}
+
+/// Logs a `question` event for each pending question the log has none for (typed in a
+/// plain editor), and `done` for a document done by hand.
+pub fn reconcile(file: &Path, now: i64) -> Result<()> {
+    let paths = Paths::of(file);
+    let doc = read(file)?.doc;
+    let _lock = store::lock(&paths)?;
+    let log = events::read(&paths.events());
+    let known = |m: &MessageId| log.iter().any(|e| e.message.as_ref() == Some(m));
+    let mut add: Vec<Event> = events::pending(&doc)
+        .iter()
+        .filter(|p| !known(&p.message))
+        .filter_map(|p| events::question(&doc, &p.message, EventKind::Question, now))
+        .collect();
+    let logged = |e: &Event| e.event == EventKind::Done && Some(e.at) >= doc.meta.done_at;
+    if doc.done() && !log.iter().any(logged) {
+        let mut e = Event::new(EventKind::Done, now);
+        e.result = Some(Box::new(doc.outcome()));
+        add.push(e);
+    }
+    events::append(&paths.events(), add)?;
+    Ok(())
+}
+
+/// The events after `cursor` (all with none) and the new cursor: the last id in the log.
+pub fn events_since(file: &Path, cursor: Option<u64>) -> (Vec<Event>, u64) {
+    let log = events::read(&Paths::of(file).events());
+    let last = log.last().map_or(0, |e| e.id);
+    let after = log.into_iter().filter(|e| cursor.is_none_or(|c| e.id > c)).collect();
+    (after, last)
+}
+
+/// The agent works on question `to` (`folio working`).
+pub fn working(file: &Path, to: &MessageId, note: Option<&str>, now: i64) -> Result<()> {
+    let doc = read(file)?.doc;
+    if doc.thread(&to.thread).and_then(|t| t.message(to)).is_none() {
+        return Err(HostError::NotFound(format!("message {to} does not exist")));
+    }
+    status::update(&Paths::of(file), |s| {
+        s.working.insert(
+            to.to_string(),
+            status::Working {
+                note: note.unwrap_or_default().to_string(),
+                at: now,
+            },
+        );
+        s.last_seen = Some(now);
+    })?;
+    Ok(())
+}
+
+/// Seconds since 1970.
+pub fn now() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() as i64)
+}

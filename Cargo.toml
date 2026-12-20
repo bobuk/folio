@@ -1,6 +1,11 @@
 [workspace]
 # folio-ui and folio (the binary) join here in later stages (SPEC §8).
-members = ["crates/folio-core", "crates/folio-cm", "crates/folio-ui"]
+members = [
+    "crates/folio-core",
+    "crates/folio-cm",
+    "crates/folio-ui",
+    "crates/folio",
+]
 resolver = "3"
 
 [workspace.package]
@@ -13,10 +18,18 @@ repository = "https://github.com/bobuk/folio"
 
 [workspace.dependencies]
 folio-core = { path = "crates/folio-core", version = "0.1.0" }
+clap = { version = "4.6.10", features = ["derive"] }
+folio-cm = { path = "crates/folio-cm" }
+folio-ui = { path = "crates/folio-ui" }
 insta = { version = "1.49.0", features = ["json"] }
+jiff = "0.2.46"
 proptest = "1.12.0"
+pulldown-cmark = { version = "0.13.6", default-features = false }
 rstest = "0.29.0"
 serde = { version = "1.0.229", features = ["derive"] }
+serde-saphyr = { version = "2.2.0", default-features = false, features = ["deserialize"] }
 serde_json = { version = "1.0.154", features = ["preserve_order"] }
 sha2 = "0.11.2"
+similar = "2.7.0"
+tempfile = "3.27.0"
 thiserror = "2.0.21"
