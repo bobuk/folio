@@ -13,3 +13,10 @@
 - folio-cm: CM's Draft JSON ↔ folio-core losslessly, CM's op kinds, Accept, Undo, Back,
   the question reopen and the repair, the Spec from the outcome, op-log replay, and the
   compatibility suite.
+- folio-ui: the window of one document on Rune (SPEC §7): Markdown block by block, decisions as
+  option rows, threads under their blocks (closed ones folded), a question on a selection anchored
+  on the block's source characters, a reply field per thread, suggestions as a word diff with
+  Accept/Reject (disabled with the reason), the agent's live status per thread, margin marks for
+  what is new, Done with what holds it; ⌘Enter, ⌘W, ⌘D; light and dark (rune-theme-opencode);
+  Russian words in one table. The `Host` trait (snapshot, apply, watch), `MemoryHost`, and
+  `examples/demo.rs`.

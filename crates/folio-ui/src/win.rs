@@ -1,0 +1,305 @@
+//! The state of one window: the host's last snapshot and what the person is doing (a question
+//! being written, replies, unfolded threads). A reload replaces only the snapshot, so scroll and
+//! typed text stay.
+
+use std::cell::Cell;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use folio_core::{Anchor, CharRange, Content, Error, Kind, MessageId, Op, Resolution, SuggestionId, Thread, ThreadId};
+use rune::{TextEdit, TextMark, Tx, Waker};
+
+use crate::host::{Host, Snapshot};
+use crate::texts::{self, Lang};
+
+/// How the window starts.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Options {
+    pub lang: Lang,
+    /// Close the window once the document is done (`folio review` ends there).
+    pub close_on_done: bool,
+}
+
+/// A question being written: on some words of a block, or on the whole block.
+pub struct Composer {
+    pub block: String,
+    /// The words when it was opened; a reload finds them again in the new text.
+    pub anchor: Anchor,
+    /// The selected text as drawn, painted while the question is written.
+    pub mark: Option<TextMark>,
+    /// The selection's box; the composer stands under it. `None`: under the block.
+    pub rect: Option<[f32; 4]>,
+    pub edit: TextEdit,
+}
+
+/// A refusal of the host, shown where the op was made.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Shown {
+    /// The block of the op (a pick shows at its decision); `None`: on top of the page.
+    pub at: Option<String>,
+    pub text: String,
+}
+
+/// Seconds since the Unix epoch.
+pub fn now_secs() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() as i64)
+}
+
+pub struct Window {
+    host: Box<dyn Host>,
+    pub options: Options,
+    pub snap: Snapshot,
+    /// Set by the host's notify; the next poll takes a new snapshot.
+    dirty: Arc<AtomicBool>,
+    /// When the window opened, and the time it draws at (seconds since the epoch).
+    pub opened: i64,
+    pub now: i64,
+    /// The clock; tests set their own.
+    pub clock: fn() -> i64,
+    pub composer: Option<Composer>,
+    /// Reply fields by thread, kept while typed.
+    pub replies: BTreeMap<ThreadId, TextEdit>,
+    /// Closed threads the person unfolded.
+    pub unfolded: BTreeSet<ThreadId>,
+    /// Answers the person has looked at in this window.
+    pub looked: BTreeSet<MessageId>,
+    pub error: Option<Shown>,
+    /// The last selection box the view saw; the selection handler reads it.
+    pub last_rect: Cell<Option<[f32; 4]>>,
+    /// Takes keys typed while no field is open (a field closed between two events).
+    scratch: TextEdit,
+}
+
+impl Window {
+    pub fn new(host: impl Host, options: Options) -> Window {
+        Window::with_clock(host, options, now_secs)
+    }
+
+    pub fn with_clock(host: impl Host, options: Options, clock: fn() -> i64) -> Window {
+        let dirty = Arc::new(AtomicBool::new(false));
+        let mark = dirty.clone();
+        host.watch(Arc::new(move || mark.store(true, Ordering::SeqCst)));
+        let now = clock();
+        Window {
+            snap: host.snapshot(),
+            host: Box::new(host),
+            options,
+            dirty,
+            opened: now,
+            now,
+            clock,
+            composer: None,
+            replies: BTreeMap::new(),
+            unfolded: BTreeSet::new(),
+            looked: BTreeSet::new(),
+            error: None,
+            last_rect: Cell::new(None),
+            scratch: TextEdit::new(""),
+        }
+    }
+
+    pub fn lang(&self) -> Lang {
+        self.options.lang
+    }
+
+    /// Wakes the window when the host notifies (from any thread).
+    pub fn start(&mut self, waker: Waker) {
+        let dirty = self.dirty.clone();
+        self.host.watch(Arc::new(move || {
+            dirty.store(true, Ordering::SeqCst);
+            waker();
+        }));
+    }
+
+    /// Takes a new snapshot when the host said something changed; moves the clock. True when
+    /// the view must be built again.
+    pub fn poll(&mut self, tx: &mut Tx) -> bool {
+        let now = (self.clock)();
+        let ticked = now != self.now;
+        self.now = now;
+        let moved = self.dirty.swap(false, Ordering::SeqCst);
+        if moved {
+            self.reload();
+        }
+        if self.options.close_on_done && self.snap.document.done() {
+            tx.close_window();
+        }
+        let waits = self.snap.document.threads.iter().any(Thread::awaits_answer);
+        if waits {
+            // The statuses age: «агент отвечает» turns into «в очереди» after two minutes.
+            tx.wake_after(std::time::Duration::from_secs(5));
+        }
+        moved || (ticked && waits)
+    }
+
+    /// A new snapshot; the composer's words are found again in the new text.
+    pub fn reload(&mut self) {
+        self.snap = self.host.snapshot();
+        if let Some(c) = &mut self.composer
+            && let Some(b) = self.snap.document.block(&c.block)
+        {
+            let text = b.text();
+            if let Resolution::Resolved { start, end } = c.anchor.resolve(&text)
+                && let Some(a) = Anchor::capture(&c.block, &text, start, end)
+            {
+                c.anchor = a;
+            }
+        }
+    }
+
+    /// The person's op, through the host. A refusal shows at `at` (or on top); a success
+    /// clears the last refusal.
+    pub fn op(&mut self, kind: Kind, at: Option<String>) -> bool {
+        match self.host.apply(Op::person(kind)) {
+            Ok(_) => {
+                self.error = None;
+                self.reload();
+                true
+            }
+            Err(e) => {
+                self.error = Some(Shown {
+                    at,
+                    text: refusal(self.lang(), &e),
+                });
+                self.reload();
+                false
+            }
+        }
+    }
+
+    /// The open field of a kind: `ask`, or `reply` of a thread.
+    pub fn field(&mut self, thread: Option<&ThreadId>) -> &mut TextEdit {
+        match thread {
+            None => match self.composer.as_mut() {
+                Some(c) => &mut c.edit,
+                None => &mut self.scratch,
+            },
+            Some(t) => self.replies.entry(t.clone()).or_insert_with(|| TextEdit::new("")),
+        }
+    }
+
+    /// Opens the composer on the whole block.
+    pub fn ask_block(&mut self, block: &str, tx: &mut Tx) {
+        if self.composer.as_ref().is_some_and(|c| !c.edit.text.trim().is_empty()) {
+            return;
+        }
+        self.composer = Some(Composer {
+            block: block.to_owned(),
+            anchor: Anchor::whole(block),
+            mark: None,
+            rect: None,
+            edit: TextEdit::new(""),
+        });
+        tx.focus("ask-field", false);
+    }
+
+    /// Sends the question being written: an Ask on its words where they are now.
+    pub fn send_ask(&mut self) {
+        let Some(c) = self.composer.take() else { return };
+        let text = c.edit.text.trim().to_owned();
+        let range = match self.snap.document.block(&c.block) {
+            Some(b) => match c.anchor.resolve(&b.text()) {
+                Resolution::WholeBlock => Ok(None),
+                Resolution::Resolved { start, end } => Ok(Some(CharRange { start, end })),
+                Resolution::Ambiguous { count } => {
+                    Err(texts::tf(self.lang(), "why_ambiguous", &[("n", &count.to_string())]))
+                }
+                Resolution::Orphaned => Err(texts::t(self.lang(), "why_orphaned").to_owned()),
+            },
+            None => Err(texts::t(self.lang(), "why_orphaned").to_owned()),
+        };
+        let range = match range {
+            Ok(r) if !text.is_empty() => r,
+            Ok(_) => {
+                self.composer = Some(c);
+                return;
+            }
+            Err(why) => {
+                self.error = Some(Shown { at: None, text: why });
+                self.composer = Some(c);
+                return;
+            }
+        };
+        let kind = Kind::Ask {
+            thread: None,
+            block: c.block.clone(),
+            range,
+            text,
+        };
+        if !self.op(kind, None) {
+            self.composer = Some(c);
+        }
+    }
+
+    pub fn send_reply(&mut self, thread: &ThreadId) {
+        let Some(edit) = self.replies.get(thread) else { return };
+        let text = edit.text.trim().to_owned();
+        if text.is_empty() {
+            return;
+        }
+        if self.op(
+            Kind::Reply {
+                thread: thread.clone(),
+                text,
+            },
+            None,
+        ) {
+            self.replies.remove(thread);
+            self.look_thread(thread);
+        }
+    }
+
+    /// Picks option `i` of a decision, made on its current version. The current option of a
+    /// decision that does not wait changes nothing.
+    pub fn pick(&mut self, block: &str, i: usize) {
+        let Some(b) = self.snap.document.block(block) else {
+            return;
+        };
+        let Content::Decision(d) = &b.content else { return };
+        if d.chosen == Some(i) && d.own.is_none() && !d.needs_person() {
+            return;
+        }
+        let kind = Kind::Pick {
+            block: block.to_owned(),
+            option: i,
+            base: Some(b.content_version()),
+        };
+        self.op(kind, Some(block.to_owned()));
+    }
+
+    pub fn accept(&mut self, id: &SuggestionId) {
+        let Some((_, s)) = self.snap.document.suggestion(id) else {
+            return;
+        };
+        let kind = Kind::Accept {
+            suggestion: id.clone(),
+            base: s.base,
+        };
+        self.op(kind, None);
+    }
+
+    pub fn done(&mut self) {
+        if self.snap.readiness.ready() && !self.snap.document.done() {
+            let at = (self.clock)();
+            self.op(Kind::Done { at }, None);
+        }
+    }
+
+    /// A field has text not sent yet.
+    pub fn unsent(&self) -> bool {
+        self.composer.as_ref().is_some_and(|c| !c.edit.text.trim().is_empty())
+            || self.replies.values().any(|e| !e.text.trim().is_empty())
+    }
+}
+
+/// A refusal in the person's words; the rule's own words for the rest.
+fn refusal(lang: Lang, e: &Error) -> String {
+    let what = match e {
+        Error::Stale { .. } => texts::t(lang, "why_stale").to_owned(),
+        other => other.to_string(),
+    };
+    texts::tf(lang, "error", &[("what", &what)])
+}

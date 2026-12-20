@@ -1,0 +1,182 @@
+//! What the window needs from whoever keeps the document (SPEC §1): a snapshot, a way to apply
+//! the person's ops, and a word when something changed. Nothing here knows about files: the
+//! file host lives in `folio`, CM's in CM.app.
+
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex, MutexGuard};
+
+use folio_core::{Changes, Document, Error, MessageId, Op, Policy, Readiness, apply};
+
+/// A callback the host calls, from any thread, when the document or a status changed.
+pub type Notify = Arc<dyn Fn() + Send + Sync>;
+
+/// The agent said it works on a question (`folio working --to MSG --note …`, SPEC §5).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Working {
+    pub note: String,
+    /// Seconds since the Unix epoch.
+    pub at: i64,
+}
+
+/// The live status of the agent (SPEC §5): never in the document, it comes over the host's
+/// socket.
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct AgentStatus {
+    /// Questions the agent said it works on, by the question's message id.
+    pub working: BTreeMap<MessageId, Working>,
+    /// When the agent last called `wait`, `review` or `working` (seconds since the epoch).
+    pub last_seen: Option<i64>,
+}
+
+/// Everything the window draws.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Snapshot {
+    pub document: Document,
+    /// What holds Done, by the host's policy.
+    pub readiness: Readiness,
+    pub agent: AgentStatus,
+    /// Where the host kept a clashing version (SPEC §4), in words the person can follow: a path
+    /// or a name. The window shows it on top.
+    pub conflict: Option<String>,
+}
+
+/// The keeper of one document. The window calls `snapshot` at start and after every notify,
+/// and `apply` for every op of the person; it never reads files.
+pub trait Host: 'static {
+    fn snapshot(&self) -> Snapshot;
+    /// Applies the person's op with the host's policy and keeps the result.
+    fn apply(&self, op: Op) -> Result<Changes, Error>;
+    /// Keeps `notify` and calls it whenever the document or a status changed, also by another
+    /// writer (the agent, a plain editor). The window calls it once, when it starts.
+    fn watch(&self, notify: Notify);
+}
+
+/// A host in memory, for tests and the demo. Clones share one document.
+#[derive(Clone)]
+pub struct MemoryHost {
+    inner: Arc<Mutex<Inner>>,
+}
+
+struct Inner {
+    doc: Document,
+    policy: Policy,
+    agent: AgentStatus,
+    conflict: Option<String>,
+    applied: Vec<Op>,
+    watchers: Vec<Notify>,
+}
+
+impl MemoryHost {
+    pub fn new(doc: Document, policy: Policy) -> MemoryHost {
+        MemoryHost {
+            inner: Arc::new(Mutex::new(Inner {
+                doc,
+                policy,
+                agent: AgentStatus::default(),
+                conflict: None,
+                applied: Vec::new(),
+                watchers: Vec::new(),
+            })),
+        }
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Inner> {
+        self.inner.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// Changes the shared state, then tells every watcher (outside the lock).
+    fn change<T>(&self, f: impl FnOnce(&mut Inner) -> T) -> T {
+        let (out, watchers) = {
+            let mut i = self.lock();
+            let out = f(&mut i);
+            (out, i.watchers.clone())
+        };
+        watchers.iter().for_each(|w| w());
+        out
+    }
+
+    pub fn document(&self) -> Document {
+        self.lock().doc.clone()
+    }
+
+    /// The ops applied so far, in order (any author).
+    pub fn applied(&self) -> Vec<Op> {
+        self.lock().applied.clone()
+    }
+
+    /// The agent works on question `to`; it is seen at `at`.
+    pub fn working(&self, to: MessageId, note: &str, at: i64) {
+        self.change(|i| {
+            i.agent.working.insert(
+                to,
+                Working {
+                    note: note.to_owned(),
+                    at,
+                },
+            );
+            i.agent.last_seen = Some(at);
+        });
+    }
+
+    /// The agent called `wait` or `review` at `at`.
+    pub fn agent_seen(&self, at: i64) {
+        self.change(|i| i.agent.last_seen = Some(at));
+    }
+
+    pub fn set_conflict(&self, conflict: Option<String>) {
+        self.change(|i| i.conflict = conflict);
+    }
+}
+
+impl Host for MemoryHost {
+    fn snapshot(&self) -> Snapshot {
+        let i = self.lock();
+        Snapshot {
+            readiness: i.doc.readiness(&i.policy),
+            document: i.doc.clone(),
+            agent: i.agent.clone(),
+            conflict: i.conflict.clone(),
+        }
+    }
+
+    fn apply(&self, op: Op) -> Result<Changes, Error> {
+        self.change(|i| {
+            let c = apply(&i.doc, op.clone(), &i.policy)?;
+            i.doc = c.document.clone();
+            i.applied.push(op);
+            Ok(c)
+        })
+    }
+
+    fn watch(&self, notify: Notify) {
+        self.lock().watchers.push(notify);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use folio_core::{Kind, ThreadId};
+
+    use super::*;
+
+    #[test]
+    fn a_change_by_anyone_reaches_every_watcher() {
+        let host = MemoryHost::new(Document::default(), Policy::standalone());
+        let n = Arc::new(AtomicUsize::new(0));
+        let seen = n.clone();
+        host.watch(Arc::new(move || {
+            seen.fetch_add(1, Ordering::SeqCst);
+        }));
+        host.agent_seen(5);
+        let refused = host.apply(Op::person(Kind::Reply {
+            thread: ThreadId::from_number(1).unwrap(),
+            text: "x".into(),
+        }));
+        assert!(refused.is_err());
+        assert_eq!(n.load(Ordering::SeqCst), 2);
+        assert!(host.applied().is_empty(), "a refused op is not kept");
+        assert_eq!(host.snapshot().agent.last_seen, Some(5));
+    }
+}

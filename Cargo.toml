@@ -1,6 +1,6 @@
 [workspace]
 # folio-ui and folio (the binary) join here in later stages (SPEC §8).
-members = ["crates/folio-core", "crates/folio-cm"]
+members = ["crates/folio-core", "crates/folio-cm", "crates/folio-ui"]
 resolver = "3"
 
 [workspace.package]

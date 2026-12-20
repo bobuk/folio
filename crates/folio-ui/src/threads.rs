@@ -1,0 +1,253 @@
+//! A thread under its block (SPEC §7): the quote, the messages, what the agent does about it
+//! now, its suggestions as a diff with «Принять» and «Отклонить», and a reply field. A closed
+//! thread is folded to one line.
+
+use folio_core::{Author, Kind, Suggestion, SuggestionStatus, Thread, ThreadId};
+use rune::{El, Key, Span, col, row, text};
+use rune_kit::{Button, ButtonVariant, ControlSize, Markdown, MarkdownStyle};
+
+use crate::look::{Look, field};
+use crate::status::{self, Live};
+use crate::suggest::{self, Gate, Piece};
+use crate::win::Window;
+
+pub fn thread(s: &Window, t: &Thread, look: Look) -> El {
+    let k = look.k;
+    if t.closed() && !s.unfolded.contains(&t.id) {
+        return folded(t, look);
+    }
+    let fresh = s.fresh(t);
+    let mut c = col()
+        .key(format!("thread-{}", t.id))
+        .w_full()
+        .gap(6.0)
+        .padding(10.0)
+        .radius(8.0)
+        .fill(k.c.surface_raised_base)
+        .border_sides([0.0, 0.0, 0.0, 3.0], if fresh { look.accent } else { k.c.border_weak });
+    let quote = if t.anchor.is_whole_block() {
+        look.tr("whole_block")
+    } else {
+        format!("«{}»", t.anchor.quote)
+    };
+    c = c.child(text(quote).font(k.ty.text_xsmall).color(k.c.text_muted).wrap());
+    for m in &t.messages {
+        let who = match m.author {
+            Author::Person => "you",
+            Author::Agent => "agent",
+            Author::Daemon => "daemon",
+        };
+        let style = MarkdownStyle::from_kit(k).body_font(k.ty.small).text(k.c.text_base);
+        c = c.child(
+            col()
+                .key(format!("msg-{}", m.id))
+                .w_full()
+                .gap(2.0)
+                .child(text(look.tr(who)).font(k.ty.text_xsmall_medium).color(k.c.text_strong))
+                .child(Markdown::new(m.text.clone()).style(style).build(k).w_full()),
+        );
+    }
+    for sg in &t.suggestions {
+        c = c.child(suggestion(s, t, sg, look));
+    }
+    if let Some(l) = status::live(t, &s.snap.agent, s.opened, s.now) {
+        let color = if l == Live::NotListening {
+            look.holds
+        } else {
+            k.c.text_faint
+        };
+        let words = match l {
+            Live::Queued => look.tr("queued"),
+            Live::Answering(note) if note.is_empty() => look.tr("answering"),
+            Live::Answering(note) => format!("{} · {note}", look.tr("answering")),
+            Live::NotListening => look.tr("not_listening"),
+        };
+        c = c.child(
+            text(words)
+                .font(k.ty.text_xsmall)
+                .color(color)
+                .key(format!("live-{}", t.id)),
+        );
+    }
+    c.child(reply(s, t, look))
+}
+
+fn folded(t: &Thread, look: Look) -> El {
+    let k = look.k;
+    let id = t.id.clone();
+    let quote = if t.anchor.is_whole_block() {
+        look.tr("whole_block")
+    } else {
+        format!("«{}»", t.anchor.quote)
+    };
+    row()
+        .key(format!("thread-{}", t.id))
+        .w_full()
+        .gap(8.0)
+        .px(10.0)
+        .py(6.0)
+        .radius(8.0)
+        .fill(k.c.layer_01)
+        .cursor(rune::Cursor::Pointer)
+        .child(
+            text(look.tf("closed", &[("n", &t.messages.len().to_string())]))
+                .font(k.ty.text_xsmall_medium)
+                .color(k.c.text_muted),
+        )
+        .child(
+            text(quote)
+                .font(k.ty.text_xsmall)
+                .color(k.c.text_faint)
+                .truncate()
+                .shrink(),
+        )
+        .on_press(move |s: &mut Window| {
+            s.unfolded.insert(id.clone());
+        })
+}
+
+/// The words it takes out and puts in, and the buttons, or why they do not work.
+fn suggestion(s: &Window, t: &Thread, sg: &Suggestion, look: Look) -> El {
+    let k = look.k;
+    let doc = &s.snap.document;
+    let (line, pieces) = suggest::diff(&suggest::replaced(doc, t), &sg.text);
+    let spans: Vec<Span> = pieces
+        .iter()
+        .filter(|(_, p)| *p != Piece::Same)
+        .map(|(r, p)| Span::new(r.start, r.end).color(if *p == Piece::Gone { look.gone } else { look.new }))
+        .collect();
+    let strikes = pieces
+        .iter()
+        .filter(|(_, p)| *p == Piece::Gone)
+        .map(|(r, _)| (r.start, r.end, None));
+    let c = col()
+        .key(format!("suggestion-{}", sg.id))
+        .w_full()
+        .gap(6.0)
+        .padding(8.0)
+        .radius(6.0)
+        .fill(k.c.layer_01)
+        .child(
+            text(look.tr("suggestion"))
+                .font(k.ty.text_xsmall_medium)
+                .color(k.c.text_strong),
+        )
+        .child(
+            text(line)
+                .font(k.ty.small)
+                .color(k.c.text_base)
+                .wrap()
+                .spans(spans)
+                .strikes(strikes)
+                .key(format!("diff-{}", sg.id)),
+        );
+    let gate = suggest::gate(doc, t, sg);
+    if let Gate::Decided(status) = gate {
+        let key = match status {
+            SuggestionStatus::Accepted => "accepted",
+            _ => "rejected",
+        };
+        return c.child(text(look.tr(key)).font(k.ty.text_xsmall).color(k.c.text_muted));
+    }
+    let why = match gate {
+        Gate::Ambiguous(n) => Some(look.tf("why_ambiguous", &[("n", &n.to_string())])),
+        Gate::Orphaned => Some(look.tr("why_orphaned")),
+        Gate::Stale => Some(look.tr("why_stale")),
+        _ => None,
+    };
+    let (id, id2) = (sg.id.clone(), sg.id.clone());
+    let mut buttons = row().gap(6.0).items_center().child(
+        Button::new(look.tr("accept"))
+            .variant(ButtonVariant::Neutral)
+            .control_size(ControlSize::Small)
+            .disabled(!gate.open())
+            .on_press(move |s: &mut Window| s.accept(&id))
+            .build(k)
+            .key(format!("accept-{}", sg.id)),
+    );
+    buttons = buttons.child(
+        Button::new(look.tr("reject"))
+            .variant(ButtonVariant::Ghost)
+            .control_size(ControlSize::Small)
+            .on_press(move |s: &mut Window| {
+                s.op(
+                    Kind::Reject {
+                        suggestion: id2.clone(),
+                    },
+                    None,
+                );
+            })
+            .build(k)
+            .key(format!("reject-{}", sg.id)),
+    );
+    if let Some(why) = why {
+        buttons = buttons.child(
+            text(why)
+                .font(k.ty.text_xsmall)
+                .color(look.holds)
+                .wrap()
+                .shrink()
+                .key(format!("why-{}", sg.id)),
+        );
+    }
+    c.child(buttons)
+}
+
+/// The reply field (⌘Enter sends), «Ответить», and «Закрыть» or «Открыть».
+fn reply(s: &Window, t: &Thread, look: Look) -> El {
+    let k = look.k;
+    let id = t.id.clone();
+    let mut r = col().w_full().gap(6.0);
+    if !t.closed() {
+        let empty = rune::TextEdit::new("");
+        let edit = s.replies.get(&t.id).unwrap_or(&empty);
+        let (a, b, c) = (id.clone(), id.clone(), id.clone());
+        r = r.child(
+            field(edit, k.ty.small, look.tr("reply_label"), look)
+                .key(format!("reply-{}", t.id))
+                .w_full()
+                .label(look.tr("reply_label"))
+                .on_edit(move |s: &mut Window| s.field(Some(&a)))
+                .on_submit(move |s: &mut Window, _| s.send_reply(&b))
+                .on_key(move |s: &mut Window, key, _| send_on_cmd_enter(s, &c, key)),
+        );
+    }
+    let mut buttons = row().gap(6.0);
+    if !t.closed() {
+        let a = id.clone();
+        buttons = buttons.child(
+            Button::new(look.tr("reply"))
+                .variant(ButtonVariant::Ghost)
+                .control_size(ControlSize::Small)
+                .on_press(move |s: &mut Window| s.send_reply(&a))
+                .build(k)
+                .key(format!("send-reply-{}", t.id)),
+        );
+    }
+    let (key, kind) = if t.closed() {
+        ("reopen_thread", Kind::ReopenThread { thread: id.clone() })
+    } else {
+        ("close_thread", Kind::CloseThread { thread: id.clone() })
+    };
+    let folded = id.clone();
+    buttons = buttons.child(
+        Button::new(look.tr(key))
+            .variant(ButtonVariant::Ghost)
+            .control_size(ControlSize::Small)
+            .on_press(move |s: &mut Window| {
+                s.unfolded.remove(&folded);
+                s.op(kind.clone(), None);
+            })
+            .build(k)
+            .key(format!("{key}-{}", t.id)),
+    );
+    r.child(buttons)
+}
+
+fn send_on_cmd_enter(s: &mut Window, id: &ThreadId, key: &rune::KeyEvent) -> bool {
+    if key.key == Key::Enter && key.mods.cmd {
+        s.send_reply(id);
+        return true;
+    }
+    false
+}

@@ -1,0 +1,168 @@
+//! A suggestion as the window shows it (SPEC §7): the words it replaces against its words, and
+//! whether «Принять» works now. It does not when the thread's quote is found more than once or
+//! not at all (it never widens to the whole block), or when the block changed after it.
+
+use std::ops::Range;
+
+use folio_core::{Document, Resolution, Suggestion, SuggestionStatus, Thread, byte_range};
+use similar::{ChangeTag, TextDiff};
+
+/// Whether a suggestion can be accepted now.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Gate {
+    Open,
+    /// The quote with its context is in the block `n` times.
+    Ambiguous(usize),
+    /// The quote is gone, or the block is.
+    Orphaned,
+    /// The block changed after the suggestion was made.
+    Stale,
+    /// Accepted or rejected already.
+    Decided(SuggestionStatus),
+}
+
+impl Gate {
+    pub fn open(&self) -> bool {
+        *self == Gate::Open
+    }
+}
+
+pub fn gate(doc: &Document, thread: &Thread, s: &Suggestion) -> Gate {
+    if matches!(s.status, SuggestionStatus::Accepted | SuggestionStatus::Rejected) {
+        return Gate::Decided(s.status);
+    }
+    let Some(block) = doc.block(thread.block()) else {
+        return Gate::Orphaned;
+    };
+    if s.status == SuggestionStatus::Stale || block.content_version() != s.base {
+        return Gate::Stale;
+    }
+    match thread.anchor.resolve(&block.text()) {
+        Resolution::Ambiguous { count } => Gate::Ambiguous(count),
+        Resolution::Orphaned => Gate::Orphaned,
+        Resolution::WholeBlock | Resolution::Resolved { .. } => Gate::Open,
+    }
+}
+
+/// The words a suggestion replaces: the quote where it is now, the whole block for a thread on
+/// the block, else the quote as it was.
+pub fn replaced(doc: &Document, thread: &Thread) -> String {
+    let text = doc.block(thread.block()).map(|b| b.text()).unwrap_or_default();
+    match thread.anchor.resolve(&text) {
+        Resolution::WholeBlock => text,
+        Resolution::Resolved { start, end } => text[byte_range(&text, start..end)].to_owned(),
+        _ => thread.anchor.quote.clone(),
+    }
+}
+
+/// A piece of a word diff.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Piece {
+    Same,
+    Gone,
+    New,
+}
+
+/// One line of both texts with the pieces marked, by words: the words a change takes out stand
+/// before the words it puts in. Spaces alone between two changes join them into one.
+pub fn diff(old: &str, new: &str) -> (String, Vec<(Range<usize>, Piece)>) {
+    let d = TextDiff::from_words(old, new);
+    // (same words, or the gone and new words of one change)
+    let mut parts: Vec<(String, String, bool)> = Vec::new();
+    for c in d.iter_all_changes() {
+        let same = c.tag() == ChangeTag::Equal;
+        if !same && parts.last().is_none_or(|p| p.2) {
+            parts.push((String::new(), String::new(), false));
+        }
+        if same && parts.last().is_none_or(|p| !p.2) {
+            parts.push((String::new(), String::new(), true));
+        }
+        let last = parts.last_mut().expect("pushed");
+        match c.tag() {
+            ChangeTag::Equal => last.0.push_str(c.value()),
+            ChangeTag::Delete => last.0.push_str(c.value()),
+            ChangeTag::Insert => last.1.push_str(c.value()),
+        }
+    }
+    let mut joined: Vec<(String, String, bool)> = Vec::new();
+    let mut i = 0;
+    while i < parts.len() {
+        let p = parts[i].clone();
+        let between = p.2 && p.0.trim().is_empty() && i > 0 && i + 1 < parts.len();
+        match joined.last_mut() {
+            Some(last) if between && !last.2 => {
+                last.0.push_str(&p.0);
+                last.1.push_str(&p.0);
+                let next = &parts[i + 1];
+                last.0.push_str(&next.0);
+                last.1.push_str(&next.1);
+                i += 2;
+                continue;
+            }
+            _ => joined.push(p),
+        }
+        i += 1;
+    }
+    let mut line = String::new();
+    let mut pieces = Vec::new();
+    let mut put = |line: &mut String, t: &str, piece: Piece| {
+        if !t.is_empty() {
+            let at = line.len();
+            line.push_str(t);
+            pieces.push((at..line.len(), piece));
+        }
+    };
+    for (a, b, same) in joined {
+        if same {
+            put(&mut line, &a, Piece::Same);
+            continue;
+        }
+        put(&mut line, a.trim_end(), Piece::Gone);
+        if !a.trim().is_empty() && !b.trim().is_empty() {
+            line.push(' ');
+        }
+        put(&mut line, b.trim_end(), Piece::New);
+        let tail = &b[b.trim_end().len()..];
+        put(&mut line, tail, Piece::Same);
+    }
+    (line, pieces)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pieces_of(old: &str, new: &str) -> Vec<(String, Piece)> {
+        let (line, pieces) = diff(old, new);
+        pieces.into_iter().map(|(r, p)| (line[r].to_owned(), p)).collect()
+    }
+
+    #[test]
+    fn a_change_of_several_words_reads_as_one() {
+        let got = pieces_of("рядом с кодом", "в папке docs/plans");
+        assert_eq!(
+            got,
+            vec![
+                ("рядом с кодом".to_owned(), Piece::Gone),
+                ("в папке docs/plans".to_owned(), Piece::New),
+            ]
+        );
+        assert_eq!(
+            diff("рядом с кодом", "в папке docs/plans").0,
+            "рядом с кодом в папке docs/plans"
+        );
+    }
+
+    #[test]
+    fn a_diff_keeps_both_texts_in_one_line() {
+        let got = pieces_of("храним в SQLite", "храним в файле");
+        assert_eq!(
+            got,
+            vec![
+                ("храним в ".to_owned(), Piece::Same),
+                ("SQLite".to_owned(), Piece::Gone),
+                ("файле".to_owned(), Piece::New),
+            ]
+        );
+    }
+}

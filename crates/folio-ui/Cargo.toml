@@ -1,0 +1,22 @@
+[package]
+name = "folio-ui"
+description = "The window of folio on Rune: one document read, discussed and finished; it talks to its host through the Host trait and reads no files."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+folio-core.workspace = true
+# Rune, pinned to the rev CM.app uses (CM's workspace Cargo.toml).
+rune = { git = "https://github.com/anomalyco/rune", rev = "8cad1eff6abc5e20e67471b75bdf11f5d622c0ff" }
+rune-kit = { git = "https://github.com/anomalyco/rune", rev = "8cad1eff6abc5e20e67471b75bdf11f5d622c0ff", default-features = false, features = ["markdown"] }
+rune-theme-opencode = { git = "https://github.com/anomalyco/rune", rev = "8cad1eff6abc5e20e67471b75bdf11f5d622c0ff" }
+similar = "2.7.0"
+
+[dev-dependencies]
+proptest.workspace = true
+rstest.workspace = true
