@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The window speaks English and Ukrainian too: `Lang::En`, `Lang::Uk`, chosen by CM's language setting (`Lang::of_code`), Russian for an unknown code.
+
 - folio-ui: a host's own parts without tree surgery: the `Parts` trait (`header`, `after_tldr`,
   `side`, `under_block`, `action`, `done_line`, `overlay`, `on_key`, `open_link`, `start`,
   `poll`, each with a default that adds nothing), `Window::with_parts`, `run_with_parts`,
