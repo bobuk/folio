@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Rune moves to 8cde66d5 (the rev CM's weekly update pins) in folio-look and folio-ui. No new
+  rune-kit features: the widgets rune moved behind opt-in features (#9757) are ones folio does
+  not use. The window draws the same.
 - folio's agent skill is one file, `skills/folio/SKILL.md` (front matter `name: folio` and a
   description of when to use it), built into the binary; `folio skill` prints exactly it. The
   text now says when to take folio (a plan or decisions the person should read, or when asked
