@@ -129,6 +129,29 @@ fn the_composer_stays_inside_the_window(#[case] rect: [f32; 4]) {
     );
 }
 
+/// The question on a whole block stands under it in the text, not over it.
+#[rstest::rstest]
+#[case::cut_by_the_footer("goal")]
+#[case::below_the_window("r1")]
+#[case::the_last_block("store")]
+fn the_page_scrolls_to_the_question_on_a_block(#[case] block: &'static str) {
+    let mut w = open(
+        MemoryHost::new(sample::document(), Policy::standalone()),
+        None,
+        (560.0, 420.0),
+    );
+    w.rt.update(move |s, tx| s.ask_block(block, tx));
+    w.settle();
+    w.settle();
+    let [_, y, _, height] = w.rect("ask-inline");
+    let (top, bottom) = (w.rect("page")[1], w.top("footer"));
+    assert!(
+        y >= top && y + height <= bottom,
+        "the form at {y}..{} is outside the page {top}..{bottom}",
+        y + height
+    );
+}
+
 #[test]
 fn a_reload_keeps_the_composer_text_and_finds_its_words_again() {
     let mut w = window();

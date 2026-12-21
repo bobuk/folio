@@ -253,6 +253,8 @@ impl Window {
             edit: TextEdit::new(""),
         });
         tx.focus("ask-field", false);
+        // It opens under the block, maybe below what the window shows.
+        tx.scroll_into_view("ask-inline");
     }
 
     /// Sends the question being written: an Ask on its words where they are now.

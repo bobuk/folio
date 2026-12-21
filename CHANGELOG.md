@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- folio-ui: a question on a whole block scrolls the page to its form, when it opens below what
+  the window shows.
 - folio has an icon (selected words between two lines of text): the Dock and the app switcher
   show it while its window is open. A host with parts (CM.app) keeps its own icon.
 - folio-ui: the composer of a question stays inside the window: on words at the right edge it
