@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- folio has an icon (selected words between two lines of text): the Dock and the app switcher
+  show it while its window is open. A host with parts (CM.app) keeps its own icon.
 - folio-ui: the composer of a question stays inside the window: on words at the right edge it
   moves left, and at the bottom it opens above them.
 - Rune moves to 8cde66d5 (the rev CM's weekly update pins) in folio-look and folio-ui. No new
