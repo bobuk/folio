@@ -4,7 +4,7 @@
 //! ([`crate::anchor`]).
 
 use folio_core::{Anchor, Document};
-use rune::{Cx, El, Key, SelectionChange, TextEdit, Tx, col, row, text};
+use rune::{Align, Cx, El, Key, SelectionChange, Side, TextEdit, Tx, col, row, text};
 use rune_kit::{Button, ButtonVariant};
 
 use crate::blocks::WORDS;
@@ -87,11 +87,16 @@ pub fn take_selection(s: &mut Window, c: &SelectionChange, tx: &mut Tx) {
     tx.focus("ask-field", false);
 }
 
-/// The composer at the selection, over the text.
+/// The composer at the selection, over the text: under it from its left edge, and where the
+/// window has no room there, above it or moved left, so that all of it shows.
 pub fn floating(s: &Window, look: Look) -> Option<El> {
     let c = s.composer.as_ref()?;
-    let [x, y, _, h] = c.rect?;
-    Some(card(c, look).key("ask-pop").absolute(x, y + h + 6.0))
+    let at = c.rect?;
+    Some(
+        card(c, look)
+            .key("ask-pop")
+            .anchored_rect(at, Side::Bottom, Align::Start, 6.0),
+    )
 }
 
 /// The composer: the quote, the field (⌘Enter sends, Esc closes), Send and Cancel.

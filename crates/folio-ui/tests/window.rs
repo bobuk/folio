@@ -4,8 +4,8 @@
 mod common;
 
 use common::*;
-use folio_core::{Author, CharRange, Content, Kind, MessageId, Op};
-use folio_ui::{Host, sample};
+use folio_core::{Author, CharRange, Content, Kind, MessageId, Op, Policy};
+use folio_ui::{Host, MemoryHost, sample};
 use rune::Key;
 
 #[test]
@@ -99,6 +99,34 @@ fn done_is_disabled_while_something_holds_it() {
         Some(Kind::Done { at: 1_000_000 })
     ));
     assert!(w.has("reopen"));
+}
+
+/// Selections at the edges of the smallest window (560 × 420): `[x, y, w, h]`.
+#[rstest::rstest]
+#[case::right_edge([480.0, 100.0, 60.0, 18.0])]
+#[case::middle_with_no_room_on_either_side([260.0, 100.0, 40.0, 18.0])]
+#[case::bottom_right([480.0, 380.0, 60.0, 18.0])]
+fn the_composer_stays_inside_the_window(#[case] rect: [f32; 4]) {
+    let size = (560.0, 420.0);
+    let mut w = open(MemoryHost::new(sample::document(), Policy::standalone()), None, size);
+    w.rt.update(|_, tx| tx.select_text("md-goal/b0", 0..5));
+    w.settle();
+    w.settle();
+    w.rt.update(move |s, _| s.composer.as_mut().expect("no composer").rect = Some(rect));
+    w.settle();
+    for key in ["ask-pop", "ask-field", "ask-send", "ask-cancel"] {
+        let [x, y, width, height] = w.rect(key);
+        assert!(
+            x >= 0.0 && y >= 0.0 && x + width <= size.0 && y + height <= size.1,
+            "`{key}` is outside the window: {:?}",
+            [x, y, width, height]
+        );
+    }
+    let [_, y, _, height] = w.rect("ask-pop");
+    assert!(
+        y >= rect[1] + rect[3] || y + height <= rect[1],
+        "the composer covers the selected words"
+    );
 }
 
 #[test]

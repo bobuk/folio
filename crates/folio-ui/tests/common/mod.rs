@@ -70,11 +70,16 @@ impl Win {
         e.unwrap_or_else(|| panic!("no element `{key}`")).disabled
     }
 
-    /// The top of the element keyed `key` in the window.
-    pub fn top(&self, key: &str) -> f32 {
+    /// The box of the element keyed `key` in the window: `[x, y, w, h]`.
+    pub fn rect(&self, key: &str) -> [f32; 4] {
         let els = self.rt.elements();
         let e = els.iter().find(|e| e.key.as_deref() == Some(key));
-        e.unwrap_or_else(|| panic!("no element `{key}`")).rect[1]
+        e.unwrap_or_else(|| panic!("no element `{key}`")).rect
+    }
+
+    /// The top of the element keyed `key` in the window.
+    pub fn top(&self, key: &str) -> f32 {
+        self.rect(key)[1]
     }
 
     pub fn press(&mut self, key: &str) {
