@@ -1,6 +1,6 @@
 ---
 name: folio
-description: Show the person a plan, a design or a set of decisions as a folio file in folio's window, and answer their questions there while they read. Use it when you have a plan or decisions the person should read and decide on, or when the person asks to open a plan, show a draft, or discuss and write a document together. Not for a yes/no or two-way question, not for code review, and never where no person is (CI, night runs, CM Runs).
+description: Show the person a plan, a design or a set of decisions as a folio file in folio's window, and answer their questions there while they read. Use it when you have a plan or decisions the person should read and decide on, or when the person asks to open a plan, show a draft, or discuss and write a document together. Not for a yes/no or two-way question, not for code review, and never where no person is (CI, unattended runs).
 ---
 
 # folio: discuss a plan with the person while they read it
@@ -19,8 +19,8 @@ Use it, and open the window at once, when:
 Do not use it:
 
 - for a yes/no question or a choice of two: ask in the chat;
-- for code review or notes on other files: Plannotator stays for that;
-- where no person is (CI, a night run, a CM Run): there use only `--no-window`, or no folio
+- for code review or notes on other files;
+- where no person is (CI, an unattended run): there use only `--no-window`, or no folio
   at all. Never open a window there.
 
 ## 1. Write the file

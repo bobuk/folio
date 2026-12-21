@@ -1,0 +1,55 @@
+class Folio < Formula
+  desc "Discuss a plan with a coding agent while you read it"
+  homepage "https://github.com/bobuk/folio"
+  license "MIT"
+
+  livecheck do
+    url :homepage
+    strategy :github_latest
+  end
+
+  on_macos do
+    on_arm do
+      url "https://github.com/bobuk/folio/releases/download/v@VERSION@/folio-v@VERSION@-aarch64-apple-darwin.tar.gz"
+      sha256 "@SHA256_AARCH64_APPLE_DARWIN@"
+    end
+    on_intel do
+      url "https://github.com/bobuk/folio/releases/download/v@VERSION@/folio-v@VERSION@-x86_64-apple-darwin.tar.gz"
+      sha256 "@SHA256_X86_64_APPLE_DARWIN@"
+    end
+  end
+
+  on_linux do
+    depends_on "libxkbcommon"
+    depends_on "wayland"
+
+    on_arm do
+      url "https://github.com/bobuk/folio/releases/download/v@VERSION@/folio-v@VERSION@-aarch64-unknown-linux-gnu.tar.gz"
+      sha256 "@SHA256_AARCH64_UNKNOWN_LINUX_GNU@"
+    end
+    on_intel do
+      url "https://github.com/bobuk/folio/releases/download/v@VERSION@/folio-v@VERSION@-x86_64-unknown-linux-gnu.tar.gz"
+      sha256 "@SHA256_X86_64_UNKNOWN_LINUX_GNU@"
+    end
+  end
+
+  def install
+    bin.install "folio"
+    generate_completions_from_executable(bin/"folio", "completions")
+  end
+
+  test do
+    assert_match version.to_s, shell_output("#{bin}/folio --version")
+    (testpath/"plan.md").write <<~MARKDOWN
+      ---
+      folio: 1
+      state: open
+      ---
+
+      ## Goal {#goal}
+
+      One paragraph.
+    MARKDOWN
+    system bin/"folio", "check", "plan.md"
+  end
+end

@@ -29,9 +29,10 @@ where
     #[cfg(feature = "window")]
     {
         let options = folio_ui::Options {
+            // CM.app's language goes over it, when CM is there.
+            lang: folio_ui::Lang::of_locale(&sys_locale::get_locale().unwrap_or_default()),
             close_on_done,
             look: look::choice(look)?,
-            ..Default::default()
         };
         let file_host = window::FileHost::new(file).with_prefs(folio_look::cm_prefs_path());
         std::thread::scope(|s| {

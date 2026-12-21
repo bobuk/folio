@@ -7,6 +7,10 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
+keywords = ["markdown", "agents", "planning", "review", "cli"]
+categories = ["command-line-utilities", "text-processing"]
+# Rune is a git dependency: crates.io takes none.
+publish = false
 
 [[bin]]
 name = "folio"
@@ -15,16 +19,18 @@ path = "src/main.rs"
 [features]
 default = ["window"]
 # The Rune window (folio-ui); without it `review` prints events only.
-window = ["dep:folio-ui", "dep:folio-look", "dep:notify"]
+window = ["dep:folio-ui", "dep:folio-look", "dep:notify", "dep:sys-locale"]
 
 [dependencies]
 clap.workspace = true
+clap_complete = "4.6.12"
 folio-core.workspace = true
 folio-ui = { workspace = true, optional = true }
 folio-look = { workspace = true, optional = true }
 notify = { version = "8.2.2", optional = true }
 jiff.workspace = true
 serde.workspace = true
+sys-locale = { version = "0.3.2", optional = true }
 serde_json.workspace = true
 similar.workspace = true
 tempfile.workspace = true

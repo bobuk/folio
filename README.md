@@ -1,126 +1,123 @@
 # folio
 
-A Draft you discuss while you read it. folio keeps a plan or a Draft with its discussion: a
-person reads it, selects words that trouble them and asks right there; the agent that opened
-it answers in the same place. Decisions have options and a recommendation; only the ones that
-cannot be undone, change the scope or have no recommendation wait for the person. At Done the
-agent gets the result: chosen options, accepted and rejected suggestions, open threads.
+[![ci](https://github.com/bobuk/folio/actions/workflows/ci.yml/badge.svg)](https://github.com/bobuk/folio/actions/workflows/ci.yml)
+[![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Two hosts share one model: a Markdown file next to a coding agent, and CM's Draft.
+**Discuss a plan with your coding agent while you read it.**
 
-**Status: in development.** Here: `folio-core` (model, operations, readiness, result, the
-Markdown format), `folio-cm` (CM's Draft on it), `folio-ui` (the window) and `folio`, the
-command line with the file host. See SPEC.md for the design.
+Your agent writes a plan and opens it in a native window. You read, select the words that
+trouble you and ask right there; the agent answers in the same place while you read on. When
+you press Done, it gets your choices and goes to work.
 
-## Install from source
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/window-dark.png">
+  <img src="docs/window-light.png" width="720" alt="A plan in folio's window: a question about some words with the agent's answer under them, a decision that waits for the person, and one the agent made">
+</picture>
+
+- **Questions live next to the words.** No quoting paragraphs back into a chat.
+- **Only real decisions wait for you.** The agent decides what can be undone. What cannot be
+  undone, changes the scope, or has no recommendation holds the plan until you choose.
+- **The agent can suggest new words**; you accept or reject them in place.
+- **It is a Markdown file.** Read it in any editor, keep it in git. folio changes only the
+  lines it has to, and merges what you edited by hand.
+- **Any agent that runs commands can use it.** A skill for Claude Code and Codex is built in.
+
+folio is young: the file format and the commands may still change.
+
+## Install
+
+macOS or Linux, arm64 or x86_64.
+
+```sh
+brew install bobuk-io/tap/folio
+```
+
+Or without Homebrew, into `~/.local/bin`:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/bobuk/folio/main/install.sh | sh
+```
+
+The script takes the latest [release](https://github.com/bobuk/folio/releases) and checks its
+SHA-256. `PREFIX=/some/dir` installs elsewhere.
+
+<details>
+<summary>From source</summary>
+
+With [Rust](https://rustup.rs) 1.99 or newer; on Linux also
+`libxkbcommon-dev libwayland-dev`:
 
 ```sh
 git clone https://github.com/bobuk/folio && cd folio
-cargo install --path crates/folio
-# without the window (no Rune; `review` prints events only):
-cargo install --path crates/folio --no-default-features
+./install.sh --from-source
 ```
 
-Then give the skill to your coding agent (see [Agents](#agents)).
+For a machine with no screen, a folio without the window:
+`cargo install --path crates/folio --no-default-features`.
 
-## Agents
+</details>
 
-folio's agent skill is one file, `skills/folio/SKILL.md`, built into the binary: it tells
-the agent when to show the person a plan in folio, how to write the file, listen and answer.
-Install it where the agent reads skills:
+## Start
+
+Teach your agent to use folio, once:
 
 ```sh
-folio agent install claude            # .claude/skills/folio/SKILL.md in this project
-folio agent install codex             # .agents/skills/folio/SKILL.md (Codex and others)
-folio agent install claude --global   # $CLAUDE_CONFIG_DIR or ~/.claude, skills/folio/SKILL.md
-folio agent install codex --global    # ~/.agents/skills/folio/SKILL.md
+folio agent install claude --global     # Claude Code
+folio agent install codex --global      # Codex, and others that read ~/.agents/skills
 ```
 
-The project is the nearest folder up with `.git` or `.jj`, else the current folder. Install
-writes only when the file differs and prints its path; run it again after you update folio.
-`folio agent uninstall claude|codex [--global]` removes the folder only when its SKILL.md is
-folio's. Both take `--json`. `folio skill` prints the same text.
+Leave `--global` out to do it for the current project only. After you update folio, run it
+again. Then ask your agent for something worth a plan:
 
-## The format in short
+> Plan the move to the new API and show it to me in folio.
 
-```markdown
----
-folio: 1
-title: Черновики отдельным инструментом
-state: open
----
+To look around without an agent, open the example from this repository:
 
-## Цель {#goal .goal}
-
-A paragraph about it.
-
-q> {#t7f2a.1 «A paragraph» ctx="|A paragraph| about it."}
-q> а почему так?
-a> {#t7f2a.2 re=t7f2a.1}
-a> Потому что так им можно пользоваться и вне CM.
-
-### р1. Имя {#r1 .decision waits=norec by=person@3fa9…}
-
-Как назвать инструмент?
-
-- [x] а) folio — лист с пометками
-- [ ] б) quill — перо {rec}
-- own:
-
-Мне ближе б), но это вкус.
+```sh
+folio open docs/example.md
 ```
 
-- A heading with `{#id}` starts a block; text before the first one is the preamble.
-- Threads are `q>` (the person) and `a>` (the agent) lines; each message starts with its id
-  line, which the window and `folio show` hide. The first one holds the anchor: the quote,
-  its context and `at=` (characters into the block), and `closed`. `s>` lines are suggestions:
-  `s> {#s0001 base=<version> status=proposed re=t7f2a.1}`.
-- A decision is a block with `.decision`: options are task items (`[x]` chosen, `{rec}`
-  recommended, the label before `)` when it is at most 3 characters, else `{label=…}` or the
-  number), `- own: …` the person's own answer, the text after the list the reason.
-- State lives in attributes, never in words: `.goal`/`.what`/`.bounds`/`.check`/`.finding_out`,
-  `.product`, `.rewrite`, `waits=irreversible|scope|norec`, `by=person@<version>` or
-  `by=agent`, `depends_on=a,b`, `author=person`. The TL;DR is `tldr:` in the front matter.
-- Extensions are read only outside code; `\q>` at the start of a line is a literal `q>`.
-- Lossless: folio rewrites only the lines of what changed; CRLF, a BOM, no final newline,
-  YAML comments and attributes it does not know stay as they are.
-- A question typed by hand (`q> why?` with no id line) is a question too; folio gives it an id
-  and writes the id line at its next write (or at `folio fmt`).
+In the window: select words to ask about them, or press **Ask** on a block. ⌘Enter sends,
+⌘D is Done, ⌘W closes. Double-click a paragraph to edit it.
 
-Next to `plan.md` folio keeps `.folio/plan.base` (its last write, for the three-way merge
-with a plain editor), `.folio/plan.events` (the event log), `.folio/plan.status.json` (the
-agent's status) and conflict files; the lock is `plan.md.lock`.
+## How it works
 
-## Commands
+The file is the whole state. The agent writes it, opens the window, and listens:
 
-| Command | What it does |
-|---|---|
-| `folio new FILE [--title T] [BODY\|-]` | A new folio file; adds `.folio/` to the repository's `.gitignore` |
-| `folio fmt FILE [--dry-run] [--ids]` | Makes the file folio (front matter, id lines); `--ids` gives headings ids; shows the diff |
-| `folio check FILE` | Problems with line numbers; exit 6 not folio, 7 errors |
-| `folio show FILE [--json]` | Blocks with versions, decisions, threads, what holds Done |
-| `folio open FILE [--theme ID] [--mode light\|dark\|system] [--size N]` | Opens the window; it looks as CM.app (theme, mode, text size, followed live) unless the flags say otherwise |
-| `folio ask FILE BLOCK [--quote Q \| --range A..B] TEXT` | The person asks |
-| `folio reply FILE --to THREAD TEXT` | The person goes on in a thread |
-| `folio answer FILE --to MSG TEXT` | The agent answers; the same answer again is a no-op |
-| `folio suggest FILE --to MSG --base V TEXT` | The agent suggests new words for the quote |
-| `folio revise FILE BLOCK --base V TEXT` | The agent rewrites a block (a decision's body as the file has it) |
-| `folio add FILE BLOCK [--after B] [--decision] [--waits W] TEXT` | Adds a block |
-| `folio pick FILE BLOCK OPTION\|--own TEXT [--base V]` | Chooses an option (label or number) |
-| `folio accept\|reject FILE SUGGESTION` | The person decides a suggestion |
-| `folio close\|reopen FILE THREAD` | Closes or reopens a thread; `reopen FILE` reopens the document |
-| `folio done FILE` | The person finishes, when nothing holds it |
-| `folio result FILE [--json]` | Chosen options, suggestions, open threads |
-| `folio pending FILE [--json]` | Every question that waits for an answer |
-| `folio wait FILE [--since C] [--timeout 30] [--json]` | Events after the cursor, or waits for them |
-| `folio review FILE [--no-window] [--resume C] [--context F]` | The window, and events as JSON lines until Done; the last line is the result |
-| `folio working FILE --to MSG [--note N]` | The agent works on a question; the window shows it |
-| `folio skill` | The agent skill (`skills/folio/SKILL.md`, built in) |
-| `folio agent install\|uninstall claude\|codex [--global] [--json]` | Puts the skill where the agent reads it, or removes it |
+```sh
+folio new plan.md --title "Offline mode" - < body.md
+folio open plan.md                             # the window
+folio review plan.md --no-window --json        # each question, choice and edit as a JSON line
+folio answer plan.md --to t0001.1 "Only notes opened once."
+folio result plan.md --json                    # after Done: choices, suggestions, open threads
+```
 
-Text arguments take `-` for stdin. `--as person|agent` changes who does an op.
+Questions wait in the file, so they survive a busy or restarted agent. Every write takes a
+lock and checks the version it was made on; an answer to words that changed meanwhile is
+refused rather than misplaced.
 
-Exit codes: 0 ok, 2 bad usage, 3 not found, 4 refused, 5 precondition failed (the message
-names the current version), 6 not folio, 7 check errors.
+- [Commands](docs/commands.md) and exit codes
+- [The file format](docs/format.md), and [an example](docs/example.md)
+- [The agent's skill](skills/folio/SKILL.md)
+- [The design](SPEC.md)
 
-MIT licensed.
+## Settings
+
+`folio open --theme nord --mode dark --size 15`. Themes: `cm` (the default), `mono`,
+`colour`, `nord`, `rose_pine`, `dracula`, `catppuccin`, `solarized`, `gruvbox`, `tokyo_night`,
+`everforest`, `github`, `one`, or a file: a VS Code `.json` or a base16 `.yaml`.
+
+The window speaks English, Russian and Ukrainian, by your system's language.
+
+You will meet **CM** in the code and the design: the author's task board, where folio began.
+folio does not need it. If CM.app is installed, the window follows its theme and language.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md); for vulnerabilities, [SECURITY.md](SECURITY.md).
+
+## Licence
+
+[MIT](LICENSE). The window is drawn by [Rune](https://github.com/anomalyco/rune) with the
+Inter and IBM Plex Mono fonts (SIL Open Font License). Release archives carry the licences of
+everything inside them.

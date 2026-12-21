@@ -248,6 +248,11 @@ pub enum Command {
         #[command(subcommand)]
         action: AgentAction,
     },
+    /// Print the completions of a shell (bash, zsh, fish, elvish, powershell).
+    Completions {
+        #[arg(value_enum)]
+        shell: clap_complete::Shell,
+    },
 }
 
 #[derive(Subcommand, Debug)]

@@ -7,6 +7,8 @@ pub mod view;
 
 use std::path::Path;
 
+use clap::CommandFactory;
+
 use crate::agent::{self as skill, Places};
 use crate::cli::{AgentAction, Cli, Command, LookArgs};
 use crate::host::{self, Result};
@@ -49,6 +51,10 @@ pub fn run(cli: &Cli) -> Result<i32> {
             Ok(0)
         }
         Command::Agent { action } => agent(action),
+        Command::Completions { shell } => {
+            clap_complete::generate(*shell, &mut Cli::command(), "folio", &mut std::io::stdout());
+            Ok(0)
+        }
         cmd => {
             let file = file_of(cmd);
             let doc = host::read(file)?.doc;

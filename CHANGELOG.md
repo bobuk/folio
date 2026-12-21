@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 0.1.0
+
+The first public release.
+
+- Install with Homebrew or `install.sh`; prebuilt for macOS and Linux, arm64 and x86_64.
+- The window takes the system's language (English when folio does not speak it); before, it
+  was Russian where CM.app is not installed.
+- `folio completions SHELL`.
+- Building needs Rust 1.99, as Rune does (`rust-version` said 1.89).
 - folio-ui: a question on a whole block scrolls the page to its form, when it opens below what
   the window shows.
 - folio has an icon (selected words between two lines of text): the Dock and the app switcher

@@ -1,0 +1,11 @@
+name: Idea
+description: Something folio could do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: The situation first; a solution, if you have one, after it.
+    validations:
+      required: true

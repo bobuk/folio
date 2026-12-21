@@ -21,6 +21,8 @@ you change first.
   `window.rs` is `folio_ui::Host` over it (feature `window`, on by default); `commands/` the
   CLI; `agent.rs` the agent skill (`skills/folio/SKILL.md` at the root, built in) and where
   `folio agent install` puts it.
+- `docs/`: the format, the commands, the README's pictures (CONTRIBUTING.md says how to make
+  them). RELEASING.md: how a release is made.
 
 ## Rules
 
@@ -33,6 +35,8 @@ you change first.
   changes no global environment and never sleeps for timing.
 - Files under 600 lines; aim for 300.
 - Name a test after the rule it checks.
+- This repository is public: no secrets, private paths or people's data in files, tests,
+  descriptions or commits. CM is the author's task board and is not public.
 - Texts for agents and code are in simple English; the window talks to the person in their
   language (SPEC §3: no words of a language go into the file).
 

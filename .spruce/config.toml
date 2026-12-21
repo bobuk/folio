@@ -7,7 +7,8 @@ message = ""                # message of checkpoint commits; empty = no message,
 
 [journal]
 enabled = true              # record every agent step into refs/spruce/journal/<session>
-push = "all"                # all | metadata (events without tool output, thinking, transcript, snapshots) | none
+push = "none"               # all | metadata | none; none: this repository is public, journals (prompts, replies,
+                            # transcripts) stay on the machine that recorded them
 fetch = "all"               # all | none: fetch teammates' journals (whatever they push) on every fetch and clone
 snapshots = true            # snapshot the working tree after each step (enables `spruce restore --step N`)
 # folders never snapshotted unless committed (on top of .gitignore); the default list:

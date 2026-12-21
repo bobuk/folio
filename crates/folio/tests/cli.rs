@@ -307,3 +307,16 @@ fn working_and_skill_speak_to_the_agent() {
     let skill = folio(d.path(), &["skill"], None).out;
     assert!(skill.contains("folio review plan.md --no-window --json") && skill.contains("folio wait plan.md --since"));
 }
+
+#[test]
+fn completions_name_the_commands() {
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_folio"))
+        .args(["completions", "bash"])
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let script = String::from_utf8(out.stdout).unwrap();
+    for name in ["review", "answer", "completions"] {
+        assert!(script.contains(name), "no `{name}`");
+    }
+}

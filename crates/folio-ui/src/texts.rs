@@ -21,6 +21,15 @@ impl Lang {
         }
     }
 
+    /// The language of a system locale (`uk-UA`, `ru_RU.UTF-8`); English for any other one.
+    pub fn of_locale(locale: &str) -> Lang {
+        match locale.split(['-', '_', '.', '@']).next() {
+            Some("ru") => Lang::Ru,
+            Some("uk") => Lang::Uk,
+            _ => Lang::En,
+        }
+    }
+
     /// The code of the language.
     pub fn code(self) -> &'static str {
         match self {
@@ -299,6 +308,21 @@ mod tests {
             assert_eq!(Lang::of_code(l.code()), l);
         }
         assert_eq!(Lang::of_code("de"), Lang::Ru);
+    }
+
+    #[test]
+    fn a_locale_gives_its_language_and_english_when_folio_has_no_such_words() {
+        for (locale, want) in [
+            ("ru-RU", Lang::Ru),
+            ("ru_RU.UTF-8", Lang::Ru),
+            ("uk", Lang::Uk),
+            ("en-US", Lang::En),
+            ("de_DE", Lang::En),
+            ("C", Lang::En),
+            ("", Lang::En),
+        ] {
+            assert_eq!(Lang::of_locale(locale), want, "{locale}");
+        }
     }
 
     #[test]
