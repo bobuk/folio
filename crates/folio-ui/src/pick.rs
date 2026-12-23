@@ -3,12 +3,16 @@
 //! (`draft/pick.rs`), open in the text instead of a popover.
 
 use folio_core::{Author, Block, Decision, WaitReason};
+use folio_look::Surface;
 use rune::{El, Tx, col, el, row, text};
 
 use crate::edit::{self, Writes};
 use crate::icons;
 use crate::look::Look;
 use crate::win::Window;
+
+/// The size of the check, and of its empty room.
+const CHECK: f32 = 12.0;
 
 fn reason_key(w: WaitReason) -> &'static str {
     match w {
@@ -31,6 +35,7 @@ enum Who {
 /// CM's list (open in the text, a press picks), the agent's reason.
 pub fn decision(s: &Window, b: &Block, dec: &Decision, look: Look) -> El {
     let k = look.k;
+    let (ty, space) = (&look.page.text, &look.page.space);
     let who = if dec.holds() {
         Some(Who::Waits)
     } else if !dec.answered() {
@@ -40,23 +45,19 @@ pub fn decision(s: &Window, b: &Block, dec: &Decision, look: Look) -> El {
     } else {
         Some(Who::Agent)
     };
-    let mut c = col().key(format!("decision-{}", b.id)).w_full().gap(6.0).child(
-        text(&dec.question)
-            .font(k.ty.small_medium)
-            .color(k.c.text_strong)
-            .wrap(),
-    );
+    let mut c = col()
+        .key(format!("decision-{}", b.id))
+        .w_full()
+        .gap(space.block)
+        .child(text(&dec.question).font(ty.small_strong).color(k.c.text_strong).wrap());
     if let Some(who) = who {
         c = c.child(row().w_full().child(pill(b, dec, who, look)));
     }
     let current = dec.chosen.filter(|_| dec.own.is_none());
-    let mut list = col()
-        .key(format!("options-{}", b.id))
-        .w_full()
-        .gap(2.0)
-        .padding(4.0)
-        .radius(10.0)
-        .fill(k.c.layer_01);
+    let mut list = look
+        .page
+        .decision
+        .on(col().key(format!("options-{}", b.id)).w_full().gap(space.tight));
     for (i, o) in dec.options.iter().enumerate() {
         list = list.child(option(
             b,
@@ -72,12 +73,12 @@ pub fn decision(s: &Window, b: &Block, dec: &Decision, look: Look) -> El {
     if !dec.reason.is_empty() {
         list = list.child(
             text(&dec.reason)
-                .font(k.ty.text_xsmall)
+                .font(ty.note)
                 .color(k.c.text_faint)
                 .wrap()
-                .px(8.0)
-                .pt(4.0)
-                .pb(2.0),
+                .px(look.page.option.padding[0])
+                .pt(space.lines)
+                .pb(space.tight),
         );
     }
     c = c.child(list);
@@ -87,7 +88,7 @@ pub fn decision(s: &Window, b: &Block, dec: &Decision, look: Look) -> El {
     if let Some(e) = s.error.as_ref().filter(|e| e.at.as_deref() == Some(&b.id)) {
         c = c.child(
             text(&e.text)
-                .font(k.ty.text_xsmall)
+                .font(ty.note)
                 .color(look.holds)
                 .wrap()
                 .key(format!("pick-error-{}", b.id)),
@@ -104,16 +105,16 @@ fn pill(b: &Block, dec: &Decision, who: Who, look: Look) -> El {
             look.holds.alpha(0.14),
             look.holds,
             k.c.text_strong,
-            Some(icons::ic(&icons::WARN, 12.0, look.holds)),
+            Some(icons::ic(&icons::WARN, CHECK, look.holds)),
             dec.waits
                 .map(|w| format!("{} · {}", look.tr("waits"), look.tr(reason_key(w))))
                 .unwrap_or_else(|| look.tr("waits")),
         ),
         Who::You => (
-            look.accent.alpha(0.14),
-            look.accent.alpha(0.6),
+            look.page.choice.alpha(0.14),
+            look.page.choice.alpha(0.6),
             k.c.text_strong,
-            Some(icons::ic(&icons::CHECK, 12.0, look.accent)),
+            Some(icons::ic(&icons::CHECK, CHECK, look.page.choice)),
             look.tr("chosen_by_you"),
         ),
         Who::Agent => (
@@ -124,13 +125,14 @@ fn pill(b: &Block, dec: &Decision, who: Who, look: Look) -> El {
             look.tr("chosen_by_agent"),
         ),
     };
+    let space = &look.page.space;
     let key = if who == Who::Waits { "waits" } else { "who" };
     let mut r = row()
         .key(format!("{key}-{}", b.id))
-        .gap(6.0)
+        .gap(space.inline)
         .items_center()
-        .px(10.0)
-        .py(4.0)
+        .px(space.pill[0])
+        .py(space.pill[1])
         .radius(999.0)
         .fill(fill)
         .border(1.0, line)
@@ -139,42 +141,54 @@ fn pill(b: &Block, dec: &Decision, who: Who, look: Look) -> El {
     if let Some(sign) = sign {
         r = r.child(sign);
     }
-    r.child(text(words).font(k.ty.small_medium).color(ink).truncate().shrink())
+    r.child(
+        text(words)
+            .font(look.page.text.small_strong)
+            .color(ink)
+            .truncate()
+            .shrink(),
+    )
 }
 
 /// One option row of CM's list: a check for the current one, the label, «рекомендую», and its
 /// words; a press picks it.
 fn option(b: &Block, i: usize, label: &str, words: &str, chosen: bool, recommended: bool, look: Look) -> El {
     let k = look.k;
-    let mut head = row().w_full().gap(6.0).items_center().child(check(chosen, look)).child(
-        text(label)
-            .font(k.ty.small_medium)
-            .color(k.c.text_strong)
-            .wrap()
-            .shrink(),
-    );
+    let (ty, space) = (&look.page.text, &look.page.space);
+    let mut head = row()
+        .w_full()
+        .gap(space.inline)
+        .items_center()
+        .child(check(chosen, look))
+        .child(text(label).font(ty.small_strong).color(k.c.text_strong).wrap().shrink());
     if recommended {
         head = head.child(
             text(look.tr("recommended"))
-                .font(k.ty.text_xsmall)
-                .color(look.accent)
+                .font(ty.note)
+                .color(look.page.choice)
                 .key(format!("rec-{}-{i}", b.id)),
         );
     }
     let id = b.id.clone();
-    col()
-        .key(format!("opt-{}-{i}", b.id))
-        .w_full()
-        .gap(2.0)
-        .px(8.0)
-        .py(6.0)
-        .radius(6.0)
-        .fill(if chosen { k.c.layer_02 } else { rune::Color::TRANSPARENT })
+    row_box(chosen, look)
+        .on(col().key(format!("opt-{}-{i}", b.id)).w_full().gap(space.tight))
         .cursor(rune::Cursor::Pointer)
         .label(format!("{label}: {words}"))
         .child(head)
-        .child(text(words).font(k.ty.text_xsmall).color(k.c.text_muted).wrap().pl(18.0))
+        .child(
+            text(words)
+                .font(ty.note)
+                .color(k.c.text_muted)
+                .wrap()
+                .pl(CHECK + space.inline),
+        )
         .on_press(move |s: &mut Window| s.pick(&id, i))
+}
+
+/// The box of an option's row: the look's for the chosen one, the same room for the rest.
+fn row_box(chosen: bool, look: Look) -> Surface {
+    let s = look.page.option;
+    if chosen { s } else { s.clear() }
 }
 
 /// The row of the own answer (CM's «Свой вариант…»): the answer with a check when there is
@@ -185,19 +199,13 @@ fn own(b: &Block, dec: &Decision, look: Look) -> El {
         Some(own) => (own.clone(), k.c.text_base),
         None => (look.tr("own_more"), k.c.text_muted),
     };
-    let mut r = row()
+    let r = row()
         .key(format!("own-{}", b.id))
         .w_full()
-        .gap(6.0)
-        .items_center()
-        .px(8.0)
-        .py(6.0)
-        .radius(6.0)
-        .fill(if dec.own.is_some() {
-            k.c.layer_02
-        } else {
-            rune::Color::TRANSPARENT
-        })
+        .gap(look.page.space.inline)
+        .items_center();
+    let mut r = row_box(dec.own.is_some(), look)
+        .on(r)
         .cursor(rune::Cursor::Pointer)
         .label(look.tr("own_label"))
         .child(check(dec.own.is_some(), look));
@@ -205,17 +213,24 @@ fn own(b: &Block, dec: &Decision, look: Look) -> El {
         r = r.child(el().size(0.0, 0.0).key(format!("own-chosen-{}", b.id)));
     }
     let id = b.id.clone();
-    r.child(text(words).font(k.ty.small).color(color).wrap().grow(1.0).min_w(0.0))
-        .on_press(move |s: &mut Window, tx: &mut Tx| {
-            s.open_editor(&id, Writes::Own, tx);
-        })
+    r.child(
+        text(words)
+            .font(look.page.text.small)
+            .color(color)
+            .wrap()
+            .grow(1.0)
+            .min_w(0.0),
+    )
+    .on_press(move |s: &mut Window, tx: &mut Tx| {
+        s.open_editor(&id, Writes::Own, tx);
+    })
 }
 
 /// A check mark for the current row, or the same room empty.
 fn check(on: bool, look: Look) -> El {
     if on {
-        icons::ic(&icons::CHECK, 12.0, look.accent)
+        icons::ic(&icons::CHECK, CHECK, look.page.choice)
     } else {
-        el().size(12.0, 12.0)
+        el().size(CHECK, CHECK)
     }
 }

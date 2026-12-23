@@ -18,10 +18,11 @@ pub const WORDS: &str = "md-";
 
 pub fn block(s: &Window, b: &Block, look: Look) -> El {
     let k = look.k;
+    let space = &look.page.space;
     let d = &s.snap.document;
     let mine: Vec<_> = d.threads.iter().filter(|t| t.block() == b.id).collect();
     let fresh = mine.iter().any(|t| s.fresh(t));
-    let mut top = row().w_full().gap(6.0).items_center();
+    let mut top = row().w_full().gap(space.inline).items_center();
     let mut titled = false;
     for (on, key) in [(b.rewrite, "rewrite"), (b.author == Author::Person, "by_you")] {
         if on {
@@ -33,7 +34,7 @@ pub fn block(s: &Window, b: &Block, look: Look) -> El {
         Some(h) => {
             titled = true;
             text(h)
-                .font(k.ty.body_medium)
+                .font(look.page.text.block)
                 .color(k.c.text_strong)
                 .wrap()
                 .grow(1.0)
@@ -58,11 +59,11 @@ pub fn block(s: &Window, b: &Block, look: Look) -> El {
     // A block with no heading starts with its words, as in CM's Draft; «Спросить» stands
     // beside them.
     let head = if titled {
-        col().w_full().gap(6.0).child(top.child(ask)).child(content)
+        col().w_full().gap(space.block).child(top.child(ask)).child(content)
     } else {
         row()
             .w_full()
-            .gap(8.0)
+            .gap(space.apart)
             .items_start()
             .child(col().grow(1.0).min_w(0.0).child(content))
             .child(ask)
@@ -77,9 +78,9 @@ pub fn block(s: &Window, b: &Block, look: Look) -> El {
     let mut c = col()
         .key(format!("block-{}", b.id))
         .w_full()
-        .gap(6.0)
-        .pl(10.0)
-        .border_sides([0.0, 0.0, 0.0, 3.0], edge);
+        .gap(space.block)
+        .pl(space.block_inset)
+        .border_sides([0.0, 0.0, 0.0, space.mark], edge);
     if let Some(why) = &why {
         c = c
             .help(why.clone())
@@ -118,7 +119,7 @@ fn mark(b: &Block, fresh: bool, look: Look) -> Option<String> {
 /// written on it strongly.
 pub fn words(s: &Window, b: &Block, t: &str, color: Color, look: Look) -> El {
     let k = look.k;
-    let style = MarkdownStyle::from_kit(k).body_font(k.ty.body).text(color);
+    let style = MarkdownStyle::from_kit(k).body_font(look.page.text.body).text(color);
     let at = |a: &folio_core::Anchor| match a.resolve(t) {
         Resolution::Resolved { start, end } => Some(byte_range(t, start..end)),
         _ => None,

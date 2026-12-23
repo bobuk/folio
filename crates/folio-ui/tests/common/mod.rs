@@ -82,6 +82,15 @@ impl Win {
         self.rect(key)[1]
     }
 
+    /// The width of the left border of `key` as painted: the pixels of one colour from its edge.
+    pub fn left_border(&mut self, key: &str) -> usize {
+        let p = self.rt.capture_subtree_pixels(key).unwrap();
+        let (width, height) = p.size();
+        let rgba = p.rgba();
+        let row = &rgba[(height / 2 * width * 4) as usize..];
+        row.chunks(4).take_while(|px| *px == &row[..4]).count()
+    }
+
     pub fn press(&mut self, key: &str) {
         self.settle();
         let (x, y) = self.rt.find(key).unwrap_or_else(|| panic!("no element `{key}`"));

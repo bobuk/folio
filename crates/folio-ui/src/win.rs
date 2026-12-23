@@ -16,7 +16,7 @@ use folio_look::Saved;
 use crate::edit::Editor;
 use crate::host::{Host, Snapshot};
 use crate::links::Link;
-use crate::look::LookChoice;
+use crate::look::{Look, LookChoice};
 use crate::parts::{NoParts, Parts};
 use crate::texts::{self, Lang};
 
@@ -134,6 +134,11 @@ impl Window {
     /// The host's parts (a clone of the handle: call them with the window borrowed).
     pub fn parts(&self) -> Rc<dyn Parts> {
         self.parts.clone()
+    }
+
+    /// The look as the host wants its page ([`Host::restyle`]).
+    pub(crate) fn restyle(&self, look: Look) -> Look {
+        self.host.restyle(look)
     }
 
     pub fn lang(&self) -> Lang {

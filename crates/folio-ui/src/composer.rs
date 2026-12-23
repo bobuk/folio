@@ -8,7 +8,7 @@ use rune::{Align, Cx, El, Key, SelectionChange, Side, TextEdit, Tx, col, row, te
 use rune_kit::{Button, ButtonVariant};
 
 use crate::blocks::WORDS;
-use crate::look::{Look, field};
+use crate::look::{Look, field, main_button};
 use crate::win::{Composer, Window};
 
 /// Before the view: keep the last selection box, and paint the quote being asked about.
@@ -116,13 +116,13 @@ pub fn card(c: &Composer, look: Look) -> El {
         .border(1.0, k.c.border_weak)
         .child(
             text(quote)
-                .font(k.ty.text_xsmall)
+                .font(look.page.text.note)
                 .color(k.c.text_muted)
                 .wrap()
                 .max_lines(3),
         )
         .child(
-            field(&c.edit, k.ty.body, look.tr("ask_hint"), look)
+            field(&c.edit, look.page.text.body, look.tr("ask_hint"), look)
                 .key("ask-field")
                 .w_full()
                 .min_h(64.0)
@@ -144,10 +144,9 @@ pub fn card(c: &Composer, look: Look) -> El {
         .child(
             row()
                 .w_full()
-                .gap(6.0)
+                .gap(look.page.space.inline)
                 .child(
-                    Button::new(look.tr("send"))
-                        .variant(ButtonVariant::Neutral)
+                    main_button(look.tr("send"), look)
                         .on_press(|s: &mut Window| s.send_ask())
                         .build(k)
                         .key("ask-send"),

@@ -1,0 +1,174 @@
+---
+source: crates/folio-ui/tests/drawn.rs
+expression: drawn(&w)
+---
+kit-root
+(group)
+bar fill=f5f4efff border=c6cfcdff inset=[83.0, 0.0, 12.0, 0.0]
+(group)
+page fill=f5f4efff
+(group) inset=[24.0, 24.0, 24.0, 24.0]
+column gap=18 width=880
+head gap=10
+(text) color=1d2423ff text=14/21/500
+tldr fill=e6f0eeff radius=10 inset=[12.0, 12.0, 12.0, 12.0] gap=4
+(group) gap=6
+(text) color=1d2423ff text=11/12/500
+(text) color=1d2423ff text=11/12/400
+(group) gap=6
+(text) color=1d2423ff text=11/12/500
+(text) color=1d2423ff text=11/12/400
+(group)
+seen-all radius=6 inset=[12.0, 0.0, 12.0, 0.0] gap=6
+label color=1d2423ff text=13/20/500
+doc gap=16
+section-section_goal gap=10
+(text) color=1d2423ff text=13/20/500
+block-goal border=0f7c74ff inset=[10.0, 0.0, 0.0, 0.0] gap=6
+mark-goal
+top-goal gap=8
+(group)
+md-goal
+b0 color=1d2423ff text=14/21/400
+ask-goal radius=4 inset=[10.0, 0.0, 10.0, 0.0] gap=6
+label color=1d2423ff text=11/12/500
+thread-t0001 fill=e6f0eeff border=0f7c74ff radius=8 inset=[10.0, 10.0, 10.0, 10.0] gap=4
+(text) color=656d6cff text=12/18/400
+msg-t0001.1
+b0 color=1d2423ff text=11/12/400
+msg-t0001.2
+b0 color=1d2423ff text=11/12/400
+(group) gap=6
+reply-t0001 fill=1d24230d radius=6 inset=[8.0, 8.0, 8.0, 8.0] color=1d2423ff text=11/12/400
+(group) gap=6
+send-reply-t0001 radius=4 inset=[10.0, 0.0, 10.0, 0.0] gap=6
+label color=1d2423ff text=11/12/500
+close_thread-t0001 radius=4 inset=[10.0, 0.0, 10.0, 0.0] gap=6
+label color=1d2423ff text=11/12/500
+section-section_what gap=10
+(text) color=1d2423ff text=13/20/500
+block-where border=0f7c74ff inset=[10.0, 0.0, 0.0, 0.0] gap=6
+mark-where
+top-where gap=8
+(group)
+decision-where gap=6
+(text) color=1d2423ff text=11/12/500
+(group)
+waits-where fill=e0663b24 border=e0663bff radius=999 inset=[10.0, 4.0, 10.0, 4.0] gap=6
+(icon) color=e0663bff
+(text) color=1d2423ff text=11/12/500
+options-where fill=e6f0eeff radius=10 inset=[4.0, 4.0, 4.0, 4.0] gap=2
+opt-where-0 radius=6 inset=[8.0, 6.0, 8.0, 6.0] gap=2
+(group) gap=6
+(group)
+(text) color=1d2423ff text=11/12/500
+rec-where-0 color=0f7c74ff text=12/18/400
+(text) inset=[18.0, 0.0, 0.0, 0.0] color=656d6cff text=12/18/400
+opt-where-1 radius=6 inset=[8.0, 6.0, 8.0, 6.0] gap=2
+(group) gap=6
+(group)
+(text) color=1d2423ff text=11/12/500
+(text) inset=[18.0, 0.0, 0.0, 0.0] color=656d6cff text=12/18/400
+own-where radius=6 inset=[8.0, 6.0, 8.0, 6.0] gap=6
+(group)
+(text) color=656d6cff text=11/12/400
+(text) inset=[8.0, 4.0, 8.0, 2.0] color=828a89ff text=12/18/400
+ask-where radius=4 inset=[10.0, 0.0, 10.0, 0.0] gap=6
+label color=1d2423ff text=11/12/500
+block-lang border=0f7c74ff inset=[10.0, 0.0, 0.0, 0.0] gap=6
+mark-lang
+top-lang gap=8
+(group)
+decision-lang gap=6
+(text) color=1d2423ff text=11/12/500
+(group)
+who-lang fill=dee7e6ff border=c6cfcdff radius=999 inset=[10.0, 4.0, 10.0, 4.0] gap=6
+(text) color=1d2423ff text=11/12/500
+options-lang fill=e6f0eeff radius=10 inset=[4.0, 4.0, 4.0, 4.0] gap=2
+opt-lang-0 fill=dee7e6ff radius=6 inset=[8.0, 6.0, 8.0, 6.0] gap=2
+(group) gap=6
+(icon) color=0f7c74ff
+(text) color=1d2423ff text=11/12/500
+rec-lang-0 color=0f7c74ff text=12/18/400
+(text) inset=[18.0, 0.0, 0.0, 0.0] color=656d6cff text=12/18/400
+opt-lang-1 radius=6 inset=[8.0, 6.0, 8.0, 6.0] gap=2
+(group) gap=6
+(group)
+(text) color=1d2423ff text=11/12/500
+(text) inset=[18.0, 0.0, 0.0, 0.0] color=656d6cff text=12/18/400
+own-lang radius=6 inset=[8.0, 6.0, 8.0, 6.0] gap=6
+(group)
+(text) color=656d6cff text=11/12/400
+ask-lang radius=4 inset=[10.0, 0.0, 10.0, 0.0] gap=6
+label color=1d2423ff text=11/12/500
+block-how border=0f7c74ff inset=[10.0, 0.0, 0.0, 0.0] gap=6
+mark-how
+top-how gap=8
+(group)
+md-how
+b0 color=1d2423ff text=14/21/400
+b1
+i0
+(text) color=656d6cff text=14/21/400
+(group)
+b0 color=1d2423ff text=14/21/400
+i1
+(text) color=656d6cff text=14/21/400
+(group)
+b0 color=1d2423ff text=14/21/400
+b2 color=1d2423ff text=14/21/400
+b3 border=1d242314 radius=6 inset=[0.5, 0.5, 0.5, 0.5]
+th fill=e6f0eeff
+c0 inset=[10.0, 6.0, 10.0, 6.0]
+(text) color=1d2423ff text=14/21/670
+c1 inset=[10.0, 6.0, 10.0, 6.0]
+(text) color=1d2423ff text=14/21/670
+c2 inset=[10.0, 6.0, 10.0, 6.0]
+(text) color=1d2423ff text=14/21/670
+s0 fill=1d242314
+r0
+c0 inset=[10.0, 6.0, 10.0, 6.0]
+(text) color=1d2423ff text=14/21/400
+c1 inset=[10.0, 6.0, 10.0, 6.0]
+(text) color=1d2423ff text=14/21/400
+c2 inset=[10.0, 6.0, 10.0, 6.0]
+(text) color=1d2423ff text=14/21/400
+s1 fill=1d242314
+r1
+c0 inset=[10.0, 6.0, 10.0, 6.0]
+(text) color=1d2423ff text=14/21/400
+c1 inset=[10.0, 6.0, 10.0, 6.0]
+(text) color=1d2423ff text=14/21/400
+c2 inset=[10.0, 6.0, 10.0, 6.0]
+(text) color=1d2423ff text=14/21/400
+ask-how radius=4 inset=[10.0, 0.0, 10.0, 0.0] gap=6
+label color=1d2423ff text=11/12/500
+section-section_bounds gap=10
+(text) color=1d2423ff text=13/20/500
+block-bounds border=0f7c74ff inset=[10.0, 0.0, 0.0, 0.0] gap=6
+mark-bounds
+top-bounds gap=8
+(group)
+md-bounds
+b0 color=1d2423ff text=14/21/400
+ask-bounds radius=4 inset=[10.0, 0.0, 10.0, 0.0] gap=6
+label color=1d2423ff text=11/12/500
+section-section_check gap=10
+(text) color=1d2423ff text=13/20/500
+block-check border=0f7c74ff inset=[10.0, 0.0, 0.0, 0.0] gap=6
+mark-check
+top-check gap=8
+(group)
+md-check
+b0 color=1d2423ff text=14/21/400
+ask-check radius=4 inset=[10.0, 0.0, 10.0, 0.0] gap=6
+label color=1d2423ff text=11/12/500
+footer fill=f5f4efff border=c6cfcdff inset=[24.0, 12.0, 24.0, 12.0] gap=12
+holds gap=2
+(text) color=e0663bff text=11/12/500
+hold-0 color=656d6cff text=11/12/400
+(group)
+done fill=e6f0eeff radius=6 inset=[12.0, 0.0, 12.0, 0.0] gap=6
+label color=1d2423ff text=13/20/500
+https://snowballstem.org color=1d2423ff text=14/21/400
+md-mark-0 fill=0f7c741f radius=4 color=1d2423ff text=14/21/400

@@ -9,7 +9,7 @@ use folio_core::{ContentVersion, Error, Kind};
 use rune::{El, Key, TextEdit, Tx, col, row, text};
 use rune_kit::{Button, ButtonVariant, Markdown, MarkdownStyle};
 
-use crate::look::{Look, field};
+use crate::look::{Look, field, main_button};
 use crate::texts;
 use crate::win::Window;
 
@@ -131,30 +131,23 @@ impl Window {
 /// closes), the refusal, «Сохранить» and «Отмена».
 pub fn editor(s: &Window, e: &Editor, now: Option<String>, look: Look) -> El {
     let k = look.k;
+    let (ty, space) = (&look.page.text, &look.page.space);
     let what = e.writes.key();
-    let mut c = col().key(format!("{what}-{}", e.block)).w_full().gap(6.0);
+    let mut c = col().key(format!("{what}-{}", e.block)).w_full().gap(space.block);
     if e.stale
         && let Some(now) = now
     {
-        let style = MarkdownStyle::from_kit(k).body_font(k.ty.small).text(k.c.text_muted);
+        let style = MarkdownStyle::from_kit(k).body_font(ty.small).text(k.c.text_muted);
         c = c.child(
-            col()
-                .key(format!("{what}-now"))
-                .w_full()
-                .gap(4.0)
-                .padding(8.0)
-                .radius(6.0)
-                .fill(k.c.layer_01)
-                .child(
-                    text(look.tr("edit_now"))
-                        .font(k.ty.text_xsmall_medium)
-                        .color(look.holds),
-                )
+            look.page
+                .suggestion
+                .on(col().key(format!("{what}-now")).w_full().gap(space.lines))
+                .child(text(look.tr("edit_now")).font(ty.note_strong).color(look.holds))
                 .child(Markdown::new(now).style(style).build(k).w_full()),
         );
     }
     c = c.child(
-        field(&e.edit, k.ty.body, "", look)
+        field(&e.edit, ty.body, "", look)
             .key(format!("{what}-field"))
             .w_full()
             .min_h(64.0)
@@ -176,7 +169,7 @@ pub fn editor(s: &Window, e: &Editor, now: Option<String>, look: Look) -> El {
     if let Some(err) = s.error.as_ref().filter(|x| x.at.as_deref() == Some(&e.block)) {
         c = c.child(
             text(&err.text)
-                .font(k.ty.text_xsmall)
+                .font(ty.note)
                 .color(look.holds)
                 .wrap()
                 .key(format!("{what}-error")),
@@ -184,10 +177,9 @@ pub fn editor(s: &Window, e: &Editor, now: Option<String>, look: Look) -> El {
     }
     c.child(
         row()
-            .gap(6.0)
+            .gap(space.inline)
             .child(
-                Button::new(format!("{} ⌘↵", look.tr("save")))
-                    .variant(ButtonVariant::Neutral)
+                main_button(format!("{} ⌘↵", look.tr("save")), look)
                     .on_press(|s: &mut Window| s.save_editor())
                     .build(k)
                     .key(format!("{what}-save")),

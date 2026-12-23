@@ -35,7 +35,7 @@ use rune::{App, AppSpec, KeyEvent, Tx};
 
 pub use edit::{Editor, Writes};
 pub use folio_look;
-pub use folio_look::{Mode, Saved, ThemeId};
+pub use folio_look::{MainButton, Mode, Page, Saved, Spacing, Surface, Texts, ThemeId};
 pub use host::{AgentStatus, Host, MemoryHost, Notify, Snapshot, Working};
 pub use links::{FileRef, Link};
 pub use look::{Look, LookChoice};

@@ -9,6 +9,8 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use folio_core::{Changes, Document, Error, MessageId, Op, Policy, Readiness, apply};
 use folio_look::Saved;
 
+use crate::look::Look;
+
 /// A callback the host calls, from any thread, when the document or a status changed.
 pub type Notify = Arc<dyn Fn() + Send + Sync>;
 
@@ -56,6 +58,13 @@ pub trait Host: 'static {
     fn look(&self) -> Option<Saved> {
         None
     }
+    /// The page's look in the host's window: `look` is folio's own in the theme, mode and size of
+    /// now, and the host changes what it wants (`look.page`: text styles, surfaces, spacing, the
+    /// colours of a choice and of the main button; `look.holds`: what waits for the person). The
+    /// window asks on every draw, so keep it cheap; after a change call `notify`.
+    fn restyle(&self, look: Look) -> Look {
+        look
+    }
     /// The folder the document's relative paths start from (`src/x.rs:12` in the words): a
     /// press on one opens that file with the system's opener, unless the host's
     /// [`crate::Parts::open_link`] took it. `None`: such a press opens nothing.
@@ -70,12 +79,16 @@ pub struct MemoryHost {
     inner: Arc<Mutex<Inner>>,
 }
 
+/// How a host changes the look of the page.
+type Restyle = Arc<dyn Fn(Look) -> Look + Send + Sync>;
+
 struct Inner {
     doc: Document,
     policy: Policy,
     agent: AgentStatus,
     conflict: Option<String>,
     look: Option<Saved>,
+    restyle: Option<Restyle>,
     root: Option<PathBuf>,
     applied: Vec<Op>,
     watchers: Vec<Notify>,
@@ -90,6 +103,7 @@ impl MemoryHost {
                 agent: AgentStatus::default(),
                 conflict: None,
                 look: None,
+                restyle: None,
                 root: None,
                 applied: Vec::new(),
                 watchers: Vec::new(),
@@ -154,6 +168,11 @@ impl MemoryHost {
     pub fn set_look(&self, look: Option<Saved>) {
         self.change(|i| i.look = look);
     }
+
+    /// The page is drawn in the look `f` makes of folio's own ([`Host::restyle`]).
+    pub fn set_restyle(&self, f: impl Fn(Look) -> Look + Send + Sync + 'static) {
+        self.change(|i| i.restyle = Some(Arc::new(f)));
+    }
 }
 
 impl Host for MemoryHost {
@@ -182,6 +201,11 @@ impl Host for MemoryHost {
 
     fn look(&self) -> Option<Saved> {
         self.lock().look.clone()
+    }
+
+    fn restyle(&self, look: Look) -> Look {
+        let f = self.lock().restyle.clone();
+        f.map_or(look, |f| f(look))
     }
 
     fn files_root(&self) -> Option<PathBuf> {

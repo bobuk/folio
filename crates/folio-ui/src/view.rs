@@ -5,7 +5,7 @@ use folio_core::{Document, Readiness, Section};
 use rune::{Cx, El, ScrollSpec, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, Markdown, MarkdownStyle};
 
-use crate::look::Look;
+use crate::look::{Look, main_button};
 use crate::win::Window;
 use crate::{blocks, composer};
 
@@ -14,21 +14,22 @@ pub fn root(s: &Window, cx: &mut Cx<Window>) -> El {
     let k = look.k;
     composer::track_selection(s, cx);
     let parts = s.parts();
-    // CM's Draft window: the text on the left at 24 pt, up to 880 pt wide.
+    // CM's Draft window: the text on the left, up to the look's width.
+    let space = &look.page.space;
     let mut column = col()
         .key("column")
         .grow(1.0)
         .min_w(0.0)
-        .max_w(880.0)
-        .gap(18.0)
+        .max_w(space.column_width)
+        .gap(space.parts)
         .child(head(s, look));
     if let Some(p) = parts.after_tldr(s, look) {
         column = column.child(p);
     }
     column = column.child(document(s, look));
-    let mut text_row = row().w_full().padding(24.0).items_start().child(column);
+    let mut text_row = row().w_full().padding(space.page).items_start().child(column);
     if let Some(side) = parts.side(s, look) {
-        text_row = text_row.gap(24.0).child(side);
+        text_row = text_row.gap(space.page).child(side);
     }
     let page = col()
         .key("page")
@@ -71,11 +72,11 @@ fn head(s: &Window, look: Look) -> El {
     let k = look.k;
     let d = &s.snap.document;
     let title = d.meta.title.clone().unwrap_or_else(|| look.tr("untitled"));
-    let mut h = col().key("head").w_full().gap(10.0);
+    let mut h = col().key("head").w_full().gap(look.page.space.head);
     if let Some(p) = s.parts().header(s, look) {
         h = h.child(p);
     }
-    h = h.child(text(title).font(k.ty.body_medium).color(k.c.text_strong).wrap());
+    h = h.child(text(title).font(look.page.text.title).color(k.c.text_strong).wrap());
     if let Some(c) = &s.snap.conflict {
         h = h.child(line(look.tf("conflict", &[("what", c)]), look.holds, look).key("conflict"));
     }
@@ -86,7 +87,9 @@ fn head(s: &Window, look: Look) -> El {
         h = h.child(t);
     }
     if !d.preamble.trim().is_empty() {
-        let style = MarkdownStyle::from_kit(k).body_font(k.ty.body).text(k.c.text_base);
+        let style = MarkdownStyle::from_kit(k)
+            .body_font(look.page.text.body)
+            .text(k.c.text_base);
         h = h.child(
             crate::links::wire(Markdown::new(d.preamble.clone()).style(style), look.accent)
                 .build(k)
@@ -110,7 +113,7 @@ fn head(s: &Window, look: Look) -> El {
 }
 
 fn line(t: String, color: rune::Color, look: Look) -> El {
-    text(t).font(look.k.ty.text_xsmall).color(color).wrap()
+    text(t).font(look.page.text.note).color(color).wrap()
 }
 
 fn tldr(d: &Document, look: Look) -> Option<El> {
@@ -120,13 +123,8 @@ fn tldr(d: &Document, look: Look) -> Option<El> {
         ("from_you", d.tldr.from_you.clone()),
         ("risk", d.tldr.risk.clone()),
     ];
-    let mut c = col()
-        .key("tldr")
-        .w_full()
-        .gap(4.0)
-        .padding(12.0)
-        .radius(10.0)
-        .fill(k.c.layer_01);
+    let (ty, space) = (&look.page.text, &look.page.space);
+    let mut c = look.page.tldr.on(col().key("tldr").w_full().gap(space.lines));
     let mut any = false;
     for (key, l) in lines {
         let Some(l) = l.filter(|l| !l.trim().is_empty()) else {
@@ -136,17 +134,10 @@ fn tldr(d: &Document, look: Look) -> Option<El> {
         c = c.child(
             row()
                 .w_full()
-                .gap(6.0)
+                .gap(space.inline)
                 .items_start()
-                .child(text(look.tr(key)).font(k.ty.small_medium).color(k.c.text_strong))
-                .child(
-                    text(l)
-                        .font(k.ty.small)
-                        .color(k.c.text_base)
-                        .wrap()
-                        .grow(1.0)
-                        .min_w(0.0),
-                ),
+                .child(text(look.tr(key)).font(ty.small_strong).color(k.c.text_strong))
+                .child(text(l).font(ty.small).color(k.c.text_base).wrap().grow(1.0).min_w(0.0)),
         );
     }
     any.then_some(c)
@@ -162,14 +153,13 @@ fn section_key(s: Section) -> &'static str {
     }
 }
 
-/// The blocks, a section's under its title (CM's Draft: a title and its blocks 10 pt apart,
-/// sections 16 pt apart); blocks with no section stand on their own.
+/// The blocks, a section's under its title (CM's Draft); blocks with no section stand on their own.
 fn document(s: &Window, look: Look) -> El {
     let k = look.k;
     let mut doc = col()
         .key("doc")
         .w_full()
-        .gap(16.0)
+        .gap(look.page.space.blocks)
         .selection_group(true)
         .on_selection_change(composer::take_selection);
     let blocks = &s.snap.document.blocks;
@@ -183,10 +173,10 @@ fn document(s: &Window, look: Look) -> El {
         let mut group = col()
             .key(format!("section-{}", section_key(sec)))
             .w_full()
-            .gap(10.0)
+            .gap(look.page.space.section)
             .child(
                 text(look.tr(section_key(sec)))
-                    .font(k.ty.ui_medium)
+                    .font(look.page.text.section)
                     .color(k.c.text_strong),
             );
         while i < blocks.len() && blocks[i].section == Some(sec) {
@@ -240,12 +230,13 @@ fn footer(s: &Window, look: Look) -> El {
     let k = look.k;
     let d = &s.snap.document;
     let parts = s.parts();
+    let (ty, space) = (&look.page.text, &look.page.space);
     let mut bar = row()
         .key("footer")
         .w_full()
-        .gap(12.0)
-        .px(24.0)
-        .py(12.0)
+        .gap(space.footer)
+        .px(space.page)
+        .py(space.footer)
         .items_center()
         .fill(k.c.bg_base)
         .border_sides([0.5, 0.0, 0.0, 0.0], k.c.border_weak);
@@ -261,19 +252,19 @@ fn footer(s: &Window, look: Look) -> El {
                 .key("reopen")
         });
         return bar
-            .child(text(words).font(k.ty.small_medium).color(look.accent).grow(1.0))
+            .child(text(words).font(ty.small_strong).color(look.accent).grow(1.0))
             .child(action);
     }
     let list = holds(d, &s.snap.readiness, look);
-    let mut why = col().key("holds").grow(1.0).min_w(0.0).gap(2.0);
+    let mut why = col().key("holds").grow(1.0).min_w(0.0).gap(space.tight);
     if list.is_empty() {
-        why = why.child(text(look.tr("ready")).font(k.ty.small).color(k.c.text_muted));
+        why = why.child(text(look.tr("ready")).font(ty.small).color(k.c.text_muted));
     } else {
-        why = why.child(text(look.tr("holds")).font(k.ty.small_medium).color(look.holds));
+        why = why.child(text(look.tr("holds")).font(ty.small_strong).color(look.holds));
         for (i, l) in list.into_iter().enumerate() {
             why = why.child(
                 text(l)
-                    .font(k.ty.small)
+                    .font(ty.small)
                     .color(k.c.text_muted)
                     .wrap()
                     .key(format!("hold-{i}")),
@@ -281,8 +272,7 @@ fn footer(s: &Window, look: Look) -> El {
         }
     }
     let done = parts.action(s, look).unwrap_or_else(|| {
-        Button::new(format!("{} ⌘D", look.tr("done")))
-            .variant(ButtonVariant::Neutral)
+        main_button(format!("{} ⌘D", look.tr("done")), look)
             .disabled(!s.snap.readiness.ready())
             .on_press(|s: &mut Window| s.done())
             .build(k)

@@ -1,11 +1,12 @@
 //! The look of the window: CM.app's (crate `folio-look`): its theme, mode and text size, the
 //! colours of its Draft window, and the language. By default the window follows the look its
 //! host gives ([`crate::Host::look`]: CM's prefs for the file host, CM's own state in CM.app);
-//! a [`LookChoice`] overrides parts of it.
+//! a [`LookChoice`] overrides parts of it. Then the host may restyle the page
+//! ([`crate::Host::restyle`]): its text, surfaces, spacing and colours.
 
-use folio_look::{Mode, Saved, ThemeId, Tokens};
+use folio_look::{Mode, Page, Saved, ThemeId, Tokens};
 use rune::{Color, Cx, El, TextEdit, TextStyle, text_input};
-use rune_kit::Kit;
+use rune_kit::{Button, ButtonSkin, ButtonVariant, Kit};
 
 use crate::texts::{self, Lang};
 use crate::win::Window;
@@ -32,25 +33,29 @@ impl LookChoice {
 }
 
 /// What every view part needs.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub struct Look {
     pub k: &'static Kit,
     /// The theme's own tokens (CM's marks read them).
     pub t: &'static Tokens,
     pub lang: Lang,
-    /// Marks of what is new, the chosen option, the painted quote.
+    /// Marks of what is new, links, the caret, the painted quote. A choice and the main button
+    /// have their own colours in `page`.
     pub accent: Color,
     /// What waits for the person: a waiting decision, what holds Done.
     pub holds: Color,
     /// Words a suggestion takes out, and the ones it puts in.
     pub gone: Color,
     pub new: Color,
+    /// The text styles, surfaces and spacing of the page, and the colours of a choice and of the
+    /// main button.
+    pub page: Page,
 }
 
 impl Look {
     pub fn of(s: &Window, cx: &mut Cx<Window>) -> Look {
         let (theme, mode, size) = s.options.look.over(&s.cm);
-        Look::new(theme, mode.dark(cx.system_dark()), size, s.lang())
+        s.restyle(Look::new(theme, mode.dark(cx.system_dark()), size, s.lang()))
     }
 
     pub fn new(theme: ThemeId, dark: bool, size: u32, lang: Lang) -> Look {
@@ -63,6 +68,7 @@ impl Look {
             holds: t.holds,
             gone: k.c.danger.fg,
             new: k.c.success.fg,
+            page: Page::of(t, k),
         }
     }
 
@@ -99,6 +105,20 @@ pub fn field(edit: &TextEdit, font: TextStyle, placeholder: impl Into<String>, l
         .padding(8.0)
         .radius(6.0)
         .fill(look.fill())
+}
+
+/// The main button of the page or of a field, in the colours the look gives it.
+pub fn main_button(label: impl Into<String>, look: Look) -> Button {
+    let b = Button::new(label).variant(ButtonVariant::Neutral);
+    match look.page.main {
+        None => b,
+        Some(m) => b.skin_with(move |s| ButtonSkin {
+            fill: m.fill,
+            ink: m.ink,
+            icon: m.ink,
+            ..s
+        }),
+    }
 }
 
 #[cfg(test)]
