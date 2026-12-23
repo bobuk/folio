@@ -1,93 +1,52 @@
 //! The agent's side of the queue (SPEC §5): `wait`, `review` and `working`. Both readers
-//! poll the file and the event log; a question typed in a plain editor gets its event here.
+//! poll with [`Reader`]; here is the clock, the printing and the end of a run.
 
+use std::io::{self, Write};
 use std::path::Path;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant};
 
 use serde_json::json;
 
-use crate::host::{self, Event, EventKind, Paths, Result, events, status};
+use crate::host::{self, Event, EventKind, Reader, Result};
 
 const POLL: Duration = Duration::from_millis(150);
 
-/// What changes when someone writes: the file and the log, by length and time.
-fn stamp(paths: &Paths) -> Vec<Option<(u64, SystemTime)>> {
-    [&paths.file, &paths.events()]
-        .iter()
-        .map(|p| {
-            std::fs::metadata(p)
-                .ok()
-                .and_then(|m| Some((m.len(), m.modified().ok()?)))
-        })
-        .collect()
-}
-
-/// The pending questions' events, and `done` for a done document: what a reader with no
-/// cursor gets first.
-fn first_events(file: &Path) -> Result<Vec<Event>> {
-    let doc = host::read(file)?.doc;
-    let log = events::read(&Paths::of(file).events());
-    if doc.done() {
-        return Ok(log
-            .into_iter()
-            .rev()
-            .find(|e| e.event == EventKind::Done)
-            .into_iter()
-            .collect());
-    }
-    let mut out: Vec<Event> = Vec::new();
-    for p in events::pending(&doc) {
-        if let Some(e) = log.iter().rev().find(|e| e.message.as_ref() == Some(&p.message)) {
-            out.push(e.clone());
-        }
-    }
-    out.sort_by_key(|e| e.id);
-    Ok(out)
-}
-
-/// One poll: reconcile when something changed, note that the agent listens.
-fn poll(file: &Path, paths: &Paths, last: &mut Vec<Option<(u64, SystemTime)>>) -> Result<()> {
-    let now = stamp(paths);
-    if *last != now {
-        host::reconcile(file, host::now())?;
-        *last = stamp(paths);
-    }
-    status::seen(paths, host::now())?;
-    Ok(())
-}
-
 pub fn wait(file: &Path, since: Option<u64>, timeout: u64, json: bool) -> Result<i32> {
-    let paths = Paths::of(file);
     let deadline = Instant::now() + Duration::from_secs(timeout);
-    let mut last = Vec::new();
-    let mut cursor = since;
+    let mut reader = Reader::wait(file, since);
     loop {
-        poll(file, &paths, &mut last)?;
-        let (found, end) = match cursor {
-            Some(c) => host::events_since(file, Some(c)),
-            None => (first_events(file)?, host::events_since(file, Some(u64::MAX)).1),
-        };
-        let end = end.max(cursor.unwrap_or(0));
+        let found = reader.poll(host::now())?;
         if !found.is_empty() || Instant::now() >= deadline {
-            let cursor = found.iter().map(|e| e.id).max().unwrap_or(0).max(end);
-            print_events(&found, cursor, json);
+            print_events(&found, reader.cursor(), json)?;
+            for e in &found {
+                reader.delivered(e)?;
+            }
+            if found.iter().any(|e| e.event == EventKind::Done) {
+                reader.stop(host::now())?;
+            }
             return Ok(0);
         }
-        cursor = Some(end);
         std::thread::sleep(POLL);
     }
 }
 
-fn print_events(found: &[Event], cursor: u64, json: bool) {
+/// Prints and flushes: what is not out was not delivered.
+fn say(line: &str) -> io::Result<()> {
+    let mut out = io::stdout().lock();
+    writeln!(out, "{line}")?;
+    out.flush()
+}
+
+fn print_events(found: &[Event], cursor: u64, json: bool) -> io::Result<()> {
     if json {
-        println!("{}", json!({"cursor": cursor, "events": found}));
-        return;
+        return say(&json!({"cursor": cursor, "events": found}).to_string());
     }
     for e in found {
-        println!("{}", line(e));
+        say(&line(e))?;
     }
-    println!("cursor {cursor}");
+    say(&format!("cursor {cursor}"))
 }
 
 /// An event in one line for a person or a log.
@@ -106,44 +65,53 @@ fn line(e: &Event) -> String {
     format!("{} {} {what}{quote}{text}", e.id, kind.as_str().unwrap_or(""))
 }
 
-/// Prints events as JSON lines from `resume` (or the pending questions) until `done`, then
-/// the result; also stops when `stop` is set (the window closed), after one last look.
+/// Prints events as JSON lines until `done`, then the result; also stops when `stop` is set
+/// (the window closed, a signal), after one last look. However it ends, the window hears that
+/// nobody watches any more.
 pub fn stream(file: &Path, resume: Option<u64>, stop: &AtomicBool) -> Result<i32> {
-    let paths = Paths::of(file);
-    let mut last = Vec::new();
-    let mut cursor = resume;
+    let mut reader = Reader::stream(file, resume);
+    let out = follow(file, &mut reader, stop);
+    let stopped = reader.stop(host::now());
+    let code = out?;
+    stopped?;
+    Ok(code)
+}
+
+fn follow(file: &Path, reader: &mut Reader, stop: &AtomicBool) -> Result<i32> {
     loop {
         let stopping = stop.load(Ordering::SeqCst);
-        poll(file, &paths, &mut last)?;
-        let (found, end) = match cursor {
-            Some(c) => host::events_since(file, Some(c)),
-            None => (first_events(file)?, host::events_since(file, Some(u64::MAX)).1),
-        };
-        for e in &found {
-            println!("{}", serde_json::to_string(e).unwrap_or_default());
+        for e in reader.poll(host::now())? {
+            if say(&serde_json::to_string(&e).unwrap_or_default()).is_err() {
+                // Whoever read the events is gone; this one was not delivered.
+                return Ok(0);
+            }
+            reader.delivered(&e)?;
             if e.event == EventKind::Done {
                 let doc = host::read(file)?.doc;
-                println!(
-                    "{}",
-                    json!({"event": "result", "cursor": e.id, "result": doc.outcome()})
-                );
+                let result = json!({"event": "result", "cursor": e.id, "result": doc.outcome()});
+                let _ = say(&result.to_string());
                 return Ok(0);
             }
         }
-        cursor = Some(
-            found
-                .iter()
-                .map(|e| e.id)
-                .max()
-                .unwrap_or(0)
-                .max(end)
-                .max(cursor.unwrap_or(0)),
-        );
         if stopping {
             return Ok(0);
         }
         std::thread::sleep(POLL);
     }
+}
+
+/// Set when the process is asked to end (Claude Code's Monitor ends its command so).
+fn asked_to_end() -> io::Result<Arc<AtomicBool>> {
+    let stop = Arc::new(AtomicBool::new(false));
+    #[cfg(unix)]
+    for signal in [
+        signal_hook::consts::SIGTERM,
+        signal_hook::consts::SIGINT,
+        signal_hook::consts::SIGHUP,
+    ] {
+        signal_hook::flag::register(signal, stop.clone())?;
+    }
+    Ok(stop)
 }
 
 pub fn review(file: &Path, context: Option<&Path>, no_window: bool, resume: Option<u64>) -> Result<i32> {
@@ -153,10 +121,10 @@ pub fn review(file: &Path, context: Option<&Path>, no_window: bool, resume: Opti
     {
         return Err(host::HostError::Missing(c.to_path_buf()));
     }
-    let stop = AtomicBool::new(false);
     if no_window || resume.is_some() {
-        return stream(file, resume, &stop);
+        return stream(file, resume, &*asked_to_end()?);
     }
+    let stop = AtomicBool::new(false);
     let look = crate::cli::LookArgs::default();
     crate::open_window(file, true, &look, || stream(file, resume, &stop), &stop)
 }

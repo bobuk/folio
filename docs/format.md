@@ -39,6 +39,9 @@ Files are easier to read by hand.
 - A decision is a block with `.decision`: options are task items (`[x]` chosen, `{rec}`
   recommended, the label before `)` when it is at most 3 characters, else `{label=…}` or the
   number), `- own: …` the person's own answer, the text after the list the reason.
+- One `[x]` in a decision. An own answer takes it from the option (`- [x] own: On paper`); choosing
+  an option takes it back and leaves `- own:` empty; `{rec}` does not move. A file with `[x]` at
+  both, as folio 0.1.0 wrote it, means the own answer; the next choice takes the other mark away.
 - State lives in attributes, never in words: `.goal`/`.what`/`.bounds`/`.check`/`.finding_out`,
   `.product`, `.rewrite`, `waits=irreversible|scope|norec`, `by=person@<version>` or
   `by=agent`, `depends_on=a,b`, `author=person`. The TL;DR is `tldr:` in the front matter.
@@ -49,5 +52,18 @@ Files are easier to read by hand.
   and writes the id line at its next write (or at `folio fmt`).
 
 Next to `plan.md` folio keeps `.folio/plan.base` (its last write, for the three-way merge
-with a plain editor), `.folio/plan.events` (the event log), `.folio/plan.status.json` (the
-agent's status) and conflict files; the lock is `plan.md.lock`.
+with a plain editor), `.folio/plan.events` (the event log), `.folio/plan.status.json` (what
+the agent does now) and conflict files; the lock is `plan.md.lock`. Nothing of the agent's status,
+and no words of the window, go into the Markdown. The status file has:
+
+| Key | What it says |
+|---|---|
+| `watcher` | a `wait` or `review` runs: `since`, the last heartbeat `at`, `stopped` after an orderly end |
+| `delivered` | the highest event id printed |
+| `acked`, `working` | questions the agent said it saw, and works on, by message id |
+| `picks` | choices, by decision: `event`, `acked`, `work` (`blocks`, `note`, `at`), `completed` |
+| `rewrites` | for a block marked `.rewrite`: the blocks whose change asked for it |
+| `active` | the agent's last call about one event or block |
+
+A heartbeat or a printed event is no acknowledgement; `last_seen` of folio 0.1.0 is read as a
+heartbeat. The file may be deleted: the document and the events stay whole.

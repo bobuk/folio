@@ -103,6 +103,8 @@ pub(crate) struct ThreadSpan {
 pub(crate) struct DecisionSpan {
     pub question: Option<Seg>,
     pub items: Vec<Seg>,
+    /// Which items have `[x]` in the source.
+    pub checked: Vec<bool>,
     pub own: Option<Seg>,
     pub reason: Option<Seg>,
     /// The end of the list: where a missing own line goes.

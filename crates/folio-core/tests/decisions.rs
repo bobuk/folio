@@ -161,3 +161,29 @@ fn picks_and_own_answers_are_for_decisions(#[case] op: Op, #[case] rule: &str) {
     let policy = Policy::cm();
     assert_eq!(apply(&written(None, &policy), op, &policy).unwrap_err().rule(), rule);
 }
+
+#[test]
+fn settling_a_choice_takes_the_rewrite_mark_and_nothing_else() {
+    let policy = Policy::standalone();
+    let settle = |by: fn(Kind) -> Op, decision: &str, block: &str| {
+        by(Kind::Settle {
+            decision: decision.into(),
+            blocks: vec![block.into()],
+        })
+    };
+    let marked = ok(&written(None, &policy), pick("store", 1), &policy);
+    let c = apply(&marked, settle(Op::agent, "store", "p1"), &policy).unwrap();
+    let mut want = marked.block("p1").unwrap().clone();
+    assert!(std::mem::take(&mut want.rewrite));
+    assert_eq!(c.document.block("p1").unwrap(), &want);
+    assert!(!c.text_changed && c.touched.is_empty());
+    assert!(
+        apply(&c.document, settle(Op::agent, "store", "p1"), &policy)
+            .unwrap()
+            .noop
+    );
+    let refused = |op| apply(&marked, op, &policy).unwrap_err().rule();
+    assert_eq!(refused(settle(Op::person, "store", "p1")), "rights");
+    assert_eq!(refused(settle(Op::agent, "store", "goal")), "settle.unrelated");
+    assert_eq!(refused(settle(Op::agent, "p1", "p1")), "settle.text");
+}

@@ -6,6 +6,7 @@ use folio_core::{Author, Block, Decision, WaitReason};
 use folio_look::Surface;
 use rune::{El, Tx, col, el, row, text};
 
+use crate::agent;
 use crate::edit::{self, Writes};
 use crate::icons;
 use crate::look::Look;
@@ -51,7 +52,11 @@ pub fn decision(s: &Window, b: &Block, dec: &Decision, look: Look) -> El {
         .gap(space.block)
         .child(text(&dec.question).font(ty.small_strong).color(k.c.text_strong).wrap());
     if let Some(who) = who {
-        c = c.child(row().w_full().child(pill(b, dec, who, look)));
+        let mut r = row().w_full().child(pill(b, dec, who, look));
+        if let Some(step) = agent::step(s, b, dec, look) {
+            r = r.gap(space.inline).items_center().child(step);
+        }
+        c = c.child(r);
     }
     let current = dec.chosen.filter(|_| dec.own.is_none());
     let mut list = look

@@ -9,7 +9,8 @@ use std::path::Path;
 
 use folio_core::markdown::locate;
 use folio_core::{
-    Author, ContentVersion, Document, MessageId, Outcome, Resolution, SuggestionId, SuggestionStatus, ThreadId,
+    Author, ContentVersion, Decision, Document, MessageId, Outcome, Resolution, SuggestionId, SuggestionStatus,
+    ThreadId,
 };
 use serde::{Deserialize, Serialize};
 
@@ -20,7 +21,7 @@ pub enum EventKind {
     Question,
     /// The person added to a thread.
     Reply,
-    /// The person chose an option or wrote an own answer.
+    /// The person chose an option, confirmed the proposed one or wrote an own answer.
     Pick,
     Accepted,
     Rejected,
@@ -56,6 +57,12 @@ pub struct Event {
     /// The block's content version: the base of a `suggest` or `revise`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version: Option<ContentVersion>,
+    /// A pick: the blocks it asks to rewrite.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rewrite: Vec<String>,
+    /// An earlier event said again: the agent has not finished with it. Never in the log.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub again: bool,
     /// At Done: the result.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub result: Option<Box<Outcome>>,
@@ -75,6 +82,8 @@ impl Event {
             text: None,
             block_text: None,
             version: None,
+            rewrite: Vec::new(),
+            again: false,
             result: None,
         }
     }
@@ -119,6 +128,11 @@ pub fn question(doc: &Document, id: &MessageId, kind: EventKind, at: i64) -> Opt
     e.quote = (!t.anchor.quote.is_empty()).then(|| t.anchor.quote.clone());
     e.text = Some(m.text.clone());
     Some(e)
+}
+
+/// The choice and who stands behind it: confirming the agent's option changes only the second.
+fn choice(d: &Decision) -> impl PartialEq + '_ {
+    (d.chosen, &d.own, d.decided_by, d.confirmed_at)
 }
 
 /// What the person did between `before` and `after` (one op of theirs).
@@ -169,7 +183,7 @@ pub fn of_change(before: &Document, after: &Document, by: Author, at: i64) -> Ve
             continue;
         }
         let kind = match (old.and_then(|o| o.content.decision()), b.content.decision()) {
-            (Some(x), Some(y)) if (x.chosen, &x.own) != (y.chosen, &y.own) => EventKind::Pick,
+            (Some(x), Some(y)) if choice(x) != choice(y) => EventKind::Pick,
             _ => EventKind::Edited,
         };
         let mut e = Event::new(kind, at).on_block(after, &b.id);

@@ -291,9 +291,13 @@ fn edit_decision(
     {
         out.replace(q, &decision::render_question(b));
     }
+    // A source an older folio wrote may mark an option beside the own answer: a new choice
+    // takes that mark away too, any other change leaves the line.
+    let chose = (a.chosen, &a.own) != (b.chosen, &b.own);
     for (i, item) in ds.items.iter().enumerate() {
         let now = decision::render_option(b, i);
-        if decision::render_option(a, i) != now {
+        let mark_differs = ds.checked.get(i) != Some(&decision::marked(b, i));
+        if decision::render_option(a, i) != now || (chose && mark_differs) {
             out.replace(*item, &now);
         }
     }

@@ -1,6 +1,7 @@
 //! A decision's body (SPEC §3): the question, the options as a task list (`[x]` chosen,
 //! `{rec}` recommended, a label before `)` of at most 3 characters), `- own:` and the
-//! reason after the list.
+//! reason after the list. A decision has one `[x]`: with an own answer it stands there, not at
+//! the option the answer replaced. An older folio marked both; the own answer wins.
 
 use super::attrs::{AttrList, Tok, trailing};
 use crate::model::{Author, Decision, DecisionOption};
@@ -13,6 +14,8 @@ pub type Lines = (usize, usize);
 pub struct Layout {
     pub question: Option<Lines>,
     pub items: Vec<Lines>,
+    /// Which items have `[x]` in the source.
+    pub checked: Vec<bool>,
     pub own: Option<Lines>,
     pub reason: Option<Lines>,
 }
@@ -191,8 +194,12 @@ pub fn parse(lines: &[BodyLine]) -> (Decision, Layout, Vec<(usize, String)>) {
                 text: item_text(&first, lines, (i, j)),
             });
             layout.items.push((i, j));
+            layout.checked.push(it.checked == Some(true));
         }
         i = j + 1;
+    }
+    if d.own.is_some() {
+        d.chosen = None;
     }
     if !(2..=6).contains(&d.options.len()) {
         problems.push((start, format!("a decision has 2 to 6 options, not {}", d.options.len())));
@@ -218,10 +225,15 @@ fn short_label(label: &str) -> bool {
     !label.is_empty() && label.chars().count() <= 3 && !label.contains(|c: char| c.is_whitespace() || c == ')')
 }
 
+/// Option `i` has the decision's `[x]`: it is the choice, and no own answer replaced it.
+pub fn marked(d: &Decision, i: usize) -> bool {
+    d.own.is_none() && d.chosen == Some(i)
+}
+
 /// One option line (and its continuation lines).
 pub fn render_option(d: &Decision, i: usize) -> Vec<String> {
     let o = &d.options[i];
-    let mark = if d.chosen == Some(i) { "[x]" } else { "[ ]" };
+    let mark = if marked(d, i) { "[x]" } else { "[ ]" };
     let number = (i + 1).to_string();
     let reads_labelled = matches!(o.text.split_once(')'), Some((l, _)) if short_label(l));
     let mut brace = AttrList::default();

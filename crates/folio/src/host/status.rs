@@ -1,15 +1,37 @@
-//! The agent's live status (SPEC §5), never in the document: which questions it works on
-//! and when it last listened (`wait`, `review`, `working`). Kept in
-//! `.folio/<name>.status.json`; the window watches that file. [`update`] is the one way
-//! to change it, so moving it to a socket later touches this file only.
+//! The agent's live status (SPEC §5), never in the document: `.folio/<name>.status.json`,
+//! which the window watches. It keeps five things apart, because one says nothing about the
+//! next: a reader runs (`watcher`), it was handed an event (`delivered`), the agent said it
+//! saw that very event (`acked`, [`Progress::acked`]), it works on it now (`working`,
+//! [`Progress::work`]), it finished with it ([`Progress::completed`]).
+//!
+//! Every change goes through [`update`] under the document's lock.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
+use std::io;
 
 use serde::{Deserialize, Serialize};
 
-use super::store::{Paths, write_atomic};
+use super::store::{Lock, Paths, lock, write_atomic};
 
+/// How long a heartbeat or a `working` call counts, in seconds.
+pub const FRESH: i64 = 120;
+/// A running reader writes its heartbeat this often, in seconds.
+const BEAT: i64 = 10;
+
+/// A running `wait` or `review`. It says that a program polls, not that the agent read.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Watcher {
+    /// Since when it runs with no break.
+    pub since: i64,
+    /// Its last heartbeat, or when it stopped.
+    pub at: i64,
+    /// It ended in order before the document was done.
+    #[serde(default)]
+    pub stopped: bool,
+}
+
+/// The agent works on a question (`folio working --to`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Working {
     #[serde(default)]
@@ -17,26 +39,79 @@ pub struct Working {
     pub at: i64,
 }
 
+/// The work on a choice, as the agent said it last.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Work {
+    /// The blocks it rewrites and has not revised yet; none when it named none.
+    #[serde(default)]
+    pub blocks: Vec<String>,
+    #[serde(default)]
+    pub note: String,
+    pub at: i64,
+}
+
+/// What the agent did about one choice of the person (`folio working --block --event`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Progress {
+    /// The pick event. A newer pick of the decision makes this record void.
+    pub event: u64,
+    /// When the agent said first that it saw the choice.
+    pub acked: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub work: Option<Work>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub completed: Option<i64>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Status {
-    /// The last `wait`, `review` or `working` call (seconds since 1970).
-    #[serde(default)]
-    pub last_seen: Option<i64>,
-    /// By the question's message id.
-    #[serde(default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub watcher: Option<Watcher>,
+    /// The highest event id a reader printed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub delivered: Option<u64>,
+    /// Questions the agent said it saw, by message id, with the time of the first call.
+    pub acked: BTreeMap<String, i64>,
+    /// Questions it works on, by message id.
     pub working: BTreeMap<String, Working>,
+    /// Choices, by decision block.
+    pub picks: BTreeMap<String, Progress>,
+    /// Why each block marked `rewrite` is: the blocks whose change asked for it.
+    pub rewrites: BTreeMap<String, BTreeSet<String>>,
+    /// The agent's last call about one event or block (working, answer, suggest, revise).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub active: Option<i64>,
+    /// folio 0.1.0: the last `wait`, `review` or `working` call. Read as a heartbeat only.
+    #[serde(skip_serializing)]
+    last_seen: Option<i64>,
+}
+
+impl Status {
+    /// The agent's record of pick event `event` on decision `block`.
+    pub fn progress(&self, block: &str, event: u64) -> Option<&Progress> {
+        self.picks.get(block).filter(|p| p.event == event)
+    }
 }
 
 pub fn read(paths: &Paths) -> Status {
-    fs::read_to_string(paths.status())
+    let mut s: Status = fs::read_to_string(paths.status())
         .ok()
         .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_default()
+        .unwrap_or_default();
+    if let (None, Some(at)) = (&s.watcher, s.last_seen.take()) {
+        s.watcher = Some(Watcher {
+            since: at,
+            at,
+            stopped: false,
+        });
+    }
+    s
 }
 
-/// Changes the status and writes it whole. Writers of the document hold its lock; the
-/// status is small and the last writer wins.
-pub fn update(paths: &Paths, change: impl FnOnce(&mut Status)) -> std::io::Result<()> {
+/// Reads the status, changes it and writes it whole when it differs. The lock is the
+/// document's: two writers never lose each other's change.
+pub fn update(_held: &Lock, paths: &Paths, change: impl FnOnce(&mut Status)) -> io::Result<()> {
     let mut s = read(paths);
     let before = s.clone();
     change(&mut s);
@@ -46,12 +121,52 @@ pub fn update(paths: &Paths, change: impl FnOnce(&mut Status)) -> std::io::Resul
     write_atomic(&paths.status(), &serde_json::to_string_pretty(&s).unwrap_or_default())
 }
 
-/// The agent listens: a `wait`, `review` or `working` call at `now`. Written at most every
-/// 10 seconds.
-pub fn seen(paths: &Paths, now: i64) -> std::io::Result<()> {
-    update(paths, |s| {
-        if s.last_seen.is_none_or(|t| now - t >= 10 || now < t) {
-            s.last_seen = Some(now);
-        }
+/// A reader polls at `now`; `start` when it has just begun. Takes the lock only when a
+/// heartbeat is due.
+pub fn heartbeat(paths: &Paths, now: i64, start: bool) -> io::Result<()> {
+    let due = |s: &Status| {
+        s.watcher
+            .as_ref()
+            .is_none_or(|w| start || w.stopped || now - w.at >= BEAT || now < w.at)
+    };
+    if !due(&read(paths)) {
+        return Ok(());
+    }
+    let held = lock(paths)?;
+    update(&held, paths, |s| {
+        let since = match &s.watcher {
+            Some(w) if !start && !w.stopped && now - w.at < FRESH => w.since.min(now),
+            _ => now,
+        };
+        s.watcher = Some(Watcher {
+            since,
+            at: now,
+            stopped: false,
+        });
     })
+}
+
+/// The reader ended in order. Another one that still runs takes it back at its next poll.
+pub fn stopped(paths: &Paths, now: i64) -> io::Result<()> {
+    if !paths.file.exists() {
+        return Ok(());
+    }
+    let held = lock(paths)?;
+    update(&held, paths, |s| {
+        let since = s.watcher.as_ref().map_or(now, |w| w.since);
+        s.watcher = Some(Watcher {
+            since,
+            at: now,
+            stopped: true,
+        });
+    })
+}
+
+/// A reader printed events up to `id`.
+pub fn delivered(paths: &Paths, id: u64) -> io::Result<()> {
+    if read(paths).delivered >= Some(id) {
+        return Ok(());
+    }
+    let held = lock(paths)?;
+    update(&held, paths, |s| s.delivered = s.delivered.max(Some(id)))
 }

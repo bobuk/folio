@@ -211,6 +211,120 @@ fn a_new_file_reads_back_as_its_document() {
     assert_eq!(canonical(&back.doc), canonical(&doc));
 }
 
+/// The decision an agent proposed an option for, in a file with other text around it.
+const PROPOSED: &str = "---
+folio: 1
+---
+
+## Store {#store .decision by=agent}
+
+Where do notes live?
+
+- [x] a) SQLite {rec}
+- [ ] b) Files
+- own:
+
+One store.
+
+## Steps {#steps depends_on=store}
+
+1. Make a table.
+";
+
+fn person(src: &str, kind: Kind) -> String {
+    let p = parse(src);
+    let new = apply(&p.doc, Op::person(kind), &Policy::standalone()).unwrap().document;
+    p.write(&new).unwrap()
+}
+
+fn own(text: &str) -> Kind {
+    Kind::Own {
+        block: "store".into(),
+        text: text.into(),
+        base: None,
+    }
+}
+
+fn pick(option: usize) -> Kind {
+    Kind::Pick {
+        block: "store".into(),
+        option,
+        base: None,
+    }
+}
+
+/// The list as the file has it: one `[x]`, and the recommendation where it was.
+fn list(src: &str) -> Vec<&str> {
+    let list: Vec<&str> = src.lines().filter(|l| l.starts_with("- ")).collect();
+    assert_eq!(src.matches("[x]").count(), 1, "{src}");
+    assert!(list[0].ends_with("a) SQLite {rec}"), "{src}");
+    list
+}
+
+#[test]
+fn a_choice_moves_from_the_agents_option_to_an_own_answer_and_back() {
+    let mut src = PROPOSED.to_string();
+    let steps = [
+        (
+            own("In git."),
+            ["- [ ] a) SQLite {rec}", "- [ ] b) Files", "- [x] own: In git."],
+            "In git.",
+        ),
+        (
+            own("In mail."),
+            ["- [ ] a) SQLite {rec}", "- [ ] b) Files", "- [x] own: In mail."],
+            "In mail.",
+        ),
+        (pick(0), ["- [x] a) SQLite {rec}", "- [ ] b) Files", "- own:"], "SQLite"),
+        (
+            own("On paper."),
+            ["- [ ] a) SQLite {rec}", "- [ ] b) Files", "- [x] own: On paper."],
+            "On paper.",
+        ),
+        (pick(1), ["- [ ] a) SQLite {rec}", "- [x] b) Files", "- own:"], "Files"),
+    ];
+    for (kind, want, answer) in steps {
+        src = person(&src, kind);
+        assert_eq!(list(&src), want);
+        let p = parse(&src);
+        assert_eq!(p.diagnostics, vec![]);
+        assert_eq!(p.doc.outcome().decisions[0].answer, answer);
+        assert!(p.doc.block("store").unwrap().content.decision().unwrap().confirmed());
+        assert_eq!(p.print(&p.doc), src);
+    }
+}
+
+/// folio 0.1.0 left `[x]` at the option an own answer replaced.
+#[test]
+fn a_file_with_two_marks_reads_with_the_own_answer_and_loses_the_old_mark_at_the_next_choice() {
+    let legacy = PROPOSED.replace("- own:", "- [x] own: In git.");
+    let p = parse(&legacy);
+    assert_eq!(p.diagnostics, vec![]);
+    let d = p.doc.block("store").unwrap().content.decision().unwrap();
+    assert_eq!(
+        (d.own.as_deref(), d.chosen, d.recommended),
+        (Some("In git."), None, Some(0))
+    );
+    assert_eq!(p.doc.outcome().decisions[0].choice, result::Choice::Own);
+    assert_eq!(p.print(&p.doc), legacy, "reading changes nothing");
+
+    let asked = Kind::Ask {
+        thread: None,
+        block: "steps".into(),
+        range: None,
+        text: "why?".into(),
+    };
+    let other = person(&legacy, asked);
+    assert!(
+        other.contains("- [x] a) SQLite {rec}"),
+        "a line of another change moved: {other}"
+    );
+
+    assert_eq!(list(&person(&legacy, own("In mail.")))[2], "- [x] own: In mail.");
+    assert_eq!(list(&person(&legacy, pick(0)))[0], "- [x] a) SQLite {rec}");
+    assert_eq!(list(&person(&legacy, pick(1)))[1], "- [x] b) Files");
+}
+
 /// Lines a file is made of, with every feature and every trap.
 fn line() -> impl Strategy<Value = String> {
     prop_oneof![

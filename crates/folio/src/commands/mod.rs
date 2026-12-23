@@ -11,6 +11,7 @@ use clap::CommandFactory;
 
 use crate::agent::{self as skill, Places};
 use crate::cli::{AgentAction, Cli, Command, LookArgs};
+use crate::host::picks::Said;
 use crate::host::{self, Result};
 
 /// Runs a command; returns its exit code.
@@ -44,7 +45,30 @@ pub fn run(cli: &Cli) -> Result<i32> {
             resume,
             ..
         } => queue::review(file, context.as_deref(), *no_window, *resume),
-        Command::Working { file, to, note } => queue::working(file, to, note.as_deref()),
+        Command::Working {
+            file,
+            to,
+            block,
+            event,
+            rewrite,
+            complete,
+            note,
+        } => {
+            let note = note.as_deref();
+            match (to, block, event) {
+                (Some(to), ..) => queue::working(file, to, note),
+                (None, Some(block), Some(event)) => {
+                    let said = Said {
+                        rewrite,
+                        note,
+                        complete: *complete,
+                    };
+                    host::picks::working(file, block, *event, &said, now)?;
+                    Ok(0)
+                }
+                _ => Err(host::HostError::Usage("give --to MSG, or --block ID --event N".into())),
+            }
+        }
         Command::Open { file, look } => open(file, look),
         Command::Skill => {
             print!("{}", crate::agent::SKILL);

@@ -21,12 +21,39 @@
 | `folio done FILE` | The person finishes, when nothing holds it |
 | `folio result FILE [--json]` | Chosen options, suggestions, open threads |
 | `folio pending FILE [--json]` | Every question that waits for an answer |
-| `folio wait FILE [--since C] [--timeout 30] [--json]` | Events after the cursor, or waits for them |
-| `folio review FILE [--no-window] [--resume C] [--context F]` | The window, and events as JSON lines until Done; the last line is the result |
+| `folio wait FILE [--since C] [--timeout 30] [--json]` | Events after the cursor, or waits for them; choices before it that nobody works on come again |
+| `folio review FILE [--no-window] [--resume C] [--context F]` | The window, and events as JSON lines until Done; the last line is the result. `--resume` starts with the unfinished choices |
 | `folio working FILE --to MSG [--note N]` | The agent works on a question; the window shows it |
+| `folio working FILE --block ID --event N [--rewrite BLOCK]... [--complete] [--note TEXT]` | The agent saw a choice, rewrites blocks for it, or finished with it |
 | `folio skill` | The agent skill (`skills/folio/SKILL.md`, built in) |
 | `folio agent install\|uninstall claude\|codex [--global] [--json]` | Puts the skill where the agent reads it, or removes it |
 | `folio completions SHELL` | Completions for bash, zsh, fish, elvish or powershell |
+
+## What the agent says about a choice
+
+Each choice of the person is a `pick` event with an `id`: another option, an own answer
+(`--own`), or the proposed option confirmed. `rewrite` in the event lists the blocks that must
+follow it. Nothing but these calls tells the person that the agent saw it:
+
+```sh
+folio working plan.md --block store --event 7
+folio working plan.md --block store --event 7 --rewrite steps --rewrite risks --note "new schema"
+folio working plan.md --block store --event 7 --complete
+```
+
+- The window shows on the decision: waiting, seen, rewriting with the blocks, complete. A new
+  choice starts from waiting.
+- `--rewrite` counts for two minutes; say it again when the work takes longer. A new list
+  replaces the old one, and a call without it keeps the list. `folio revise` takes its block off.
+- `--complete` needs no edit: a block marked `rewrite` for this choice alone loses the mark;
+  one that another choice or change still asks for keeps it.
+- Refused, with nothing written: an event or block that does not exist (exit 3), an event that
+  is not a pick of this decision or a block that does not depend on it (exit 4), an event the
+  person has since replaced by a newer choice (exit 5, names the newer one).
+- A repeat is safe; after `--complete` a late call changes nothing.
+
+An unfinished choice comes again after a restart, marked `"again": true`: once when `review`
+starts, and from `wait` when nobody acknowledged it or worked on it for two minutes.
 
 Text arguments take `-` for stdin. `--as person|agent` changes who does an op.
 

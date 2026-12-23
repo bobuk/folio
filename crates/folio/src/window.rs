@@ -11,12 +11,12 @@ use std::time::Duration;
 
 use std::time::SystemTime;
 
-use folio_core::{Changes, Error, MessageId, Op};
+use folio_core::{Changes, Document, Error, MessageId, Op};
 use folio_look::Saved;
-use folio_ui::{AgentStatus, Host, Notify, Snapshot, Working};
+use folio_ui::{AgentStatus, Host, Notify, PickWork, Rewriting, Snapshot, Working};
 use notify::{RecursiveMode, Watcher};
 
-use crate::host::{self, HostError, Paths, status};
+use crate::host::{self, Event, HostError, Paths, events, picks, status};
 
 /// One Markdown file as the window's document.
 pub struct FileHost {
@@ -62,10 +62,36 @@ impl FileHost {
         all.iter().for_each(|w| w());
     }
 
-    /// The agent's status as the window shows it.
-    pub fn agent(&self) -> AgentStatus {
+    /// The agent's status as the window shows it: the status file, with the times of the
+    /// person's questions and choices from the event log. Reading it writes nothing.
+    fn agent(&self, doc: &Document) -> AgentStatus {
         let s = status::read(&self.paths);
+        let log = events::read(&self.paths.events());
+        let asked = |e: &Event| Some((e.message.clone()?, e.at));
+        let picks = picks::current(doc, &log).into_iter().filter_map(|e| {
+            let block = e.block.clone()?;
+            let p = s.progress(&block, e.id);
+            let work = p.and_then(|p| p.work.clone()).map(|w| Rewriting {
+                blocks: w.blocks,
+                note: w.note,
+                at: w.at,
+            });
+            let pick = PickWork {
+                at: e.at,
+                acked: p.map(|p| p.acked),
+                work,
+                completed: p.and_then(|p| p.completed),
+                needs: picks::needs(doc, &s, &block),
+            };
+            Some((block, pick))
+        });
         AgentStatus {
+            picks: picks.collect(),
+            asked: log.iter().filter_map(asked).collect(),
+            last_seen: s.watcher.as_ref().map(|w| w.at),
+            since: s.watcher.as_ref().map(|w| w.since),
+            stopped: s.watcher.as_ref().is_some_and(|w| w.stopped),
+            active: s.active,
             working: s
                 .working
                 .into_iter()
@@ -74,7 +100,6 @@ impl FileHost {
                     Some((id, Working { note: w.note, at: w.at }))
                 })
                 .collect(),
-            last_seen: s.last_seen,
         }
     }
 }
@@ -95,14 +120,14 @@ impl Host for FileHost {
         let conflict = self.paths.conflicts().last().map(|p| p.display().to_string());
         match host::load(&self.path) {
             Ok(s) => Snapshot {
+                agent: self.agent(&s.parsed.doc),
                 document: s.parsed.doc,
                 readiness: s.readiness,
-                agent: self.agent(),
                 conflict,
             },
             Err(e) => Snapshot {
                 conflict: Some(e.to_string()),
-                agent: self.agent(),
+                agent: self.agent(&Document::default()),
                 ..Snapshot::default()
             },
         }
@@ -116,6 +141,10 @@ impl Host for FileHost {
 
     fn files_root(&self) -> Option<PathBuf> {
         files_root(&self.paths.file)
+    }
+
+    fn document_path(&self) -> Option<PathBuf> {
+        Some(self.paths.file.clone())
     }
 
     fn look(&self) -> Option<Saved> {

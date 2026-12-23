@@ -7,7 +7,7 @@ use rune_kit::{Button, ButtonVariant, Markdown, MarkdownStyle};
 
 use crate::look::{Look, main_button};
 use crate::win::Window;
-use crate::{blocks, composer};
+use crate::{agent, blocks, composer, status};
 
 pub fn root(s: &Window, cx: &mut Cx<Window>) -> El {
     let look = Look::of(s, cx);
@@ -44,6 +44,7 @@ pub fn root(s: &Window, cx: &mut Cx<Window>) -> El {
         .h_full()
         .child(bar(cx, look))
         .child(page)
+        .children(agent::line(s, look))
         .child(footer(s, look));
     let mut layer: Vec<El> = composer::floating(s, look).into_iter().collect();
     layer.extend(parts.overlay(s, look));
@@ -190,15 +191,12 @@ fn document(s: &Window, look: Look) -> El {
 
 /// The words of what holds Done, block by block.
 pub fn holds(d: &Document, r: &Readiness, look: Look) -> Vec<String> {
-    let name = |id: &str| -> String {
-        let b = d.block(id);
-        let named = b.and_then(|b| {
-            b.heading
-                .clone()
-                .or_else(|| b.content.decision().map(|dec| dec.question.clone()))
-        });
-        named.map_or_else(|| id.to_owned(), |n| format!("«{n}»"))
-    };
+    holds_as(d, r, look, |_| "holds_rewriting")
+}
+
+/// [`holds`], with the key of the words for a block that must be rewritten.
+fn holds_as(d: &Document, r: &Readiness, look: Look, rewrite: impl Fn(&str) -> &'static str) -> Vec<String> {
+    let name = |id: &str| agent::name(d, id);
     let mut out = Vec::new();
     if r.empty {
         out.push(look.tr("holds_empty"));
@@ -211,7 +209,7 @@ pub fn holds(d: &Document, r: &Readiness, look: Look) -> Vec<String> {
     out.extend(
         r.rewriting
             .iter()
-            .map(|id| look.tf("holds_rewriting", &[("what", &name(id))])),
+            .map(|id| look.tf(rewrite(id), &[("what", &name(id))])),
     );
     for t in &r.open_threads {
         let quote = d.thread(t).map(|t| t.anchor.quote.clone()).unwrap_or_default();
@@ -255,7 +253,14 @@ fn footer(s: &Window, look: Look) -> El {
             .child(text(words).font(ty.small_strong).color(look.accent).grow(1.0))
             .child(action);
     }
-    let list = holds(d, &s.snap.readiness, look);
+    let now = status::rewriting(&s.snap.agent, s.now);
+    let list = holds_as(d, &s.snap.readiness, look, |id| {
+        if s.path().is_none() || now.contains(id) {
+            "holds_rewriting"
+        } else {
+            "holds_rewrite_waits"
+        }
+    });
     let mut why = col().key("holds").grow(1.0).min_w(0.0).gap(space.tight);
     if list.is_empty() {
         why = why.child(text(look.tr("ready")).font(ty.small).color(k.c.text_muted));

@@ -12,6 +12,7 @@
 //! A host adds its own parts (a header, a side column, its footer action, an overlay, keys,
 //! links) through [`Parts`] and [`Window::with_parts`]; with none the window is folio's own.
 
+mod agent;
 pub mod anchor;
 mod blocks;
 mod composer;
@@ -36,7 +37,7 @@ use rune::{App, AppSpec, KeyEvent, Tx};
 pub use edit::{Editor, Writes};
 pub use folio_look;
 pub use folio_look::{MainButton, Mode, Page, Saved, Spacing, Surface, Texts, ThemeId};
-pub use host::{AgentStatus, Host, MemoryHost, Notify, Snapshot, Working};
+pub use host::{AgentStatus, Host, MemoryHost, Notify, PickWork, Rewriting, Snapshot, Working};
 pub use links::{FileRef, Link};
 pub use look::{Look, LookChoice};
 pub use parts::{NoParts, Parts, block_key, scroll_to};

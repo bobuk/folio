@@ -11,7 +11,7 @@ use rune_kit::{Badge, BadgeVariant, Button, ButtonVariant, ControlSize, Markdown
 use crate::edit::{self, Writes};
 use crate::look::Look;
 use crate::win::Window;
-use crate::{composer, pick, threads};
+use crate::{agent, composer, pick, threads};
 
 /// The key of a block's words; a selection's path starts with it.
 pub const WORDS: &str = "md-";
@@ -24,11 +24,10 @@ pub fn block(s: &Window, b: &Block, look: Look) -> El {
     let fresh = mine.iter().any(|t| s.fresh(t));
     let mut top = row().w_full().gap(space.inline).items_center();
     let mut titled = false;
-    for (on, key) in [(b.rewrite, "rewrite"), (b.author == Author::Person, "by_you")] {
-        if on {
-            titled = true;
-            top = top.child(Badge::new(look.tr(key)).variant(BadgeVariant::Subtle).build(k));
-        }
+    let by_you = (b.author == Author::Person).then_some("by_you");
+    for key in agent::rewrite_key(s, b).into_iter().chain(by_you) {
+        titled = true;
+        top = top.child(Badge::new(look.tr(key)).variant(BadgeVariant::Subtle).build(k));
     }
     top = top.child(match &b.heading {
         Some(h) => {

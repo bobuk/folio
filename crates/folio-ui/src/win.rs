@@ -4,6 +4,7 @@
 
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -13,11 +14,13 @@ use rune::{TextEdit, TextMark, Tx, Waker};
 
 use folio_look::Saved;
 
+use crate::agent;
 use crate::edit::Editor;
 use crate::host::{Host, Snapshot};
 use crate::links::Link;
 use crate::look::{Look, LookChoice};
 use crate::parts::{NoParts, Parts};
+use crate::status::{self, Line};
 use crate::texts::{self, Lang};
 
 /// How the window starts.
@@ -60,6 +63,8 @@ pub fn now_secs() -> i64 {
 
 pub struct Window {
     host: Box<dyn Host>,
+    /// [`Host::document_path`], asked once.
+    path: Option<PathBuf>,
     /// The host's own parts of the window ([`Parts`]); none for the standalone window.
     parts: Rc<dyn Parts>,
     pub options: Options,
@@ -83,6 +88,8 @@ pub struct Window {
     /// Answers the person has looked at in this window.
     pub looked: BTreeSet<MessageId>,
     pub error: Option<Shown>,
+    /// The request to the agent is on the clipboard; false again once the agent is back.
+    pub copied: bool,
     /// The last selection box the view saw; the selection handler reads it.
     pub last_rect: Cell<Option<[f32; 4]>>,
     /// Takes keys typed while no field is open (a field closed between two events).
@@ -107,6 +114,7 @@ impl Window {
         Window {
             snap: host.snapshot(),
             cm,
+            path: host.document_path(),
             host: Box::new(host),
             parts: Rc::new(NoParts),
             options,
@@ -120,6 +128,7 @@ impl Window {
             unfolded: BTreeSet::new(),
             looked: BTreeSet::new(),
             error: None,
+            copied: false,
             last_rect: Cell::new(None),
             scratch: TextEdit::new(""),
         }
@@ -169,11 +178,14 @@ impl Window {
         if self.options.close_on_done && self.snap.document.done() {
             tx.close_window();
         }
-        let waits = self.snap.document.threads.iter().any(Thread::awaits_answer);
+        let line = self.agent_line();
+        let waits = line.is_some() || self.snap.document.threads.iter().any(Thread::awaits_answer);
         if waits {
-            // The statuses age: «агент отвечает» turns into «в очереди» after two minutes.
+            // The statuses age with no change of a file: «агент отвечает» turns into «в
+            // очереди» after two minutes, a silent reader into one that stopped.
             tx.wake_after(std::time::Duration::from_secs(5));
         }
+        self.copied &= line.is_some_and(|l| l.needs_person());
         let parts = self.parts();
         let theirs = parts.poll(self, moved, tx);
         moved || (ticked && waits) || theirs
@@ -231,6 +243,24 @@ impl Window {
                     let _ = tx.open_path(root.join(&f.path));
                 }
             }
+        }
+    }
+
+    /// Where the agent finds the document, when it follows it with folio's commands.
+    pub fn path(&self) -> Option<&Path> {
+        self.path.as_deref()
+    }
+
+    /// What the window says about the agent now ([`status::line`]).
+    pub fn agent_line(&self) -> Option<Line> {
+        self.path()?;
+        status::line(&self.snap.document, &self.snap.agent, self.opened, self.now)
+    }
+
+    /// Puts the request to go on with the document on the clipboard; it sends nothing.
+    pub fn copy_request(&mut self, tx: &mut Tx) {
+        if let Some(words) = agent::request(self) {
+            tx.copy_then(words, |s: &mut Window, done, _| s.copied = done.is_ok());
         }
     }
 
@@ -318,14 +348,21 @@ impl Window {
         }
     }
 
-    /// Picks option `i` of a decision, made on its current version. The current option of a
-    /// decision that does not wait changes nothing.
+    /// Picks option `i` of a decision, made on its current version. The person's own current
+    /// choice again changes nothing. The option the agent chose is confirmed where the agent
+    /// follows the choices; a host that watches its agent itself (CM) takes that only from a
+    /// decision that waits.
     pub fn pick(&mut self, block: &str, i: usize) {
         let Some(b) = self.snap.document.block(block) else {
             return;
         };
         let Content::Decision(d) = &b.content else { return };
-        if d.chosen == Some(i) && d.own.is_none() && !d.needs_person() {
+        let settled = if self.path.is_some() {
+            d.confirmed()
+        } else {
+            !d.needs_person()
+        };
+        if d.chosen == Some(i) && d.own.is_none() && settled {
             return;
         }
         let kind = Kind::Pick {

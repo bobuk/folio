@@ -22,14 +22,48 @@ pub struct Working {
     pub at: i64,
 }
 
-/// The live status of the agent (SPEC §5): never in the document, it comes over the host's
-/// socket.
+/// What the agent does about one choice of the person (`folio working --block ID --event N`).
+/// Times are seconds since the epoch.
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct PickWork {
+    /// When the person chose.
+    pub at: i64,
+    /// When the agent said that it saw this very choice.
+    pub acked: Option<i64>,
+    /// The work it named last, until a revision or the completion ends it.
+    pub work: Option<Rewriting>,
+    pub completed: Option<i64>,
+    /// Blocks that still must be rewritten because of the choice.
+    pub needs: Vec<String>,
+}
+
+/// Work on a choice: the blocks being rewritten (none when the agent named none).
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct Rewriting {
+    pub blocks: Vec<String>,
+    pub note: String,
+    pub at: i64,
+}
+
+/// The live status of the agent (SPEC §5): never in the document. Times are seconds since the
+/// epoch.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct AgentStatus {
     /// Questions the agent said it works on, by the question's message id.
     pub working: BTreeMap<MessageId, Working>,
-    /// When the agent last called `wait`, `review` or `working` (seconds since the epoch).
+    /// The last heartbeat of the agent's reader (`wait`, `review`), or when it stopped. A
+    /// program polls: it does not say that the agent read anything.
     pub last_seen: Option<i64>,
+    /// Since when the reader runs with no break.
+    pub since: Option<i64>,
+    /// The reader ended in order at `last_seen`.
+    pub stopped: bool,
+    /// The agent's last call about one event or block.
+    pub active: Option<i64>,
+    /// When the person asked, by the question's message id.
+    pub asked: BTreeMap<MessageId, i64>,
+    /// The person's current choices, by decision block.
+    pub picks: BTreeMap<String, PickWork>,
 }
 
 /// Everything the window draws.
@@ -71,6 +105,12 @@ pub trait Host: 'static {
     fn files_root(&self) -> Option<PathBuf> {
         None
     }
+    /// Where the agent finds the document, when it follows it with folio's commands. The window
+    /// then says on one line whether the agent listens, and offers to copy a request to go on.
+    /// `None`: the host watches its agent itself, and the window has no such line.
+    fn document_path(&self) -> Option<PathBuf> {
+        None
+    }
 }
 
 /// A host in memory, for tests and the demo. Clones share one document.
@@ -90,6 +130,7 @@ struct Inner {
     look: Option<Saved>,
     restyle: Option<Restyle>,
     root: Option<PathBuf>,
+    path: Option<PathBuf>,
     applied: Vec<Op>,
     watchers: Vec<Notify>,
 }
@@ -105,6 +146,7 @@ impl MemoryHost {
                 look: None,
                 restyle: None,
                 root: None,
+                path: None,
                 applied: Vec::new(),
                 watchers: Vec::new(),
             })),
@@ -149,9 +191,20 @@ impl MemoryHost {
         });
     }
 
-    /// The agent called `wait` or `review` at `at`.
+    /// The agent's reader polled at `at`.
     pub fn agent_seen(&self, at: i64) {
         self.change(|i| i.agent.last_seen = Some(at));
+    }
+
+    /// Changes the agent's status as a host would after its commands.
+    pub fn set_agent(&self, f: impl FnOnce(&mut AgentStatus)) {
+        self.change(|i| f(&mut i.agent));
+    }
+
+    /// The document is at `path` for the agent ([`Host::document_path`]).
+    pub fn with_document_path(self, path: impl Into<PathBuf>) -> MemoryHost {
+        self.lock().path = Some(path.into());
+        self
     }
 
     pub fn set_conflict(&self, conflict: Option<String>) {
@@ -210,6 +263,10 @@ impl Host for MemoryHost {
 
     fn files_root(&self) -> Option<PathBuf> {
         self.lock().root.clone()
+    }
+
+    fn document_path(&self) -> Option<PathBuf> {
+        self.lock().path.clone()
     }
 }
 

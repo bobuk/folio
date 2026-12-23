@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+- The window says what the agent does with each choice: waiting, seen, rewriting with the blocks,
+  complete. `folio working FILE --block ID --event N [--rewrite BLOCK]... [--complete] [--note TEXT]`
+  says it; the event must be the current `pick` of the decision, and a block must depend on it.
+  `--complete` with no edit frees the blocks marked `rewrite` for that choice alone.
+- Every choice of the person is its own `pick` event with the blocks it asks to rewrite; before, a
+  confirmed proposal was `edited`, and the window did not send one for a decision that does not wait.
+  An unfinished choice comes again after `review` or `wait` starts again (`"again": true`).
+- One line in the window says whether the agent listens: connected, waiting for its word, working,
+  busy with something else, silent for two minutes although a program polls, or stopped. The last
+  two have a button that copies a request to the agent. In Russian, English and Ukrainian.
+- `.folio/<name>.status.json` keeps apart the heartbeat of a reader, what was printed, what the agent
+  acknowledged, its work and what it finished; writers change it under the document's lock.
+  `last_seen` of 0.1.0 is read as a heartbeat only, and `folio working` writes no heartbeat.
+- `folio review` that gets SIGTERM, SIGINT or SIGHUP, or whose reader is gone, ends in order and the
+  window says so at once.
+- A block that waits for a rewrite says so, and «being rewritten» only while the agent rewrites it.
+- An own answer takes the `[x]` from the option it replaced, and an option takes it back: before, the
+  file had two. Files with two still read, with the own answer.
+- A choice that marks a block edited by hand at that moment keeps both; before, it was a clash, and
+  the choice was written with no event.
+- folio-core: op `Settle`. folio-ui: `Host::document_path` (without it the window has no line about
+  the agent, as in CM), `AgentStatus` with `since`, `stopped`, `active`, `asked` and `picks`,
+  `status::{line, step}`, `MemoryHost::{set_agent, with_document_path}`.
 - A host gives the page its look: `Host::restyle` takes folio's own `Look` in the theme, mode and
   size of now and changes what it wants. New in it, `Look::page` (`folio_look::Page`): the text
   styles (page, section and block titles, body, small, notes), the surface and border of a

@@ -392,6 +392,7 @@ fn meaning(r: &mut Reader, s: &Start, id: &str, words: &str, pieces: &[Vec<Line>
                 question: layout.question.map(file),
                 list_end,
                 items,
+                checked: layout.checked,
                 own: layout.own.map(file),
                 reason: layout.reason.map(file),
             });

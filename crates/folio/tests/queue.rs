@@ -70,7 +70,14 @@ fn wait_wakes_when_the_person_replies() {
     assert_eq!(v["events"][0]["message"], "t0001.3");
     assert_eq!(v["cursor"], 2);
     let status = std::fs::read_to_string(d.path().join(".folio/plan.status.json")).unwrap();
-    assert!(status.contains("last_seen"), "wait says the agent listens: {status}");
+    let status = json(&status);
+    assert!(status["watcher"]["at"].is_i64(), "wait leaves a heartbeat: {status}");
+    assert_eq!(status["delivered"], 2, "the reply is out");
+    let said = [&status["acked"], &status["working"], &status["picks"]];
+    assert!(
+        said.iter().all(|x| **x == serde_json::json!({})),
+        "printing is no word of the agent: {status}"
+    );
 }
 
 #[test]

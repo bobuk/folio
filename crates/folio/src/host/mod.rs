@@ -1,6 +1,6 @@
 //! The file host: a Markdown file as a folio document (SPEC §4, §5). Plain functions over a
-//! path — [`load`], [`apply`], [`pending`], [`events_since`], [`working`] — that the CLI
-//! and the window's host both use.
+//! path — [`load`], [`apply`], [`pending`], [`events_since`], [`working`], [`picks::working`],
+//! [`Reader`] — that the CLI and the window's host both use.
 //!
 //! A write takes the lock `<file>.lock`, reads the file, checks the op's preconditions,
 //! applies it, writes a temp file, fsyncs and renames. When the file differs from
@@ -10,6 +10,8 @@
 
 pub mod events;
 pub mod merge;
+pub mod picks;
+pub mod reader;
 pub mod status;
 pub mod store;
 
@@ -18,9 +20,10 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use folio_core::markdown::{Diagnostic, Parsed, Severity, Unwritable, canonical, parse};
-use folio_core::{Changes, ContentVersion, Document, MessageId, Op, Outcome, Policy, Readiness};
+use folio_core::{Author, Changes, ContentVersion, Document, MessageId, Op, Outcome, Policy, Readiness};
 
 pub use events::{Event, EventKind, Pending};
+pub use reader::Reader;
 pub use store::Paths;
 
 /// The rules of a standalone file.
@@ -43,6 +46,9 @@ pub enum HostError {
     Unwritable(#[from] Unwritable),
     #[error("{what} changed in the file too: the file's version stays, yours is in {}; redo on the new text", .kept.display())]
     Clash { what: String, kept: PathBuf },
+    /// The event is not the person's current choice any more; the message names the current one.
+    #[error("{0}")]
+    Superseded(String),
     #[error("{0}")]
     NotFound(String),
     #[error("{0}")]
@@ -61,7 +67,7 @@ impl HostError {
             HostError::Check(..) => 7,
             HostError::Done(_) | HostError::Unwritable(_) | HostError::Refused(_) => 4,
             HostError::Core(e) => e.exit_code().code(),
-            HostError::Clash { .. } => 5,
+            HostError::Clash { .. } | HostError::Superseded(_) => 5,
             HostError::Usage(_) => 2,
             HostError::Io(_) => 1,
         }
@@ -148,19 +154,20 @@ fn core(doc: &Document, op: Op) -> Result<Changes> {
 
 /// Applies `op` to the file at `now` (seconds since 1970), under its lock.
 pub fn apply(file: &Path, op: Op, now: i64) -> Result<Applied> {
-    let paths = Paths::of(file);
-    let _lock = store::lock(&paths)?;
+    let held = store::lock(&Paths::of(file))?;
+    apply_locked(&held, file, op, now)
+}
+
+/// [`apply`] for a caller that holds the lock.
+fn apply_locked(held: &store::Lock, file: &Path, op: Op, now: i64) -> Result<Applied> {
+    let paths = &Paths::of(file);
     let disk = writable(file, read(file)?)?;
     let base = std::fs::read_to_string(paths.base())
         .ok()
         .filter(|b| b != disk.source())
         .map(|b| parse(&b))
         .filter(|b| b.folio && !b.has_errors());
-    let by = op.by;
-    let to = match &op.kind {
-        folio_core::Kind::Answer { to, .. } | folio_core::Kind::Suggest { to, .. } => to.clone(),
-        _ => None,
-    };
+    let effect = picks::Effect::of(&disk.doc, &op);
     let mut conflict = None;
     let mut lost = Vec::new();
     let ours = base
@@ -176,7 +183,9 @@ pub fn apply(file: &Path, op: Op, now: i64) -> Result<Applied> {
             }
             lost = m.lost;
             if let (Some(what), Some(kept)) = (m.clashes.first(), &conflict) {
-                write_doc(&paths, &disk, &m.doc)?;
+                // What did not clash is written: a choice beside the clash still is an event.
+                let document = write_doc(paths, &disk, &m.doc)?;
+                effect.record(held, paths, (&disk.doc, &document), c.text_changed, now)?;
                 return Err(HostError::Clash {
                     what: what.clone(),
                     kept: kept.clone(),
@@ -198,13 +207,8 @@ pub fn apply(file: &Path, op: Op, now: i64) -> Result<Applied> {
             (c, doc)
         }
     };
-    let document = write_doc(&paths, &disk, &doc)?;
-    let events = events::append(&paths.events(), events::of_change(&disk.doc, &document, by, now))?;
-    if let Some(to) = to {
-        status::update(&paths, |s| {
-            s.working.remove(&to.to_string());
-        })?;
-    }
+    let document = write_doc(paths, &disk, &doc)?;
+    let events = effect.record(held, paths, (&disk.doc, &document), changes.text_changed, now)?;
     Ok(Applied {
         document,
         changes,
@@ -272,21 +276,32 @@ pub fn events_since(file: &Path, cursor: Option<u64>) -> (Vec<Event>, u64) {
     (after, last)
 }
 
-/// The agent works on question `to` (`folio working`).
+/// The agent works on question `to` (`folio working --to`): that question is acknowledged, no
+/// other. A call that comes after the answer changes nothing.
 pub fn working(file: &Path, to: &MessageId, note: Option<&str>, now: i64) -> Result<()> {
+    read(file)?;
+    let paths = Paths::of(file);
+    let held = store::lock(&paths)?;
     let doc = read(file)?.doc;
-    if doc.thread(&to.thread).and_then(|t| t.message(to)).is_none() {
-        return Err(HostError::NotFound(format!("message {to} does not exist")));
+    let m = doc
+        .thread(&to.thread)
+        .and_then(|t| t.message(to))
+        .ok_or_else(|| HostError::NotFound(format!("message {to} does not exist")))?;
+    if m.author != Author::Person {
+        return Err(HostError::Refused(format!("message {to} is not a question")));
     }
-    status::update(&Paths::of(file), |s| {
-        s.working.insert(
-            to.to_string(),
-            status::Working {
-                note: note.unwrap_or_default().to_string(),
-                at: now,
-            },
-        );
-        s.last_seen = Some(now);
+    if doc.done() {
+        return Err(HostError::Done(Box::new(doc.outcome())));
+    }
+    if !events::pending(&doc).iter().any(|p| p.message == *to) {
+        return Ok(());
+    }
+    let id = to.to_string();
+    status::update(&held, &paths, |s| {
+        s.acked.entry(id.clone()).or_insert(now);
+        let note = note.unwrap_or_default().to_string();
+        s.working.insert(id, status::Working { note, at: now });
+        s.active = Some(now);
     })?;
     Ok(())
 }

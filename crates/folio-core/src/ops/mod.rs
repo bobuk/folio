@@ -155,6 +155,12 @@ pub enum Kind {
     },
     /// Back to open after Done.
     Reopen,
+    /// The agent has nothing more to rewrite for the choice of `decision`: `blocks`, which
+    /// depend on it, lose their `rewrite` mark; their words and author stay.
+    Settle {
+        decision: String,
+        blocks: Vec<String>,
+    },
 }
 
 /// An op with its author.
@@ -256,6 +262,7 @@ pub fn apply(doc: &Document, op: Op, policy: &Policy) -> Result<Changes> {
         Kind::Reanchor { thread, range } => c.reanchor(&thread, range)?,
         Kind::Done { at } => c.done(at, policy)?,
         Kind::Reopen => c.reopen()?,
+        Kind::Settle { decision, blocks } => c.settle(&decision, &blocks)?,
     }
     c.finish();
     Ok(c)
@@ -267,14 +274,14 @@ fn check_rights(op: &Op, policy: &Policy) -> Result<()> {
     let ok = match op.by {
         Author::Person => !matches!(
             op.kind,
-            Write { .. } | Revise { .. } | Tldr { .. } | Answer { .. } | Suggest { .. }
+            Write { .. } | Revise { .. } | Tldr { .. } | Answer { .. } | Suggest { .. } | Settle { .. }
         ),
         Author::Agent => match op.kind {
             Done { .. } => policy.agent_may_finish,
             Write { .. } | Revise { .. } | Add { .. } | Pick { .. } | Tldr { .. } | Answer { .. } | Suggest { .. } => {
                 true
             }
-            CloseThread { .. } | ReopenThread { .. } | Reanchor { .. } => true,
+            CloseThread { .. } | ReopenThread { .. } | Reanchor { .. } | Settle { .. } => true,
             _ => false,
         },
         Author::Daemon => matches!(op.kind, Done { .. } | Reopen),

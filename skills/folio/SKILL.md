@@ -67,7 +67,10 @@ folio check plan.md
 Keep the window and the events apart.
 
 1. Open the window as a background command: `folio open plan.md`.
-2. Read the events.
+2. Read the events until `done`. The window tells the person whether you listen and what you
+   do about each choice and question, so what you do not say, they see as silence.
+3. While the window is open, run every long command (a build, tests, a search) in the
+   background too: you must be free to take the next event.
 
 **Claude Code** (has the Monitor tool): watch the events under Monitor.
 
@@ -76,14 +79,18 @@ Monitor: folio review plan.md --no-window --json
 ```
 
 It prints one JSON line per event (`question`, `reply`, `pick`, `accepted`, `rejected`,
-`closed`, `edited`, `done`); the last line is the result. Each event has an `id`: that is
-your cursor. When the Monitor ends before `done`, start it again from the last id you saw:
+`closed`, `edited`, `done`); the last line is the result. Each event has an `id`; the highest
+id you saw is your cursor. When the Monitor ends before `done`, start it again at once from
+that cursor:
 
 ```
 Monitor: folio review plan.md --no-window --json --resume <last id>
 ```
 
-It never opens a second window; do not run `folio open` again while the window is open.
+It first prints again (`"again": true`) each choice you have not completed, then goes on after
+the cursor. It never opens a second window; do not run `folio open` again while the window is
+open. If you lost the cursor, start with no `--resume`: every open question and unfinished
+choice comes.
 
 **An agent with no Monitor** (Codex and others): loop on `folio wait`.
 
@@ -92,9 +99,10 @@ folio wait plan.md --json                      # pending questions now, or wait 
 folio wait plan.md --since <cursor> --json     # what came after the cursor
 ```
 
-Each call returns `{"cursor": N, "events": [...]}`. Answer what came, then call it again with
-the new cursor. Stop at `done`. `folio pending plan.md --json` lists every question that
-still waits.
+Each call returns `{"cursor": N, "events": [...]}`. Handle what came, then call it again with
+the new cursor, also when nothing came. Stop at `done`. A choice you did not acknowledge, or
+left for two minutes, comes again (`"again": true`). `folio pending plan.md --json` lists every
+question that still waits.
 
 ## 3. Answer each question
 
@@ -113,11 +121,35 @@ folio answer plan.md --to t0001.1 "Short answer, in the person's language."
   - or rewrite a block you wrote: `folio revise plan.md steps --base <version> -` with the
     new body on stdin.
   - The version is in the event (`version`) or in `folio show plan.md --json` (`versions`).
-- A block marked `rewrite` (a choice it depends on changed) must be revised before Done.
 - Exit 5: the block changed meanwhile. Read it again (`folio show`) and redo on the new
   version. Exit 4 after Done: the result stands; `folio result plan.md --json` has it.
 
-## 4. Never
+## 4. Take each choice
+
+Every choice of the person is a `pick` event of its own: another option, their own words, or
+your option confirmed. `block` is the decision, `text` the answer, `rewrite` the blocks that
+must follow it. For every `pick`, in this order:
+
+```sh
+folio working plan.md --block store --event 7                    # at once, for every pick
+folio working plan.md --block store --event 7 --rewrite steps    # only what you really rewrite
+folio revise plan.md steps --base <version> -                    # each block, body on stdin
+folio working plan.md --block store --event 7 --complete         # always, also with no edits
+```
+
+- Acknowledge first, before you think: reading the event does not tell the person that you
+  saw it, only this call does. Acknowledge several picks one by one, each with its own event.
+- `--rewrite` names a block that depends on the decision; repeat it for more. Say it again
+  (with a `--note`) when the work takes over two minutes. `folio revise` takes the block off.
+- Always finish with `--complete`. When the text already fits the choice, complete without
+  edits: it frees the blocks marked `rewrite` for this choice. A block another choice still
+  asks for stays marked. Until every mark is gone the person cannot press Done.
+- Exit 5: the person chose again. Drop this event and take the newer one; it is in the
+  message and comes as its own `pick`.
+- After a restart, or when you are asked to go on: read the events again (section 2) and take
+  every choice and question that comes, those with `"again": true` too.
+
+## 5. Never
 
 - Never decide a decision that waits for the person (`waits=...`).
 - Never press Done (`folio done`): only the person finishes.
@@ -125,7 +157,7 @@ folio answer plan.md --to t0001.1 "Short answer, in the person's language."
 - Never edit the file by hand while the window is open: use folio's commands only (they
   lock the file and check versions).
 
-## 5. At Done
+## 6. At Done
 
 The person presses «Done»; you get the `done` event. Read the result:
 

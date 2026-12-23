@@ -1,0 +1,126 @@
+//! What the window says about the agent (SPEC §7): one line above the footer, with a button
+//! that copies a request when the agent has to be called back, and the state of each choice on
+//! its decision. The states are [`crate::status`]'s.
+
+use folio_core::{Author, Block, Decision, Document};
+use rune::{El, Tx, row, text};
+use rune_kit::{Button, ButtonVariant, ControlSize};
+
+use crate::look::Look;
+use crate::status::{self, Line, Step};
+use crate::texts;
+use crate::win::Window;
+
+/// A block as the person knows it: its heading, its question, else its id.
+pub fn name(d: &Document, id: &str) -> String {
+    let named = d.block(id).and_then(|b| {
+        b.heading
+            .clone()
+            .or_else(|| b.content.decision().map(|dec| dec.question.clone()))
+    });
+    named.map_or_else(|| id.to_owned(), |n| format!("«{n}»"))
+}
+
+fn names(d: &Document, blocks: &[String]) -> String {
+    blocks.iter().map(|b| name(d, b)).collect::<Vec<_>>().join(", ")
+}
+
+/// `words · more`, or the words alone.
+fn with(words: String, more: &str) -> String {
+    if more.is_empty() {
+        words
+    } else {
+        format!("{words} · {more}")
+    }
+}
+
+fn line_words(d: &Document, l: &Line, look: Look) -> String {
+    let count = |key, n: &usize| look.tf(key, &[("n", &n.to_string())]);
+    match l {
+        Line::Connecting => look.tr("agent_connecting"),
+        Line::Listening => look.tr("agent_listening"),
+        Line::Awaiting(n) => count("agent_awaiting", n),
+        Line::Working { note, blocks } if blocks.is_empty() => with(look.tr("agent_working"), note),
+        Line::Working { note, blocks } => with(look.tf("agent_rewriting", &[("what", &names(d, blocks))]), note),
+        Line::Busy(n) => count("agent_busy", n),
+        Line::Silent(n) => count("agent_silent", n),
+        Line::Stopped => look.tr("agent_stopped"),
+    }
+}
+
+/// The line of the window; `None` when the host watches its agent itself, or after Done.
+pub fn line(s: &Window, look: Look) -> Option<El> {
+    let l = s.agent_line()?;
+    let k = look.k;
+    let (ty, space) = (&look.page.text, &look.page.space);
+    let color = if l.needs_person() { look.holds } else { k.c.text_muted };
+    let mut r = row()
+        .key("agent-line")
+        .w_full()
+        .gap(space.footer)
+        .px(space.page)
+        .py(space.lines)
+        .items_center()
+        .fill(k.c.bg_base)
+        .border_sides([0.5, 0.0, 0.0, 0.0], k.c.border_weak)
+        .child(
+            text(line_words(&s.snap.document, &l, look))
+                .font(ty.small)
+                .color(color)
+                .wrap()
+                .grow(1.0)
+                .min_w(0.0)
+                .key("agent-words"),
+        );
+    if l.needs_person() {
+        let label = if s.copied { "copied" } else { "copy_request" };
+        r = r.child(
+            Button::new(look.tr(label))
+                .variant(ButtonVariant::Ghost)
+                .control_size(ControlSize::Small)
+                .on_press(|s: &mut Window, tx: &mut Tx| s.copy_request(tx))
+                .build(k)
+                .key("copy-request"),
+        );
+    }
+    Some(r)
+}
+
+/// The state of the person's choice, beside who chose; `None` when nobody follows it.
+pub fn step(s: &Window, b: &Block, dec: &Decision, look: Look) -> Option<El> {
+    let d = &s.snap.document;
+    let p = s.snap.agent.picks.get(&b.id)?;
+    if d.done() || dec.decided_by != Author::Person {
+        return None;
+    }
+    let words = match status::step(p, s.now) {
+        Step::Waiting => look.tr("pick_waiting"),
+        Step::Seen(note) => with(look.tr("pick_seen"), &note),
+        Step::Rewriting(blocks) => look.tf("pick_rewriting", &[("what", &names(d, &blocks))]),
+        Step::Complete => look.tr("pick_complete"),
+    };
+    Some(
+        text(words)
+            .font(look.page.text.note)
+            .color(look.k.c.text_faint)
+            .wrap()
+            .shrink()
+            .key(format!("step-{}", b.id)),
+    )
+}
+
+/// The key of the words on a block marked `rewrite`, or of one the agent rewrites. Where the
+/// host follows no choices, the mark alone means a rewrite, as in CM.
+pub fn rewrite_key(s: &Window, b: &Block) -> Option<&'static str> {
+    if status::rewriting(&s.snap.agent, s.now).contains(&b.id) {
+        return Some("rewrite");
+    }
+    b.rewrite
+        .then(|| if s.path().is_some() { "rewrite_waits" } else { "rewrite" })
+}
+
+/// The request the person gives to the agent.
+pub fn request(s: &Window) -> Option<String> {
+    let path = s.path()?.display().to_string();
+    Some(texts::tf(s.lang(), "agent_request", &[("file", &path)]))
+}

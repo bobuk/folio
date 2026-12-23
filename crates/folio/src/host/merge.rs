@@ -37,11 +37,23 @@ fn pick3<T: Clone + PartialEq>(
     out.cloned()
 }
 
-/// Blocks without the state the file does not keep.
+/// A block without its state: `seen` is not in the file, `rewrite` merges on its own.
 fn block(b: &Block) -> Block {
     let mut b = b.clone();
     b.seen = true;
+    b.rewrite = false;
     b
+}
+
+/// The `rewrite` mark: the side that changed it wins (both can only change it the same way),
+/// so a choice marks a block the person edits by hand at that moment.
+fn rewrite(b: Option<&Block>, d: Option<&Block>, o: Option<&Block>) -> bool {
+    let mark = |x: Option<&Block>| x.is_some_and(|x| x.rewrite);
+    match (b, d, o) {
+        (_, None, o) => mark(o),
+        (b, d, Some(o)) if mark(d) == mark(b) => o.rewrite,
+        (_, d, _) => mark(d),
+    }
 }
 
 /// Ids in order: `first`'s, then the ones only `second` has, each after its neighbour.
@@ -99,7 +111,8 @@ pub fn merge3(base: &Document, disk: &Document, ours: &Document) -> Merged {
         let get = |d: &Document| d.block(id).map(block);
         let (b, d, o) = (get(&base), get(&disk), get(&ours));
         if let Some(x) = pick3(|| format!("block {id}"), b.as_ref(), d.as_ref(), o.as_ref(), &mut m) {
-            m.doc.blocks.push(x);
+            let rewrite = rewrite(base.block(id), disk.block(id), ours.block(id));
+            m.doc.blocks.push(Block { rewrite, ..x });
         }
     }
     let mut threads: Vec<ThreadId> = disk.threads.iter().map(|t| t.id.clone()).collect();
@@ -242,6 +255,20 @@ mod tests {
         let m = merge3(&doc(BASE), &disk, &ours);
         assert_eq!(m.clashes, ["block a"]);
         assert_eq!(m.doc.block("a").unwrap().text(), "Alpha by hand.");
+    }
+
+    #[test]
+    fn a_rewrite_mark_and_an_edit_by_hand_both_stay() {
+        let disk = doc(&BASE.replace("Beta.", "Beta by hand."));
+        let ours = doc(&BASE.replace("{#b}", "{#b .rewrite}"));
+        for (base, ours, marked) in [(doc(BASE), ours.clone(), true), (ours, doc(BASE), false)] {
+            let mut disk = disk.clone();
+            disk.blocks[1].rewrite = !marked;
+            let m = merge3(&base, &disk, &ours);
+            assert!(m.clashes.is_empty(), "{:?}", m.clashes);
+            let b = m.doc.block("b").unwrap();
+            assert_eq!((b.text().as_str(), b.rewrite), ("Beta by hand.", marked));
+        }
     }
 
     #[test]

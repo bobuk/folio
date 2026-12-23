@@ -1,4 +1,4 @@
-//! Ops on decisions: pick, own, and who may state a choice.
+//! Ops on decisions: pick, own, settle, and who may state a choice.
 
 use super::Changes;
 use crate::error::{Error, Result};
@@ -49,6 +49,27 @@ impl Changes {
         self.touch(id, Author::Person);
         self.mark_dependents(id);
         self.text_changed = true;
+        Ok(())
+    }
+
+    /// Takes the `rewrite` mark from blocks that depend on decision `id`. The host says
+    /// which: it knows what another choice still asks for.
+    pub(super) fn settle(&mut self, id: &str, blocks: &[String]) -> Result<()> {
+        if self.block_mut(id)?.content.decision().is_none() {
+            return Err(Error::refused("settle.text", "this block is text, not a decision"));
+        }
+        let mut changed = false;
+        for block in blocks {
+            let b = self.block_mut(block)?;
+            if !b.depends_on.iter().any(|d| d == id) {
+                return Err(Error::refused(
+                    "settle.unrelated",
+                    format!("block {block} does not depend on {id}"),
+                ));
+            }
+            changed |= std::mem::take(&mut b.rewrite);
+        }
+        self.noop = !changed;
         Ok(())
     }
 }

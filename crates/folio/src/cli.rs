@@ -204,8 +204,9 @@ pub enum Command {
         #[arg(long)]
         json: bool,
     },
-    /// Events after CURSOR (with none: every pending question) or the next ones, waiting up
-    /// to the timeout; prints the new cursor.
+    /// Events after CURSOR (with none: every pending question and unfinished choice) or the
+    /// next ones, waiting up to the timeout; prints the new cursor. A choice before CURSOR
+    /// that nobody works on comes again (`"again": true`).
     Wait {
         file: PathBuf,
         #[arg(long)]
@@ -226,19 +227,38 @@ pub enum Command {
         /// Print events only, open no window.
         #[arg(long)]
         no_window: bool,
-        /// Go on after an earlier review: events after this cursor, no second window.
+        /// Go on after an earlier review: unfinished choices once more, then events after
+        /// this cursor; no second window.
         #[arg(long)]
         resume: Option<u64>,
         /// JSON lines (they always are; kept for agents that ask for it).
         #[arg(long)]
         json: bool,
     },
-    /// The agent works on a question: the window shows it with the note.
+    /// The agent saw a question (--to) or a choice (--block, --event) and works on it: the
+    /// window shows it. Only this call acknowledges a choice; reading events does not.
+    #[command(group = clap::ArgGroup::new("target").required(true).args(["to", "block"]))]
     Working {
         file: PathBuf,
-        #[arg(long)]
-        to: String,
-        #[arg(long)]
+        /// The question, by its message id.
+        #[arg(long, value_name = "MSG")]
+        to: Option<String>,
+        /// The decision whose choice it is.
+        #[arg(long, value_name = "ID", requires = "event")]
+        block: Option<String>,
+        /// The id of the `pick` event; refused when the person has chosen again since.
+        #[arg(long, value_name = "N", requires = "block")]
+        event: Option<u64>,
+        /// A block it rewrites now because of the choice (repeat for more). A new list
+        /// replaces the earlier one.
+        #[arg(long, value_name = "BLOCK", requires = "block")]
+        rewrite: Vec<String>,
+        /// It finished with the choice, also when no text had to change: blocks marked
+        /// `rewrite` for this choice alone are free.
+        #[arg(long, requires = "block", conflicts_with = "rewrite")]
+        complete: bool,
+        /// What it does, in a few words, for the window.
+        #[arg(long, value_name = "TEXT")]
         note: Option<String>,
     },
     /// Print the agent skill (`skills/folio/SKILL.md`, built in).

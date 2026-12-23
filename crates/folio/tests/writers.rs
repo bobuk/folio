@@ -151,7 +151,8 @@ fn the_window_host_sees_the_file_and_the_agent() {
     rx.recv_timeout(Duration::from_secs(10))
         .expect("a status change notifies");
     let agent = h.snapshot().agent;
-    assert_eq!(agent.last_seen, Some(5));
+    assert_eq!(agent.active, Some(5));
+    assert_eq!(agent.last_seen, None, "a `working` call is no heartbeat of a reader");
     assert_eq!(agent.working.values().next().unwrap().note, "reads");
     let mut op = answer(1, "x");
     op.by = folio_core::Author::Person;

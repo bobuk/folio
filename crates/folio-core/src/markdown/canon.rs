@@ -1,5 +1,6 @@
 //! What a file holds of a document: the canonical form both sides of a write are compared
-//! in. The file keeps no revision (a host counts it) and no `seen` (the window keeps it);
+//! in. The file keeps no revision (a host counts it), no `seen` (the window keeps it) and not
+//! the option an own answer replaced (one `[x]`, at the answer);
 //! threads come in file order; text has no blank lines around it and no `\r`.
 
 use crate::model::{Author, Block, Content, Document};
@@ -28,6 +29,9 @@ fn block(b: &mut Block) {
             }
             if d.decided_by != Author::Person {
                 d.confirmed_at = None;
+            }
+            if d.own.is_some() {
+                d.chosen = None;
             }
         }
     }

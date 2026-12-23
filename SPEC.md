@@ -52,13 +52,15 @@ temp folder, no sleeps for timing, files under 600 lines (aim for 300).
   never stored in the file; every op that changes a block names it as `base`. `revision`: a number that grows
   with every applied op, for the op log of a host that keeps one (CM). Neither replaces the other.
 - **Decision**: question text, 2–6 options with unique labels, at most one `recommended`, at most one
-  `chosen`, `own` (the person's own answer, kept apart from the options), `reason`, `decided_by`
+  `chosen`, `own` (the person's own answer, kept apart from the options; while it is set it is the
+  answer, and the option it replaced is not chosen), `reason`, `decided_by` `decided_by`
   (`person`, `agent`), `confirmed_at` (the content_version the person's choice was made on: a later change of
   the question or the options voids it), `waits` (`irreversible`, `scope`, `norec`), `product`.
   It waits while `waits` is set and there is no valid person confirmation, or while nothing is chosen.
   The agent's choice by its recommendation is an explicit `chosen` with `decided_by = agent`: `recommended`
   alone never counts as a choice. A changed choice marks blocks whose `depends_on` names it `rewrite`;
-  confirming the same option again changes nothing (keeps CM's plan).
+  confirming the same option again changes nothing (keeps CM's plan). The agent may settle a choice
+  (op `Settle`, standalone): the blocks it names lose `rewrite`, their words and author stay.
 - **Thread**: a stable id (`t` + 4 base32 chars), its block, an Anchor, state (`open`, `closed`), messages.
   **Message**: id (`<thread>.<n>`), author, text, `in_reply_to` (for an answer: the question it answers).
   **Suggestion** (inside a thread): id (`s` + 4 chars), base content_version, the new text, status
@@ -118,7 +120,9 @@ a> Потому что так им можно пользоваться и вне
 - **Decisions**: a block with class `.decision`. Options are the task list items; the label is the text
   before the first `)` when that is at most 3 characters, else the item's number; `{rec}` marks the
   recommended one; `[x]` the chosen one. `- own: text` (with `[x]` when chosen) is the own answer and is not
-  an option. Attributes: `waits=…`, `by=person@<content_version>` or `by=agent`, `.product`.
+  an option. A decision has one `[x]`: an own answer takes it from the option, a later option takes it back
+  and leaves `- own:` empty; `{rec}` stays where it is. folio 0.1.0 left `[x]` at the replaced option too:
+  such a file reads with the own answer, and the next choice takes the old mark away. Attributes: `waits=…`, `by=person@<content_version>` or `by=agent`, `.product`.
 - **No guessing**: folio writes no words of a language into the file. States are attributes; the window
   draws «принято», «закрыто» and the like in the person's language from its settings.
 - **Lossless**: the parser keeps byte spans; an op rewrites only the lines it owns, so CRLF, a BOM, a file
@@ -160,14 +164,54 @@ question message with no answer that has `re=` to it, in an open thread.
   `edited` (a block changed), `done`. Each has an id; the cursor is the last id seen. Events come from the
   document (for questions) and an append-only event log next to it (`.folio/<name>.events`, written by the
   cooperating writers), not from diffs of saves.
+- Every choice of the person is its own `pick` event, logged when it is made: another option, an own
+  answer, or the option the agent proposed, confirmed. `rewrite` in it lists the blocks it asks to rewrite
+  (none for a confirmation that changes nothing). Nothing is collected or held back.
+- The current choice of a decision is its last `pick`. It is unfinished until the agent completes it (below).
+  So that an agent that restarted loses none, `review` prints the unfinished ones once at its start, also
+  those before the cursor (`"again": true`), then only new events; `wait` with a cursor returns again, at
+  once, those the agent did not acknowledge, and those it left for 2 minutes; with no cursor both start
+  with every pending question and unfinished choice.
 - `folio answer FILE --to MSG TEXT|-`, `folio suggest FILE --to MSG --base V TEXT|-`, `folio revise`,
   `folio add`, `folio pick`, `folio accept|reject|close|reopen`, `folio done` — each with its precondition.
-- **Live status, not fake streaming.** While the agent works on a question it runs
-  `folio working FILE --to MSG [--note "reads src/store.rs"]`: the window shows «агент отвечает · reads …»
-  for that thread; a status older than 2 minutes with no answer shows «в очереди». A window with no `wait`,
-  `review` or `working` call from the agent for 2 minutes says «агент не слушает». Status goes through a
-  small local socket (`.folio/<name>.sock`, owned by the window), never into the Markdown file. The answer
-  is written to the file once, whole.
+- **Live status, not fake streaming.** It is in `.folio/<name>.status.json`, never in the Markdown file:
+  the window watches it, and every writer changes it under the document's lock. Its parts say different
+  things, and none stands for another:
+  - `watcher` (`since`, `at`, `stopped`): a `wait` or `review` runs; a heartbeat every 10 seconds. An
+    orderly end of `review` before Done (its window closed, SIGTERM, SIGINT, SIGHUP, its reader gone) sets
+    `stopped`; a heartbeat older than 2 minutes means the same.
+  - `delivered`: the highest event id printed.
+  - `acked`, `working` (questions, by message id) and `picks` (by decision: `event`, `acked`, `work` with
+    `blocks`, `note`, `at`, and `completed`): the agent's own word about that very event.
+  - `rewrites`: for each block marked `rewrite`, the blocks whose change asked for it.
+  - `active`: the agent's last call about one event or block.
+
+  A file of folio 0.1.0 has `last_seen`: it is read as a heartbeat, never as an acknowledgement.
+- **Only the agent's word acknowledges.** Opening the window, polling, printing an event and moving the
+  cursor do not. A question: `folio working FILE --to MSG [--note "reads src/store.rs"]`, or its `answer` or
+  `suggest`; the window shows «агент отвечает · reads …» on that thread, and «в очереди» again when the
+  call is older than 2 minutes with no answer. The answer is written to the file once, whole.
+- A choice: `folio working FILE --block ID --event N [--rewrite BLOCK]... [--complete] [--note TEXT]`.
+  Before anything is written it checks that the document is open, N is the current `pick` of decision ID
+  (exit 5 names the newer one), and every BLOCK depends on ID (exit 3 or 4). A repeat keeps the first time
+  of acknowledgement and, with no `--rewrite`, the blocks named before; after completion a late call
+  changes nothing. States on the decision:
+
+  | State | From |
+  |---|---|
+  | waiting | the choice is made; a new choice starts here again |
+  | seen | `working` for this event; also when the named work is over or older than 2 minutes |
+  | rewriting, with the blocks | `--rewrite`, fresh; `revise` takes its block off the list |
+  | complete | `--complete` |
+
+- **`rewrite` stays a requirement for Done.** `revise` meets it for its block. `--complete` meets it for the
+  choice, with no edit: a block loses the mark when no other choice or change asks for it (`rewrites`), its
+  words and author stay. A block marked by hand loses it only by `revise`. With no mark left Done needs no
+  acknowledgement.
+- The window's one line, by the clock (§7): the agent has not connected (the window's first 2 minutes);
+  watches; watches, events wait for its word; works, or rewrites blocks; busy with another event; silent (an
+  event waited 2 minutes, although a reader polls); stopped. A reader that came back and any call of the
+  agent about an event start the 2 minutes again; other events stay unacknowledged.
 - After Done the result is a snapshot; an answer that comes later is refused (exit 4) with the result.
 - The agent skill is one file, `skills/folio/SKILL.md` (Claude Code's skill format: front matter
   `name: folio` and a description of when to use it), built into the binary; `folio skill` prints
@@ -175,8 +219,8 @@ question message with no answer that has `re=` to it, in an open thread.
   asks to open or discuss a document; not for a yes/no or a two-way choice, not for code review, never
   where no person is), how to write the file, the window and the events apart (`folio open` in the
   background, `review --no-window --json` under Monitor or a `wait` loop), `working` then `answer` for
-  each question, `suggest` or `revise` when the text should change, what the agent never does, and the
-  result at Done.
+  each question, `working` at once, then `--complete` for each choice, long commands in the background,
+  `suggest` or `revise` when the text should change, what the agent never does, and the result at Done.
 - `folio agent install claude|codex [--global] [--json]` writes the skill where the agent reads it:
   Claude Code `<project>/.claude/skills/folio/SKILL.md`, or `$CLAUDE_CONFIG_DIR` (else `~/.claude`) +
   `/skills/folio/SKILL.md`; Codex and other agents of `.agents/skills`: `<project>/.agents/skills/folio/
@@ -204,7 +248,14 @@ Exit codes: 0 ok, 2 bad usage, 3 not found, 4 refused, 5 precondition failed, 6 
 - One window per document. Rendered Markdown block by block; decisions as option rows (pick by click; the
   recommended one marked; waiting ones highlighted); threads under their block, closed ones folded.
 - Select words → a small composer at the selection with the quote → ⌘Enter sends. The quote stays painted.
-- Thread status from §5 (в очереди, агент отвечает · note, агент не слушает). A suggestion shows as a diff
+- Thread status from §5 (в очереди, агент отвечает · note, агент не слушает). The state of a choice
+  stands beside who chose; a block marked `rewrite` says «ждёт переписывания», and «переписывается»
+  only while the agent's word about it is fresh.
+- One line about the agent (§5) above «Готово», also with decisions alone. When the agent is silent or
+  stopped, a button copies a request to it with the document's path (go on, check what is open, keep
+  watching); it sends nothing. The line follows the clock with no write. A host that watches its agent
+  itself (CM) gives no `Host::document_path` and has no line.
+- A suggestion shows as a diff
   with «Принять» and «Отклонить», disabled with the reason when the anchor is ambiguous or orphaned or the
   base is stale.
 - Marks on the margin for answers and block changes since the person last looked.
@@ -240,5 +291,5 @@ Exit codes: 0 ok, 2 bad usage, 3 not found, 4 refused, 5 precondition failed, 6 
 1. `folio-core` model, ops, readiness, result, and the CM compatibility suite.
 2. `markdown` with the lossless and locality tests, `folio check`, the CLI ops, `pending`/`wait`/`review`,
    the event log, locks and three-way merge.
-3. `folio-ui` and the window, `working` status over the socket.
+3. `folio-ui` and the window, `working` status.
 4. CM: the adapter, the Draft window on `folio-ui`, then the live Analyst.
