@@ -14,7 +14,7 @@ cargo run -p folio-ui --example demo     # a pretend agent answers your question
 
 cargo fmt --all
 cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
+python3 scripts/test_changed.py    # the tests closest to your change; CI runs every test
 sh ci/install_test.sh                    # when you change install.sh
 ```
 

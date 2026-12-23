@@ -50,7 +50,10 @@ you change first.
   ```sh
   cargo fmt --all
   cargo clippy --workspace --all-targets -- -D warnings
-  cargo test --workspace
+  python3 scripts/test_changed.py
   ```
+- While you work run only the tests of what you changed, by name; never the whole suite. The
+  script runs the tests closest to the change, at most a tenth of all (`--part 3`: a third,
+  `--part 1`: every test); the CI on GitHub runs every test.
 - In a worktree use its own target folder and remove it when the branch is done:
   `export CARGO_TARGET_DIR=$PWD/target`; `RUSTC_WRAPPER=sccache` when you have it.
