@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- A host gives the page its look: `Host::restyle` takes folio's own `Look` in the theme, mode and
+  size of now and changes what it wants. New in it, `Look::page` (`folio_look::Page`): the text
+  styles (page, section and block titles, body, small, notes), the surface and border of a
+  decision, its chosen option, a thread, a suggestion and the TL;DR, the spacing, and the colours
+  of a choice and of the main button, apart from `Look::holds` (what waits for the person). A
+  host that gives nothing has the page as it was, and so does folio's own window.
+  `MemoryHost::set_restyle` for tests.
+
 ## 0.1.0
 
 The first public release.

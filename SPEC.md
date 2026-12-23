@@ -28,7 +28,9 @@ person can open a standalone file in a plain editor and lose nothing at the agen
   with it.
 - `folio-ui`: the Rune view. It gets a snapshot and sends typed actions through a `Host` trait; it never
   reads files. Two hosts: `FileHost` (in `folio`) and CM.app's daemon client. The host also gives CM's
-  look (`Host::look`), which the window follows live.
+  look (`Host::look`), which the window follows live, and may restyle the page in it (`Host::restyle`:
+  text styles, surfaces, spacing, the colours of a choice and of the main button); the defaults are
+  folio's own (`folio_look::Page::of`).
 - `folio`: the binary: CLI and the window, the file host, the question queue (§5).
 
 CM keeps its own: `RequestId`, the TicketPlan, Tickets and Runs, SQLite history, auto-accept with undo,

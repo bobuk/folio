@@ -17,20 +17,18 @@ pub fn thread(s: &Window, t: &Thread, look: Look) -> El {
         return folded(t, look);
     }
     let fresh = s.fresh(t);
-    let mut c = col()
-        .key(format!("thread-{}", t.id))
-        .w_full()
-        .gap(4.0)
-        .padding(10.0)
-        .radius(8.0)
-        .fill(k.c.surface_raised_base)
-        .border_sides([0.0, 0.0, 0.0, 3.0], if fresh { look.accent } else { look.t.look });
+    let (ty, space) = (&look.page.text, &look.page.space);
+    let mut surface = look.page.thread;
+    if fresh {
+        surface.border = look.accent;
+    }
+    let mut c = surface.on(col().key(format!("thread-{}", t.id)).w_full().gap(space.lines));
     let quote = if t.anchor.is_whole_block() {
         look.tr("whole_block")
     } else {
         format!("«{}»", t.anchor.quote)
     };
-    c = c.child(text(quote).font(k.ty.text_xsmall).color(k.c.text_muted).wrap());
+    c = c.child(text(quote).font(ty.note).color(k.c.text_muted).wrap());
     for m in &t.messages {
         let who = match m.author {
             Author::Person => "you",
@@ -54,12 +52,7 @@ pub fn thread(s: &Window, t: &Thread, look: Look) -> El {
             Live::Answering(note) => format!("{} · {note}", look.tr("answering")),
             Live::NotListening => look.tr("not_listening"),
         };
-        c = c.child(
-            text(words)
-                .font(k.ty.text_xsmall)
-                .color(color)
-                .key(format!("live-{}", t.id)),
-        );
+        c = c.child(text(words).font(ty.note).color(color).key(format!("live-{}", t.id)));
     }
     c.child(reply(s, t, look))
 }
@@ -69,7 +62,9 @@ pub fn thread(s: &Window, t: &Thread, look: Look) -> El {
 fn message(id: &str, who: &str, words: &str, look: Look) -> El {
     let k = look.k;
     let words = words.trim();
-    let style = MarkdownStyle::from_kit(k).body_font(k.ty.small).text(k.c.text_base);
+    let style = MarkdownStyle::from_kit(k)
+        .body_font(look.page.text.small)
+        .text(k.c.text_base);
     let plain = !words.contains('\n') && !words.starts_with(['-', '*', '#', '>', '`', '|', '+']);
     let md = |t: String| {
         crate::links::wire(Markdown::new(t).style(style.clone()), look.accent)
@@ -82,8 +77,8 @@ fn message(id: &str, who: &str, words: &str, look: Look) -> El {
     col()
         .key(format!("msg-{id}"))
         .w_full()
-        .gap(2.0)
-        .child(text(format!("{who}:")).font(k.ty.small).color(k.c.text_base))
+        .gap(look.page.space.tight)
+        .child(text(format!("{who}:")).font(look.page.text.small).color(k.c.text_base))
         .child(md(words.to_owned()))
 }
 
@@ -95,27 +90,20 @@ fn folded(t: &Thread, look: Look) -> El {
     } else {
         format!("«{}»", t.anchor.quote)
     };
-    row()
-        .key(format!("thread-{}", t.id))
-        .w_full()
-        .gap(8.0)
-        .px(10.0)
-        .py(6.0)
-        .radius(8.0)
-        .fill(k.c.layer_01)
+    let ty = &look.page.text;
+    look.page
+        .folded
+        .on(row()
+            .key(format!("thread-{}", t.id))
+            .w_full()
+            .gap(look.page.space.apart))
         .cursor(rune::Cursor::Pointer)
         .child(
             text(look.tf("closed", &[("n", &t.messages.len().to_string())]))
-                .font(k.ty.text_xsmall_medium)
+                .font(ty.note_strong)
                 .color(k.c.text_muted),
         )
-        .child(
-            text(quote)
-                .font(k.ty.text_xsmall)
-                .color(k.c.text_faint)
-                .truncate()
-                .shrink(),
-        )
+        .child(text(quote).font(ty.note).color(k.c.text_faint).truncate().shrink())
         .on_press(move |s: &mut Window| {
             s.unfolded.insert(id.clone());
         })
@@ -135,21 +123,15 @@ fn suggestion(s: &Window, t: &Thread, sg: &Suggestion, look: Look) -> El {
         .iter()
         .filter(|(_, p)| *p == Piece::Gone)
         .map(|(r, _)| (r.start, r.end, None));
-    let c = col()
-        .key(format!("suggestion-{}", sg.id))
-        .w_full()
-        .gap(6.0)
-        .padding(8.0)
-        .radius(6.0)
-        .fill(k.c.layer_01)
-        .child(
-            text(look.tr("suggestion"))
-                .font(k.ty.text_xsmall_medium)
-                .color(k.c.text_strong),
-        )
+    let (ty, space) = (&look.page.text, &look.page.space);
+    let c = look
+        .page
+        .suggestion
+        .on(col().key(format!("suggestion-{}", sg.id)).w_full().gap(space.block))
+        .child(text(look.tr("suggestion")).font(ty.note_strong).color(k.c.text_strong))
         .child(
             text(line)
-                .font(k.ty.small)
+                .font(ty.small)
                 .color(k.c.text_base)
                 .wrap()
                 .spans(spans)
@@ -162,7 +144,7 @@ fn suggestion(s: &Window, t: &Thread, sg: &Suggestion, look: Look) -> El {
             SuggestionStatus::Accepted => "accepted",
             _ => "rejected",
         };
-        return c.child(text(look.tr(key)).font(k.ty.text_xsmall).color(k.c.text_muted));
+        return c.child(text(look.tr(key)).font(ty.note).color(k.c.text_muted));
     }
     let why = match gate {
         Gate::Ambiguous(n) => Some(look.tf("why_ambiguous", &[("n", &n.to_string())])),
@@ -171,7 +153,7 @@ fn suggestion(s: &Window, t: &Thread, sg: &Suggestion, look: Look) -> El {
         _ => None,
     };
     let (id, id2) = (sg.id.clone(), sg.id.clone());
-    let mut buttons = row().gap(6.0).items_center().child(
+    let mut buttons = row().gap(space.inline).items_center().child(
         Button::new(look.tr("accept"))
             .variant(ButtonVariant::Neutral)
             .control_size(ControlSize::Small)
@@ -198,7 +180,7 @@ fn suggestion(s: &Window, t: &Thread, sg: &Suggestion, look: Look) -> El {
     if let Some(why) = why {
         buttons = buttons.child(
             text(why)
-                .font(k.ty.text_xsmall)
+                .font(ty.note)
                 .color(look.holds)
                 .wrap()
                 .shrink()
@@ -212,13 +194,13 @@ fn suggestion(s: &Window, t: &Thread, sg: &Suggestion, look: Look) -> El {
 fn reply(s: &Window, t: &Thread, look: Look) -> El {
     let k = look.k;
     let id = t.id.clone();
-    let mut r = col().w_full().gap(6.0);
+    let mut r = col().w_full().gap(look.page.space.block);
     if !t.closed() {
         let empty = rune::TextEdit::new("");
         let edit = s.replies.get(&t.id).unwrap_or(&empty);
         let (a, b, c) = (id.clone(), id.clone(), id.clone());
         r = r.child(
-            field(edit, k.ty.small, look.tr("reply_label"), look)
+            field(edit, look.page.text.small, look.tr("reply_label"), look)
                 .key(format!("reply-{}", t.id))
                 .w_full()
                 .label(look.tr("reply_label"))
@@ -227,7 +209,7 @@ fn reply(s: &Window, t: &Thread, look: Look) -> El {
                 .on_key(move |s: &mut Window, key, _| send_on_cmd_enter(s, &c, key)),
         );
     }
-    let mut buttons = row().gap(6.0);
+    let mut buttons = row().gap(look.page.space.inline);
     if !t.closed() {
         let a = id.clone();
         buttons = buttons.child(

@@ -5,6 +5,7 @@
 //! - [`import`]: theme files: CM's tokens (`.toml`), VS Code (`.json`), base16 (`.yaml`).
 //! - [`mode`]: light, dark, the system's, or the opposite (CM decision 300).
 //! - [`size`]: the text size, 13/15/17/20 pt, the kit's type scale grown (CM decision 297).
+//! - [`page`]: folio's page over a kit: text styles, surfaces, spacing, where the accent is used.
 //! - [`saved`]: the look as CM.app keeps it in its prefs, and where they are.
 //!
 //! [`kit`] gives the tokens and the kit for a theme, a look and a size: the one call a window
@@ -12,11 +13,13 @@
 
 pub mod import;
 pub mod mode;
+pub mod page;
 pub mod saved;
 pub mod size;
 pub mod theme;
 
 pub use mode::Mode;
+pub use page::{MainButton, Page, Spacing, Surface, Texts};
 pub use saved::{APP_ID, Saved, cm_prefs_path};
 pub use size::{DEFAULT_SIZE, SIZES, get_sized};
 pub use theme::{Loaded, ThemeId, Tokens};

@@ -1,0 +1,126 @@
+---
+source: crates/folio-ui/tests/drawn.rs
+expression: drawn(&w)
+---
+kit-root
+(group)
+bar fill=121716ff border=2e3433ff inset=[83.0, 0.0, 12.0, 0.0]
+(group)
+page fill=121716ff
+(group) inset=[24.0, 24.0, 24.0, 24.0]
+column gap=18 width=880
+head gap=10
+(text) color=e9eeebff text=14/21/500
+tldr fill=1b201fff radius=10 inset=[12.0, 12.0, 12.0, 12.0] gap=4
+(group) gap=6
+(text) color=e9eeebff text=11/12/500
+(text) color=e9eeebff text=11/12/400
+(group) gap=6
+(text) color=e9eeebff text=11/12/500
+(text) color=e9eeebff text=11/12/400
+doc gap=16
+block-goal inset=[10.0, 0.0, 0.0, 0.0] gap=6
+top-goal gap=6
+(group) gap=6
+(text) color=e9eeebff text=14/21/500
+ask-goal radius=4 inset=[10.0, 0.0, 10.0, 0.0] gap=6
+label color=e9eeebff text=11/12/500
+md-goal
+b0 color=e9eeebff text=14/21/400
+thread-t0001 fill=1b201fff border=98a29eff radius=8 inset=[10.0, 10.0, 10.0, 10.0] gap=4
+(text) color=a4abaaff text=12/18/400
+msg-t0001.1
+b0 color=e9eeebff text=11/12/400
+msg-t0001.2
+b0 color=e9eeebff text=11/12/400
+(group) gap=6
+reply-t0001 fill=e9eeeb0f radius=6 inset=[8.0, 8.0, 8.0, 8.0] color=e9eeebff text=11/12/400
+(group) gap=6
+send-reply-t0001 radius=4 inset=[10.0, 0.0, 10.0, 0.0] gap=6
+label color=e9eeebff text=11/12/500
+close_thread-t0001 radius=4 inset=[10.0, 0.0, 10.0, 0.0] gap=6
+label color=e9eeebff text=11/12/500
+block-r1 inset=[10.0, 0.0, 0.0, 0.0] gap=6
+top-r1 gap=6
+(group) gap=6
+(group) fill=292f2eff radius=2 inset=[4.0, 0.0, 4.0, 0.0] gap=4
+label color=a4abaaff text=11/11/500
+(text) color=e9eeebff text=14/21/500
+ask-r1 radius=4 inset=[10.0, 0.0, 10.0, 0.0] gap=6
+label color=e9eeebff text=11/12/500
+decision-r1 gap=6
+(text) color=e9eeebff text=11/12/500
+(group)
+who-r1 fill=3fc0b224 border=3fc0b299 radius=999 inset=[10.0, 4.0, 10.0, 4.0] gap=6
+(icon) color=3fc0b2ff
+(text) color=e9eeebff text=11/12/500
+options-r1 fill=1b201fff radius=10 inset=[4.0, 4.0, 4.0, 4.0] gap=2
+opt-r1-0 radius=6 inset=[8.0, 6.0, 8.0, 6.0] gap=2
+(group) gap=6
+(group)
+(text) color=e9eeebff text=11/12/500
+rec-r1-0 color=3fc0b2ff text=12/18/400
+(text) inset=[18.0, 0.0, 0.0, 0.0] color=a4abaaff text=12/18/400
+opt-r1-1 radius=6 inset=[8.0, 6.0, 8.0, 6.0] gap=2
+(group) gap=6
+(group)
+(text) color=e9eeebff text=11/12/500
+(text) inset=[18.0, 0.0, 0.0, 0.0] color=a4abaaff text=12/18/400
+opt-r1-2 radius=6 inset=[8.0, 6.0, 8.0, 6.0] gap=2
+(group) gap=6
+(group)
+(text) color=e9eeebff text=11/12/500
+(text) inset=[18.0, 0.0, 0.0, 0.0] color=a4abaaff text=12/18/400
+own-r1 fill=222726ff radius=6 inset=[8.0, 6.0, 8.0, 6.0] gap=6
+(icon) color=3fc0b2ff
+own-chosen-r1
+(text) color=e9eeebff text=11/12/400
+(text) inset=[8.0, 4.0, 8.0, 2.0] color=7c8281ff text=12/18/400
+block-store inset=[10.0, 0.0, 0.0, 0.0] gap=6
+top-store gap=6
+(group) gap=6
+(text) color=e9eeebff text=14/21/500
+ask-store radius=4 inset=[10.0, 0.0, 10.0, 0.0] gap=6
+label color=e9eeebff text=11/12/500
+md-store
+b0 color=e9eeebff text=14/21/400
+b1 color=e9eeebff text=14/21/400
+thread-t0002 fill=1b201fff border=98a29eff radius=8 inset=[10.0, 10.0, 10.0, 10.0] gap=4
+(text) color=a4abaaff text=12/18/400
+msg-t0002.1
+b0 color=e9eeebff text=11/12/400
+suggestion-s0001 fill=1b201fff radius=6 inset=[8.0, 8.0, 8.0, 8.0] gap=6
+(text) color=e9eeebff text=12/18/500
+diff-s0001 color=e9eeebff text=11/12/400
+(group) gap=6
+accept-s0001 fill=1b201fff radius=4 inset=[10.0, 0.0, 10.0, 0.0] gap=6
+label color=e9eeebff text=11/12/500
+reject-s0001 radius=4 inset=[10.0, 0.0, 10.0, 0.0] gap=6
+label color=e9eeebff text=11/12/500
+live-t0002 color=7c8281ff text=12/18/400
+(group) gap=6
+reply-t0002 fill=e9eeeb0f radius=6 inset=[8.0, 8.0, 8.0, 8.0] color=e9eeebff text=11/12/400
+(group) gap=6
+send-reply-t0002 radius=4 inset=[10.0, 0.0, 10.0, 0.0] gap=6
+label color=e9eeebff text=11/12/500
+close_thread-t0002 radius=4 inset=[10.0, 0.0, 10.0, 0.0] gap=6
+label color=e9eeebff text=11/12/500
+thread-t0003 fill=1b201fff border=98a29eff radius=8 inset=[10.0, 10.0, 10.0, 10.0] gap=4
+(text) color=a4abaaff text=12/18/400
+msg-t0003.1
+b0 color=e9eeebff text=11/12/400
+live-t0003 color=7c8281ff text=12/18/400
+(group) gap=6
+reply-t0003 fill=e9eeeb0f radius=6 inset=[8.0, 8.0, 8.0, 8.0] color=e9eeebff text=11/12/400
+(group) gap=6
+send-reply-t0003 radius=4 inset=[10.0, 0.0, 10.0, 0.0] gap=6
+label color=e9eeebff text=11/12/500
+close_thread-t0003 radius=4 inset=[10.0, 0.0, 10.0, 0.0] gap=6
+label color=e9eeebff text=11/12/500
+footer fill=121716ff border=2e3433ff inset=[24.0, 12.0, 24.0, 12.0] gap=12
+(text) color=3fc0b2ff text=11/12/500
+reopen radius=6 inset=[12.0, 0.0, 12.0, 0.0] gap=6
+label color=e9eeebff text=13/20/500
+md-mark-0 fill=3fc0b21f radius=4 color=e9eeebff text=14/21/400
+md-mark-0 fill=3fc0b21f radius=4 color=e9eeebff text=14/21/400
+md-mark-1 fill=3fc0b21f radius=4 color=e9eeebff text=14/21/400
