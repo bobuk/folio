@@ -7,12 +7,12 @@
 //! is over and it has read the queue anew.
 
 use std::io;
-use std::path::Path;
 
 use folio_core::{Author, Document, Kind, Op};
 use serde::{Deserialize, Serialize};
 
-use super::binding::{Env, Home};
+use super::binding::Env;
+use super::home::{DocFile, Home};
 use super::status::{self, Status};
 use super::store::{Lock, Paths};
 use super::{HostError, Result};
@@ -45,7 +45,7 @@ impl Me {
         let run = env.get(std::ffi::OsStr::new(RUN)).filter(|r| !r.is_empty());
         Me {
             run: run.map(|r| r.to_string_lossy().into_owned()),
-            home: Home::of(env),
+            home: Home::of(env).ok(),
         }
     }
 
@@ -129,7 +129,8 @@ pub(super) fn speaks(me: &Me, paths: &Paths, s: &Status) -> Result<()> {
 
 /// A reader of `me` starts: it may read when no other agent answers. Reading the queue anew after
 /// a run gives an agent that came by itself its voice back. Returns the run it knows of.
-pub(super) fn reads(held: &Lock, paths: &Paths, me: &Me, now: i64) -> Result<Option<String>> {
+pub(super) fn reads(held: &Lock, me: &Me, now: i64) -> Result<Option<String>> {
+    let paths = held.paths();
     let s = status::read(paths);
     let Some(o) = &s.owner else {
         return match me.called() {
@@ -142,7 +143,7 @@ pub(super) fn reads(held: &Lock, paths: &Paths, me: &Me, now: i64) -> Result<Opt
     } else if o.over.is_none() && !me.lost(paths, o) {
         return Err(taken());
     } else if !o.returned {
-        status::update(held, paths, |s| {
+        status::update(held, |s| {
             if let Some(o) = &mut s.owner {
                 o.over.get_or_insert(now);
                 o.returned = true;
@@ -161,8 +162,8 @@ pub(super) fn still(paths: &Paths, run: Option<&String>) -> Result<()> {
 }
 
 /// Run `id` answers the document from `now` on.
-pub fn take(held: &Lock, paths: &Paths, id: &str, now: i64) -> io::Result<()> {
-    status::update(held, paths, |s| {
+pub fn take(held: &Lock, id: &str, now: i64) -> io::Result<()> {
+    status::update(held, |s| {
         s.owner = Some(Owner {
             run: id.to_string(),
             since: now,
@@ -178,8 +179,8 @@ pub fn take(held: &Lock, paths: &Paths, id: &str, now: i64) -> io::Result<()> {
 }
 
 /// Run `id` is over; the window hears that nobody watches. Another run is left as it is.
-pub fn release(held: &Lock, paths: &Paths, id: &str, now: i64) -> io::Result<()> {
-    status::update(held, paths, |s| {
+pub fn release(held: &Lock, id: &str, now: i64) -> io::Result<()> {
+    status::update(held, |s| {
         let Some(o) = s.owner.as_mut().filter(|o| o.run == id && o.over.is_none()) else {
             return;
         };
@@ -193,6 +194,6 @@ pub fn release(held: &Lock, paths: &Paths, id: &str, now: i64) -> io::Result<()>
 }
 
 /// The run that answers `file` as its status says.
-pub fn of(file: &Path) -> Option<Owner> {
-    status::read(&Paths::of(file)).owner
+pub fn of(file: &DocFile) -> Option<Owner> {
+    status::of(file).owner
 }

@@ -4,14 +4,12 @@
 
 mod common;
 
-use std::path::PathBuf;
-
-use common::folio;
 use common::window::Win;
+use common::{Sandbox, folio, sandbox};
+use folio::host::DocFile;
 use rstest::rstest;
 use rune::Key;
 use serde_json::Value;
-use tempfile::TempDir;
 
 const SIZE: (f32, f32) = (900.0, 4200.0);
 
@@ -29,11 +27,11 @@ fn document() -> String {
     )
 }
 
-struct Project(TempDir);
+struct Project(Sandbox);
 
 impl Project {
     fn new(src: &str) -> Project {
-        let d = tempfile::tempdir().unwrap();
+        let d = sandbox();
         std::fs::create_dir(d.path().join("img")).unwrap();
         let red = [200, 30, 30, 255].repeat(60 * 30);
         let png = rune::encode_png_rgba8(60, 30, &red).unwrap();
@@ -42,8 +40,8 @@ impl Project {
         Project(d)
     }
 
-    fn file(&self) -> PathBuf {
-        self.0.path().join("plan.md")
+    fn file(&self) -> DocFile {
+        self.0.doc("plan.md")
     }
 
     fn source(&self) -> String {
@@ -55,7 +53,7 @@ impl Project {
     }
 
     fn run(&self, args: &[&str]) -> String {
-        let r = folio(self.0.path(), args, None);
+        let r = folio(&self.0.path(), args, None);
         assert_eq!(r.code, 0, "{args:?}: {}", r.err);
         r.out
     }
@@ -213,7 +211,7 @@ fn looking_at_a_document_writes_nothing() {
         let left: Vec<_> = std::fs::read_dir(p.0.path())
             .unwrap()
             .map(|e| e.unwrap().file_name())
-            .filter(|n| n != "img" && n != "plan.md" && n != ".folio")
+            .filter(|n| n != "img" && n != "plan.md")
             .collect();
         assert_eq!(left.len(), 0, "{left:?}");
     }

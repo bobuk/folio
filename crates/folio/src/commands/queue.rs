@@ -10,18 +10,22 @@ use std::time::{Duration, Instant};
 use serde_json::json;
 
 use super::ops::word;
-use crate::host::{self, Event, EventKind, HostError, Me, Reader, Result};
+use super::{Notes, listed};
+use crate::host::{self, DocFile, Event, EventKind, HostError, Me, Reader, Result};
 
 const POLL: Duration = Duration::from_millis(150);
 
-pub fn wait(file: &Path, since: Option<u64>, timeout: u64, json: bool) -> Result<i32> {
+pub fn wait(file: &DocFile, since: Option<u64>, timeout: u64, json: bool) -> Result<i32> {
     let me = Me::from_env();
     // folio watches for an agent the person called, and calls it again when something comes.
     let timeout = if me.called() { 0 } else { timeout };
     let deadline = Instant::now() + Duration::from_secs(timeout);
     let mut reader = Reader::wait(file, since).by(me);
+    listed(&Ok(file.clone()), None);
+    let mut notes = Notes::default();
     loop {
         let found = reader.poll(host::now())?;
+        notes.say(file);
         if !found.is_empty() || Instant::now() >= deadline {
             print_events(&found, reader.cursor(), json)?;
             for e in &found {
@@ -90,7 +94,7 @@ fn line(e: &Event) -> String {
 /// (a signal), after one last look. However it ends, the window hears that nobody watches any
 /// more. When the person called another agent the last line is `taken`; a called agent gets what
 /// waits, and its stream ends.
-pub fn stream(file: &Path, resume: Option<u64>, stop: &AtomicBool) -> Result<i32> {
+pub fn stream(file: &DocFile, resume: Option<u64>, stop: &AtomicBool) -> Result<i32> {
     let me = Me::from_env();
     let once = me.called();
     let stopping = || once || stop.load(Ordering::SeqCst);
@@ -98,7 +102,7 @@ pub fn stream(file: &Path, resume: Option<u64>, stop: &AtomicBool) -> Result<i32
 }
 
 fn stream_to(
-    file: &Path,
+    file: &DocFile,
     resume: Option<u64>,
     me: Me,
     out: &mut dyn Write,
@@ -116,10 +120,13 @@ fn stream_to(
     Ok(code)
 }
 
-fn follow(file: &Path, reader: &mut Reader, out: &mut dyn Write, mut stopping: impl FnMut() -> bool) -> Result<i32> {
+fn follow(file: &DocFile, reader: &mut Reader, out: &mut dyn Write, mut stopping: impl FnMut() -> bool) -> Result<i32> {
+    let mut notes = Notes::default();
     loop {
         let last = stopping();
-        for e in reader.poll(host::now())? {
+        let found = reader.poll(host::now())?;
+        notes.say(file);
+        for e in found {
             if say_to(out, &serde_json::to_string(&e).unwrap_or_default()).is_err() {
                 // Whoever read the events is gone; this one was not delivered.
                 return Ok(0);
@@ -150,7 +157,7 @@ pub trait Beside {
 /// Streams to `out` beside a window. It ends at Done at once and leaves the window; a closed
 /// window ends it, and a signal (`stop`) ends both. Where the stream ended by itself (nobody
 /// reads it, another agent answers now) the person keeps the window.
-pub fn beside(file: &Path, window: &mut dyn Beside, stop: &AtomicBool, out: &mut dyn Write) -> Result<i32> {
+pub fn beside(file: &DocFile, window: &mut dyn Beside, stop: &AtomicBool, out: &mut dyn Write) -> Result<i32> {
     let mut ended = None;
     let code = stream_to(file, None, Me::from_env(), out, || {
         ended = window.ended();
@@ -175,12 +182,15 @@ struct Child(std::process::Child);
 
 #[cfg(feature = "window")]
 impl Child {
-    fn open(file: &Path) -> io::Result<Child> {
+    fn open(file: &DocFile) -> Result<Child> {
         use std::process::{Command, Stdio};
+        // Before the window runs: until it says which version it is, it looks like an older folio
+        // that keeps its files next to a document nobody has used yet.
+        drop(host::store::lock(file, host::now())?);
         let mut c = Command::new(std::env::current_exe()?);
-        c.args(["open", "--review", "--"]).arg(file);
+        c.args(["open", "--review", "--"]).arg(file.given());
         c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
-        c.spawn().map(Child)
+        Ok(c.spawn().map(Child)?)
     }
 }
 
@@ -215,15 +225,16 @@ fn asked_to_end() -> io::Result<Arc<AtomicBool>> {
     Ok(stop)
 }
 
-pub fn review(file: &Path, context: Option<&Path>, no_window: bool, resume: Option<u64>) -> Result<i32> {
-    host::read(file)?;
+pub fn review(file: &DocFile, context: Option<&Path>, no_window: bool, resume: Option<u64>) -> Result<i32> {
     if let Some(c) = context
         && !c.exists()
     {
         return Err(host::HostError::Missing(c.to_path_buf()));
     }
+    let window = !no_window && resume.is_none() && !Me::from_env().called();
+    listed(&Ok(file.clone()), window.then(host::now));
     let stop = asked_to_end()?;
-    if no_window || resume.is_some() || Me::from_env().called() {
+    if !window {
         return stream(file, resume, &stop);
     }
     #[cfg(feature = "window")]
@@ -235,7 +246,7 @@ pub fn review(file: &Path, context: Option<&Path>, no_window: bool, resume: Opti
     }
 }
 
-pub fn working(file: &Path, to: &str, note: Option<&str>) -> Result<i32> {
+pub fn working(file: &DocFile, to: &str, note: Option<&str>) -> Result<i32> {
     let to = to
         .parse()
         .map_err(|_| host::HostError::Usage(format!("{to} is not a message id like t0001.1")))?;

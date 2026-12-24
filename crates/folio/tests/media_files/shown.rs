@@ -35,7 +35,7 @@ fn page(words: &str) -> String {
 }
 
 /// The window over a document of `words` and the file `name` beside it.
-fn over(words: &str, name: &str, bytes: &[u8]) -> (tempfile::TempDir, Win) {
+fn over(words: &str, name: &str, bytes: &[u8]) -> (Sandbox, Win) {
     let d = nested(Some(".git"));
     put(&d, &format!("outer/project/docs/deep/{name}"), bytes);
     std::fs::write(plan(&d), page(words)).unwrap();

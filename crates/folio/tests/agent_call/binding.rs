@@ -165,7 +165,7 @@ fn a_called_agent_binds_nobody_and_a_live_run_keeps_its_binding() {
     let w = world();
     w.claude("claude \"$@\"; answer_all");
     let b = w.binding();
-    let r = folio::host::binding::bind(&w.file, &b, &w.home(), &Me::of_run("r1"));
+    let r = folio::host::binding::bind(&w.file, &b, &Me::of_run("r1"));
     assert!(matches!(r, Err(HostError::Refused(_))));
     w.ask("Why?");
     w.later(200);
@@ -174,5 +174,5 @@ fn a_called_agent_binds_nobody_and_a_live_run_keeps_its_binding() {
         w.try_bind(&w.asked(Kind::Claude, b.program.into())),
         Err(HostError::Refused(_))
     ));
-    assert!(folio::host::binding::unbind(&w.file, &w.home(), &Me::default()).is_err());
+    assert!(folio::host::binding::unbind(&w.file, &Me::default()).is_err());
 }

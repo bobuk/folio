@@ -83,11 +83,10 @@ fn reading_leaves_the_file_and_the_work_as_they_were() {
     p.revise("steps", "Write files.");
     let h = FileHost::new(&p.file());
     let state = || {
-        let beside =
-            [".base", ".events", ".status.json"].map(|s| std::fs::read(p.beside(&format!("plan{s}"))).unwrap());
+        let own = ["base", "events", "status.json"].map(|f| std::fs::read(p.own(f)).unwrap());
         let result = p.run(&["result", "plan.md", "--json"]).out;
         let pending = p.run(&["pending", "plan.md", "--json"]).out;
-        (p.text(), beside, result, pending, h.snapshot())
+        (p.text(), own, result, pending, h.snapshot())
     };
     let before = state();
     let all = changes_of(&h);

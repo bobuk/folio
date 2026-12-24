@@ -1,4 +1,4 @@
-//! What `.folio/<name>.history` keeps.
+//! What the history file of a document keeps.
 
 use folio::host::{self, HostError, history::MOST};
 use folio_core::{Cause, Kind, NewBlock, Op, Reason, Writer};

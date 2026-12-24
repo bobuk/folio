@@ -8,7 +8,7 @@ use super::*;
 
 /// Puts every word of the agent about messages at `at`: the clock of the next call is far on.
 fn word_at(d: &Doc, at: i64) {
-    let path = d.path(".folio/plan.status.json");
+    let path = d.service(Service::Status);
     let mut s = json(&std::fs::read_to_string(&path).unwrap());
     for (_, v) in s["acked"].as_object_mut().unwrap() {
         *v = at.into();
@@ -113,7 +113,7 @@ fn an_open_instruction_comes_again_before_the_cursor_until_the_agent_works_on_it
 fn a_wait_leaves_an_acknowledged_instruction_for_two_minutes() {
     let d = doc();
     d.instruct("Add trains.");
-    let file = d.path("plan.md");
+    let file = d.dir.doc("plan.md");
     let to = "t0001.1".parse().unwrap();
     folio::host::working(&file, &to, None, 1_000).unwrap();
     let again = |now| Reader::wait(&file, Some(1)).poll(now).unwrap().len();
@@ -203,12 +203,11 @@ fn a_wrong_call_is_refused_with_nothing_written(#[case] command: &str, #[case] a
 #[test]
 fn a_log_older_than_the_kinds_reads_and_keeps_its_cursor() {
     let d = doc_of(&format!("{DOC}{OLD}"));
-    std::fs::create_dir(d.path(".folio")).unwrap();
     let old = r#"{"id":1,"event":"question","at":900,"block":"steps","thread":"t0001","message":"t0001.1","text":"Why a table?"}
 {"id":2,"event":"reply","at":910,"block":"steps","thread":"t0001","message":"t0001.3","text":"Then name it."}
 {"id":3,"event":"reply","at":920,"block":"steps","thread":"t0001","message":"t0001.4","text":"And index it."}
 "#;
-    std::fs::write(d.path(".folio/plan.events"), old).unwrap();
+    std::fs::write(d.service(Service::Events), old).unwrap();
     assert_eq!(
         d.wait(Some(3)),
         (vec![], 3),
@@ -221,7 +220,7 @@ fn a_log_older_than_the_kinds_reads_and_keeps_its_cursor() {
         d.wait(Some(3)),
         (vec!["4 kind_changed t0001.3 instruction 1 open".into()], 4)
     );
-    let log = std::fs::read_to_string(d.path(".folio/plan.events")).unwrap();
+    let log = std::fs::read_to_string(d.service(Service::Events)).unwrap();
     assert!(log.starts_with(old), "the old lines stay");
 }
 
@@ -229,9 +228,8 @@ fn a_log_older_than_the_kinds_reads_and_keeps_its_cursor() {
 fn a_done_event_older_than_the_instructions_reads() {
     let done = DOC.replace("state: open", "state: done\ndone_at: 900");
     let d = doc_of(&done);
-    std::fs::create_dir(d.path(".folio")).unwrap();
     let old = r#"{"id":4,"event":"done","at":900,"result":{"revision":0,"title":null,"state":"done","done_at":900,"tldr":{"decided":"","from_you":null,"risk":null},"blocks":[],"decisions":[],"suggestions":[],"open_threads":[]}}"#;
-    std::fs::write(d.path(".folio/plan.events"), format!("{old}\n")).unwrap();
+    std::fs::write(d.service(Service::Events), format!("{old}\n")).unwrap();
     assert_eq!(d.wait(None), (vec!["4 done - - - -".to_string()], 4), "no second done");
 }
 

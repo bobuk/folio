@@ -9,10 +9,13 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
+use folio::host::DocFile;
 use folio::host::tasks::Desk;
 use folio::host::tasks::programs::{Broken, Commands, Output, Program};
 use folio_core::tasks::{Approval, Destination, Edit, Preview, Refusal, TaskState};
 use serde_json::{Value, json};
+
+use crate::common::{Sandbox, sandbox};
 
 /// When each test begins; [`World::clock`] moves it.
 pub const T: i64 = 1_000_000;
@@ -236,7 +239,8 @@ impl Commands for Fake {
 }
 
 pub struct World {
-    dir: tempfile::TempDir,
+    computer: Sandbox,
+    dir: PathBuf,
     pub fake: Arc<Fake>,
     pub clock: Arc<AtomicI64>,
 }
@@ -246,9 +250,11 @@ pub fn world() -> World {
 }
 
 pub fn with(plan: &str) -> World {
-    let dir = tempfile::tempdir().unwrap();
-    std::fs::write(dir.path().join("plan.md"), plan).unwrap();
+    let computer = sandbox();
+    let dir = computer.path();
+    std::fs::write(dir.join("plan.md"), plan).unwrap();
     World {
+        computer,
         dir,
         fake: Fake::new(),
         clock: Arc::new(AtomicI64::new(T)),
@@ -273,11 +279,16 @@ pub fn todo() -> Destination {
 
 impl World {
     pub fn path(&self) -> &Path {
-        self.dir.path()
+        &self.dir
     }
 
-    pub fn file(&self) -> PathBuf {
-        self.path().join("plan.md")
+    pub fn file(&self) -> DocFile {
+        self.computer.doc("plan.md")
+    }
+
+    /// What folio keeps for the tasks.
+    pub fn record(&self) -> PathBuf {
+        self.file().state().join("tasks.json")
     }
 
     pub fn read(&self, name: &str) -> String {

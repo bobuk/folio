@@ -1,5 +1,5 @@
-//! The event log `.folio/<name>.events` (SPEC §5): JSON lines, append-only, each with an
-//! id that grows by one; the cursor is the last id seen. Cooperating writers log what the
+//! The event log `events` in the document's state (SPEC §5): JSON lines, append-only, each
+//! with an id that grows by one; the cursor is the last id seen. Cooperating writers log what the
 //! person (or CM's daemon) did; the agent's own ops are not logged, so a `wait` after an
 //! answer does not wake on it. Questions typed in a plain editor get their event when a
 //! reader finds them pending; so do instructions, and a kind changed there.
@@ -13,6 +13,9 @@ use folio_core::{
     OptionId, Outcome, PartKind, Resolution, SuggestionId, SuggestionStatus, Thread, ThreadId,
 };
 use serde::{Deserialize, Serialize};
+
+use super::home::DocFile;
+use super::store::steady;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -179,6 +182,11 @@ impl Event {
             self.state = Some(a.state());
         }
     }
+}
+
+/// The log where it is in use now.
+pub fn of(doc: &DocFile) -> Vec<Event> {
+    steady(doc, |p| read(&p.events()))
 }
 
 /// The log as it is; lines that do not read are skipped.

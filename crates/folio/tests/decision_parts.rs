@@ -7,10 +7,10 @@ mod common;
 #[path = "decision_parts/window.rs"]
 mod window;
 
-use common::{Run, folio};
+use common::{Run, Sandbox, folio, sandbox};
+use folio::host::Paths;
 use rstest::rstest;
 use serde_json::Value;
-use tempfile::TempDir;
 
 const PLAN: &str = "---
 folio: 1
@@ -29,19 +29,19 @@ Where do *notes* live?
 Copying notes is easy.
 ";
 
-fn plan(src: &str) -> TempDir {
-    let d = tempfile::tempdir().unwrap();
+fn plan(src: &str) -> Sandbox {
+    let d = sandbox();
     std::fs::write(d.path().join("plan.md"), src).unwrap();
     d
 }
 
-fn run(d: &TempDir, args: &[&str]) -> Run {
-    let r = folio(d.path(), args, None);
+fn run(d: &Sandbox, args: &[&str]) -> Run {
+    let r = folio(&d.path(), args, None);
     assert_eq!(r.code, 0, "{args:?}: {}", r.err);
     r
 }
 
-fn source(d: &TempDir) -> String {
+fn source(d: &Sandbox) -> String {
     std::fs::read_to_string(d.path().join("plan.md")).unwrap()
 }
 
@@ -50,13 +50,13 @@ fn json(s: &str) -> Value {
 }
 
 /// Asks about `quote` in a part; `at` is `part` or `part option`.
-fn ask(d: &TempDir, at: &str, quote: &str) -> Run {
+fn ask(d: &Sandbox, at: &str, quote: &str) -> Run {
     let mut args = vec!["ask", "plan.md", "store"];
     let (part, option) = at.split_once(' ').map_or((at, None), |(p, o)| (p, Some(o)));
     args.extend(["--part", part]);
     args.extend(option.iter().flat_map(|o| ["--option", o]));
     args.extend(["--quote", quote, "why?"]);
-    folio(d.path(), &args, None)
+    folio(&d.path(), &args, None)
 }
 
 #[rstest]
@@ -162,7 +162,7 @@ fn an_instruction_on_a_part_names_it_until_it_is_done_and_in_the_result() {
 fn a_question_is_no_edit_of_the_decision() {
     let d = plan(PLAN);
     assert_eq!(ask(&d, "option_text b", "readable").code, 0);
-    let log = std::fs::read_to_string(d.path().join(".folio/plan.events")).unwrap();
+    let log = std::fs::read_to_string(Paths::of(&d.doc("plan.md")).events()).unwrap();
     let kinds: Vec<Value> = log.lines().map(|l| json(l)["event"].clone()).collect();
     assert_eq!(kinds, ["question"]);
     let asked = source(&d);
@@ -224,7 +224,7 @@ fn a_change_in_the_file_before_the_question_refuses_it(#[case] edit: fn(&str) ->
     use folio::host;
     use folio_core::{CharRange, Kind, Op, PartKind, PartRange};
     let d = plan(PLAN);
-    let file = d.path().join("plan.md");
+    let file = d.doc("plan.md");
     // folio wrote the file once, so an older version of it is there to merge with.
     host::replace(&file, PLAN).unwrap();
     let seen = host::read(&file).unwrap().doc;

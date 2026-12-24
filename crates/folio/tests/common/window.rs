@@ -1,10 +1,10 @@
 //! The window over a real file, with the work on code, diagrams and images done on other threads
 //! when the test says so.
 
-use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::thread;
 
+use folio::host::DocFile;
 use folio::window::FileHost;
 use folio_ui::{Host, Job, Jobs, Lang, Options, Window};
 use rune::{App, ElementInfo, Env, Key, KeyEvent, Mods, Runtime};
@@ -32,7 +32,7 @@ fn clock() -> i64 {
 
 impl Win {
     /// The window folio opens over `file`.
-    pub fn of_file(file: &Path, size: (f32, f32)) -> Win {
+    pub fn of_file(file: &DocFile, size: (f32, f32)) -> Win {
         Win::open(FileHost::new(file), size)
     }
 

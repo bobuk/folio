@@ -1,14 +1,15 @@
-//! What is kept for the tasks of a document (SPEC §9): `.folio/<file>.tasks.json`, with the
-//! person's edits, the chosen destination and the last send of each task. It is written whole
+//! What is kept for the tasks of a document (SPEC §9): `tasks.json` in the document's state, with
+//! the person's edits, the chosen destination and the last send of each task. It is written whole
 //! under the document's lock, on what the file holds now. A file this folio cannot read is never
 //! written over: its sends would be forgotten, and made again.
 //!
-//! Who sends holds `.folio/<file>.tasks.lock` to the end. A send that is written down while
-//! nobody holds it was cut off: nobody knows what came of it until the destination says.
+//! Who sends holds `tasks.lock` there to the end, and the one an older folio looks at too while its
+//! files are in use: a send goes on when they move. A send that is written down while nobody holds
+//! the lock was cut off: nobody knows what came of it until the destination says.
 
 use std::fs::{File, OpenOptions, TryLockError};
 use std::io;
-use std::path::Path;
+use std::path::PathBuf;
 
 use folio_core::Document;
 use folio_core::tasks::send::{SentState, VERSION};
@@ -16,22 +17,22 @@ use folio_core::tasks::{Record, document_key};
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::host::store::{self, Fault, Paths};
-use crate::host::{HostError, Result};
+use crate::host::store::{self, Fault, Lock, Paths};
+use crate::host::{DocFile, HostError, Result, now};
 
 #[derive(Clone)]
 pub struct Journal {
-    paths: Paths,
+    file: DocFile,
     fault: Option<Fault>,
 }
 
 /// The right to send: dropped, or with the process gone, somebody else may.
-pub struct Sender(#[allow(dead_code)] File);
+pub struct Sender(#[allow(dead_code)] Vec<File>);
 
 impl Journal {
-    pub fn of(file: &Path) -> Journal {
+    pub fn of(file: &DocFile) -> Journal {
         Journal {
-            paths: Paths::of(file),
+            file: file.clone(),
             fault: None,
         }
     }
@@ -43,7 +44,11 @@ impl Journal {
 
     /// What is kept; a new record, written nowhere, when there is none.
     pub fn read(&self, doc: &Document) -> Result<Record> {
-        let path = self.paths.tasks();
+        store::steady(&self.file, |paths| self.read_at(paths, doc))
+    }
+
+    fn read_at(&self, paths: &Paths, doc: &Document) -> Result<Record> {
+        let path = paths.tasks();
         let unknown = |why: String| {
             HostError::Refused(format!(
                 "{} is not a file this folio can read ({why}); it stays as it is, since it says which tasks are made",
@@ -53,7 +58,7 @@ impl Journal {
         let text = match std::fs::read_to_string(&path) {
             Ok(t) => t,
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
-                let name = self.paths.file.file_name().unwrap_or_default();
+                let name = self.file.file_name().unwrap_or_default();
                 return Ok(Record::new(document_key(&name.to_string_lossy(), doc)));
             }
             Err(e) if e.kind() != io::ErrorKind::InvalidData => return Err(e.into()),
@@ -74,14 +79,18 @@ impl Journal {
 
     /// Changes what is kept, under the document's lock. Nothing is written when `f` refuses.
     pub fn change<T>(&self, doc: &Document, f: impl FnOnce(&mut Record) -> Result<T>) -> Result<T> {
-        let _held = store::lock(&self.paths)?;
-        let mut record = self.read(doc)?;
+        self.change_held(doc, |_, r| f(r))
+    }
+
+    fn change_held<T>(&self, doc: &Document, f: impl FnOnce(&Lock, &mut Record) -> Result<T>) -> Result<T> {
+        let held = store::lock(&self.file, now())?;
+        let mut record = self.read_at(held.paths(), doc)?;
         let before = record.clone();
-        let out = f(&mut record)?;
+        let out = f(&held, &mut record)?;
         if record != before {
             let text = serde_json::to_string_pretty(&record).map_err(io::Error::other)?;
             let go_on = |s| self.fault.as_ref().map_or(Ok(()), |f| f(s));
-            store::write_atomic_by(&self.paths.tasks(), &text, &go_on)?;
+            store::write_atomic_by(&held.paths().tasks(), &text, &go_on)?;
         }
         Ok(out)
     }
@@ -89,33 +98,44 @@ impl Journal {
     /// The right to send; `None` while another window has it.
     pub fn sender(&self) -> Result<Option<Sender>> {
         // Under the document's lock, as every look at it: no look can be taken for a sender.
-        let _held = store::lock(&self.paths)?;
-        self.try_sender()
+        let held = store::lock(&self.file, now())?;
+        self.try_sender(&held)
     }
 
-    fn try_sender(&self) -> Result<Option<Sender>> {
-        std::fs::create_dir_all(&self.paths.dir)?;
-        let f = OpenOptions::new()
-            .create(true)
-            .truncate(false)
-            .write(true)
-            .open(self.paths.sending())?;
-        match f.try_lock() {
-            Ok(()) => Ok(Some(Sender(f))),
-            Err(TryLockError::WouldBlock) => Ok(None),
-            Err(TryLockError::Error(e)) => Err(e.into()),
+    /// The locks of who sends: folio's own one, and the one next to the document where an older
+    /// folio may use it. What began there goes on after the files moved.
+    fn locks(&self, held: &Lock) -> Vec<PathBuf> {
+        let own = Paths::own(&self.file).sending();
+        let old = Paths::adjacent(&self.file).sending();
+        let too = held.paths().is_adjacent() || old.exists();
+        [Some(own), too.then_some(old)].into_iter().flatten().collect()
+    }
+
+    fn try_sender(&self, held: &Lock) -> Result<Option<Sender>> {
+        let mut out = Vec::new();
+        for path in self.locks(held) {
+            if let Some(dir) = path.parent() {
+                std::fs::create_dir_all(dir)?;
+            }
+            let f = OpenOptions::new().create(true).truncate(false).write(true).open(path)?;
+            match f.try_lock() {
+                Ok(()) => out.push(f),
+                Err(TryLockError::WouldBlock) => return Ok(None),
+                Err(TryLockError::Error(e)) => return Err(e.into()),
+            }
         }
+        Ok(Some(Sender(out)))
     }
 
-    /// Somebody sends right now. The caller holds the document's lock.
-    fn sending(&self) -> Result<bool> {
-        Ok(self.paths.sending().exists() && self.try_sender()?.is_none())
+    /// Somebody sends right now.
+    fn sending(&self, held: &Lock) -> Result<bool> {
+        Ok(self.locks(held).iter().any(|p| p.exists()) && self.try_sender(held)?.is_none())
     }
 
     /// [`Journal::change`] of what the person decides: refused while the tasks are being sent, so
     /// what goes out is what they approved.
     pub fn decide<T>(&self, doc: &Document, f: impl FnOnce(&mut Record) -> Result<T>, busy: HostError) -> Result<T> {
-        self.change(doc, |r| match self.sending()? {
+        self.change_held(doc, |held, r| match self.sending(held)? {
             true => Err(busy),
             false => f(r),
         })
@@ -127,7 +147,7 @@ impl Journal {
         if !record.sent.values().flat_map(|t| t.values()).any(open) {
             return Ok(false);
         }
-        let _held = store::lock(&self.paths)?;
-        self.sending()
+        let held = store::lock(&self.file, now())?;
+        self.sending(&held)
     }
 }

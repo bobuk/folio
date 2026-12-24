@@ -2,6 +2,7 @@
 //! tasks, and what the person sent comes to its end when the window is gone.
 #![cfg(feature = "window")]
 
+mod common;
 mod task_common;
 
 use std::io::{self, Write};
@@ -252,7 +253,7 @@ fn the_preview_opened_and_left_creates_nothing_and_writes_nothing() {
     win.press("tasks-close");
     drop(win);
     assert!(w.fake.state().calls.is_empty(), "not even a look");
-    assert!(!w.path().join(".folio/plan.md.tasks.json").exists());
+    assert!(!w.record().exists());
 }
 
 #[test]

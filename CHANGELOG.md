@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+- `folio` with no command opens a list of your documents: unfinished, recent and done, with a search by
+  title, how many decisions wait, whether an agent listens, when and where. A press opens one; one that was
+  moved or deleted says so and leaves the list with one press. `folio list [--group open|recent|done]
+  [--search TEXT] [--json]` prints the same, also with no window. The list stays on this computer.
+- `folio new` needs no FILE: the document goes to `.folio/` at the root of the project, or to `~/folio/`
+  outside of one, named by its title, and the command prints the path. `--stdin` reads the body. A FILE you
+  give means what it did, except that `-` is no file name any more (`./-` is).
+- Folio's own files (lock, merge base, events, status, unsent input, changes, versions, tasks, conflict copies)
+  are no longer next to the document but in one folder of yours (`~/Library/Application Support/folio/` on macOS,
+  else `$XDG_STATE_HOME/folio/` or `~/.local/state/folio/`), never in a repository. Folio does not change
+  `.gitignore` any more.
+- Files of 0.1.0 (`<file>.lock`, `.folio/<stem>.*`) move there by themselves when no older folio has the
+  document open and none used it for two minutes; until then all versions share them, and a command says why
+  they stay. Events or versions that went apart are both kept, and folio says where. What a folio built after
+  0.1.0 kept there too moves with them: input not sent (`.folio/<file>.unfinished.json`, from both when there
+  are two), `.folio/<file>.changes.json`, `.folio/<file>.tasks.json` and `.folio/<stem>.history`. Documents of
+  one stem (`plan.md`, `plan.txt`) no longer share their events.
+- folio-ui: `Host::{documents, open_document, forget_document}` with defaults (a host with no list is as it
+  was), `run_list`, `List`, `DocumentGroup`, `DocumentRow`. folio: the file host's functions that need
+  folio's own files take a `DocFile`, from `Home::doc`.
 - Every block has a history. «History» in the window lists its versions, the newest first, with the time, the author
   and the reason, and compares each with the text now. Edits made outside folio are there too, with the time folio
   found them. «Restore this version» puts one back as a new edit; threads, dependencies and other blocks stay,
@@ -10,8 +30,8 @@
   restored version, a closed thread, an accepted suggestion. When the agent has already reacted, the window shows the
   exact result first; when the same place was changed again, nothing is undone. In a text field ⌘Z is the field's.
   No redo; sent messages and Done are not undone.
-- The versions are in `.folio/<name>.history`, 10 MiB at most for one document; the oldest go first. They start with the
-  first change after this release. The Markdown has none of them.
+- The versions are in `history` in the document's folder among folio's own files, 10 MiB at most for one document;
+  the oldest go first. They start with the first change after this release. The Markdown has none of them.
 - Two new events in `wait` and `review`: `restore` and `undo`, with `action`, `undoes` and `entry`. An event that is
   void when it is printed has `superseded`. An `undo` or a `restore` of a decision is its current choice. Update the
   agent skill: `folio agent install claude|codex`.
@@ -59,7 +79,8 @@
 - New: `folio remove FILE BLOCK --base V`, refused while the block has a thread or another block depends on it.
 - `folio revise|add|remove` take reasons: `--reason-decision BLOCK --reason-choice OPTION|own`,
   `--reason-message MSG`, `--reason TEXT`. The window shows them with the change and leads to their sources.
-- The changes, with the earlier words, are in `.folio/<file>.changes.json`. Old documents start with none.
+- The changes, with the earlier words, are in `changes.json` in the document's folder among folio's own files.
+  Old documents start with none.
 - folio-core: op `Remove`, `BlockChange`, `ChangeKind`, `Passage`, `Body`, `Question`, `Choice`, `Reason`,
   `pair_options`. folio-ui: `Host::{changes, read_changes}` (by default a host follows none, and its window
   is as it was), `changes::compare`, `MemoryHost::set_changes`.
@@ -84,7 +105,8 @@
   conversation, with no shell, terminal or second window. `folio agent unbind`, `folio agent binding`.
 - Before the first start the window shows the program, the folder and the rights, and asks; it asks again
   when any of them changes, and about a new conversation apart. A limit folio cannot keep refuses the call.
-  The binding and the consent are the user's own files, outside of the document.
+  The binding and the consent are the user's own files, outside of the document. Codex in its sandbox may also
+  write what folio keeps of this one document, or it could not answer.
 - The window shows the run and stops it. Closing the window lets the answer finish. The run ends when
   nothing waits, or after two idle minutes with a window open. Each way to fail says what to do.
 - When a call finds that the conditions or the conversation changed meanwhile, the window shows what is true now:
@@ -136,7 +158,7 @@
   `Host::instructions` (false by default: the window of such a host is as it was),
   `MemoryHost::with_instructions`, `Composer::kind`. CM's JSON is the same.
 - What you type and do not send stays: a question, a reply, an own answer, an edit of a block. It is kept
-  at each edit in `.folio/<file>.unfinished.json`, so it is there after Esc, in a new window and after
+  at each edit in the document's folder among folio's own files, so it is there after Esc, in a new window and after
   folio was killed. A row under the block opens it again or drops it; when its block or thread is gone,
   the words stand on top of the page with what the place said. No command and no event shows it. An
   unsent instruction comes back as an instruction.
@@ -159,7 +181,7 @@
 - One line in the window says whether the agent listens: connected, waiting for its word, working,
   busy with something else, silent for two minutes although a program polls, or stopped. The last
   two have a button that copies a request to the agent. In Russian, English and Ukrainian.
-- `.folio/<name>.status.json` keeps apart the heartbeat of a reader, what was printed, what the agent
+- The status file keeps apart the heartbeat of a reader, what was printed, what the agent
   acknowledged, its work and what it finished; writers change it under the document's lock.
   `last_seen` of 0.1.0 is read as a heartbeat only, and `folio working` writes no heartbeat.
 - `folio review` that gets SIGTERM, SIGINT or SIGHUP, or whose reader is gone, ends in order and the

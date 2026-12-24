@@ -30,7 +30,7 @@ use self::journal::Journal;
 use self::programs::{Broken, Commands, Installed};
 use super::binding::Env;
 use super::store::Fault;
-use super::{HostError, POLICY, Result, files_root, now, read, writable};
+use super::{DocFile, HostError, POLICY, Result, files_root, now, read, writable};
 
 /// How long a send that was cut off may still arrive, in seconds: before that a destination
 /// without the task proves nothing.
@@ -92,7 +92,7 @@ pub fn finished(file: &Path) -> Result<Document> {
 /// The tasks of one document.
 #[derive(Clone)]
 pub struct Desk {
-    file: PathBuf,
+    file: DocFile,
     journal: Journal,
     commands: Arc<dyn Commands>,
     clock: Arc<dyn Fn() -> i64 + Send + Sync>,
@@ -101,22 +101,21 @@ pub struct Desk {
 }
 
 impl Desk {
-    pub fn new(file: &Path, commands: Arc<dyn Commands>) -> Desk {
-        let file = std::path::absolute(file).unwrap_or_else(|_| file.to_path_buf());
-        let own = file.parent().map(Path::to_path_buf);
+    pub fn new(file: &DocFile, commands: Arc<dyn Commands>) -> Desk {
         let mut roots = Vec::new();
-        for dir in [files_root(&file), own].into_iter().flatten() {
-            let real = std::fs::canonicalize(&dir).unwrap_or_else(|_| dir.clone());
-            for d in [dir, real] {
-                let d = d.display().to_string();
+        // As the person names the file too: the words of the document may have its path so.
+        for path in [file.given(), file] {
+            let own = path.parent().map(Path::to_path_buf);
+            for dir in [files_root(path), own].into_iter().flatten() {
+                let d = dir.display().to_string();
                 if !roots.contains(&d) {
                     roots.push(d);
                 }
             }
         }
         Desk {
-            journal: Journal::of(&file),
-            file,
+            journal: Journal::of(file),
+            file: file.clone(),
             commands,
             clock: Arc::new(now),
             roots,
@@ -124,7 +123,7 @@ impl Desk {
     }
 
     /// With the `cm` and `gh` of this computer. Nothing starts before the person chooses one.
-    pub fn installed(file: &Path, env: &Env) -> Desk {
+    pub fn installed(file: &DocFile, env: &Env) -> Desk {
         Desk::new(file, Arc::new(Installed::from_env(env)))
     }
 

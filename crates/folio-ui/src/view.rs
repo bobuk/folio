@@ -23,7 +23,11 @@ pub fn root(s: &Window, cx: &mut Cx<Window>) -> El {
     beside::track(s, cx, look);
     let parts = s.parts();
     if let (Some(page), Some(footer)) = (tasks::page(s, look), tasks::footer(s, look)) {
-        let window = col().w_full().h_full().child(bar(s, cx, look)).child(page);
+        let window = col()
+            .w_full()
+            .h_full()
+            .child(bar(cx, look, Default::default()))
+            .child(page);
         let window = window.children(agent::line(s, look)).child(footer);
         let root = rune_kit::root(window, parts.overlay(s, look));
         s.changes.sight.away(cx.window_focused());
@@ -79,7 +83,7 @@ pub fn root(s: &Window, cx: &mut Cx<Window>) -> El {
     let window = col()
         .w_full()
         .h_full()
-        .child(bar(s, cx, look))
+        .child(bar(cx, look, panels::tools(s, look)))
         .children(panels::strips(s, look))
         .child(page)
         .children(undo::panel(s, look, cx.window_size().1))
@@ -116,13 +120,11 @@ fn watched(s: &Window, root: El) -> El {
 
 /// The window's own bar under the traffic lights, as CM's Draft window: the text scrolls below
 /// it, never under the lights (the window draws its content to the top edge).
-fn bar(s: &Window, cx: &mut Cx<Window>, look: Look) -> El {
+/// `tools`: the buttons at its left and right end.
+pub(crate) fn bar<S: 'static>(cx: &mut Cx<S>, look: Look, tools: (Option<El>, Vec<El>)) -> El {
     let k = look.k;
     let inset = cx.titlebar_inset().max(0.0);
-    let (left, right) = match s.tasks_open() {
-        true => (None, Vec::new()),
-        false => panels::tools(s, look),
-    };
+    let (left, right) = tools;
     let mut bar = row()
         .key("bar")
         .w_full()

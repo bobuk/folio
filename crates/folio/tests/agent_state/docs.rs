@@ -55,7 +55,10 @@ fn commands(text: &str) -> Vec<String> {
         } else if code {
             let l = l.trim_start().trim_start_matches("Monitor: ");
             if l.starts_with("folio ") {
-                let l = l.replace("<version>", &"0".repeat(32)).replace("<last id>", "7");
+                let l = l
+                    .replace("<file>", "/work/app/.folio/plan.md")
+                    .replace("<last id>", "7");
+                let l = l.replace("<version>", &"0".repeat(32));
                 out.push(l.replace("<cursor>", "7"));
             }
         }
@@ -117,14 +120,14 @@ fn the_skill_built_in_tells_the_agent_each_step() {
     let skill = folio::agent::SKILL;
     assert_eq!(skill, file("skills/folio/SKILL.md"));
     for step in [
-        "folio working plan.md --block store --event 7 ",
+        "folio working <file> --block store --event 7 ",
         "--event 7 --rewrite steps",
         "--event 7 --complete",
         "at once, for every pick",
         "always, also with no edits",
         "run every long command",
         "--resume <last id>",
-        "folio wait plan.md --since <cursor> --json",
+        "folio wait <file> --since <cursor> --json",
         "\"again\": true",
     ] {
         assert!(skill.contains(step), "the skill does not say `{step}`");
@@ -147,7 +150,7 @@ fn the_changed_files_and_rules_are_described() {
         for key in status_keys {
             assert!(text.contains(&format!("`{key}`")), "{name} does not describe `{key}`");
         }
-        assert!(text.contains(".status.json") && text.contains("last_seen"));
+        assert!(text.contains("`status.json`") && text.contains("last_seen"));
         assert!(
             text.contains("One `[x]`") || text.contains("one `[x]`"),
             "{name}: own answers"

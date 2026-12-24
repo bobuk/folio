@@ -14,8 +14,8 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use sha2::{Digest, Sha256};
 
-use super::store::{self, Paths};
-use super::{HostError, Result, limits, owner};
+use super::home::{DocFile, Home};
+use super::{HostError, Result, limits, owner, store};
 
 /// The version of each private record.
 pub const VERSION: u32 = 1;
@@ -97,9 +97,12 @@ pub struct Consent {
 pub struct Conditions {
     /// Where the program's links lead, when it is a link.
     pub real: Option<PathBuf>,
+    /// The folder of folio's own files about the document, for an agent whose sandbox has to let
+    /// folio's commands write there. The records of this module are never in it.
+    pub state: Option<String>,
     /// Every rule it is started with: the binding's and those of the agent's settings now.
     pub denied: Vec<String>,
-    /// Changes with the program (also its file), the folder and the rights.
+    /// Changes with the program (also its file), the folders and the rights.
     pub mark: String,
 }
 
@@ -116,41 +119,17 @@ pub enum Unfit {
     Record(String),
 }
 
-/// folio's private folder of the user, with a folder for each document that has an agent.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Home(PathBuf);
-
 impl Home {
-    /// `$XDG_STATE_HOME/folio`, else `~/.local/state/folio`; on a Mac `~/Library/Application
-    /// Support/folio`. `None` with no home.
-    pub fn of(env: &Env) -> Option<Home> {
-        let base = if cfg!(target_os = "macos") {
-            var(env, "HOME")?.join("Library/Application Support")
-        } else {
-            var(env, "XDG_STATE_HOME")
-                .filter(|d| d.is_absolute())
-                .or_else(|| Some(var(env, "HOME")?.join(".local/state")))?
-        };
-        base.is_absolute().then(|| Home(base.join("folio")))
-    }
-
-    pub fn path(&self) -> &Path {
-        &self.0
-    }
-
     /// The private folder of `file`, by its real path: a link that leads to another file is
     /// another document.
     pub fn place(&self, file: &Path) -> Result<Place> {
-        let real = std::fs::canonicalize(file).map_err(|_| HostError::Missing(file.to_path_buf()))?;
-        let document = plain(&real, "the document's path")?;
-        let key: String = Sha256::digest(document.as_bytes())
-            .iter()
-            .take(16)
-            .map(|b| format!("{b:02x}"))
-            .collect();
+        let doc = self.doc(file)?;
+        if !doc.exists() {
+            return Err(HostError::Missing(file.to_path_buf()));
+        }
         Ok(Place {
-            dir: self.0.join("calls").join(key),
-            document,
+            dir: doc.calls(),
+            document: plain(&doc, "the document's path")?,
         })
     }
 }
@@ -205,7 +184,7 @@ impl Place {
 
     /// Opens a lock file of the folder, private as the records are.
     pub fn open(&self, lock: &Path) -> io::Result<File> {
-        store::private_dir(&self.dir)?;
+        store::own_folder(&self.dir)?;
         let mut o = OpenOptions::new();
         o.create(true).truncate(false).read(true).write(true);
         #[cfg(unix)]
@@ -237,7 +216,7 @@ impl Place {
     }
 
     pub fn write(&self, path: &Path, record: &impl Serialize) -> io::Result<()> {
-        store::private_dir(&self.dir)?;
+        store::own_folder(&self.dir)?;
         store::write_private(path, &serde_json::to_string_pretty(record)?)
     }
 }
@@ -322,9 +301,9 @@ pub fn runs(p: &Path) -> bool {
 }
 
 /// The binding `asked` makes for `file`, checked: every limit in it is one folio can keep.
-pub fn make(file: &Path, asked: &Asked, home: &Home, env: &Env, now: i64) -> Result<Binding> {
+pub fn make(file: &DocFile, asked: &Asked, env: &Env, now: i64) -> Result<Binding> {
     super::read(file)?;
-    let place = home.place(file)?;
+    let place = file.home().place(file)?;
     let directory = std::fs::canonicalize(&asked.directory)
         .ok()
         .filter(|d| d.is_dir())
@@ -354,7 +333,7 @@ pub fn make(file: &Path, asked: &Asked, home: &Home, env: &Env, now: i64) -> Res
         pass_env: asked.pass_env.clone(),
         bound_at: now,
     };
-    binding.denied = conditions(&binding, home, env)
+    binding.denied = conditions(&binding, file.home(), env)
         .map_err(|e| refused(e.to_string()))?
         .denied;
     Ok(binding)
@@ -362,8 +341,8 @@ pub fn make(file: &Path, asked: &Asked, home: &Home, env: &Env, now: i64) -> Res
 
 /// Keeps `new` as the agent of its document. The same conversation, or a new one with no id yet,
 /// never gets more rights than it had.
-pub fn bind(file: &Path, new: &Binding, home: &Home, me: &owner::Me) -> Result<()> {
-    let place = home.place(file)?;
+pub fn bind(file: &DocFile, new: &Binding, me: &owner::Me) -> Result<()> {
+    let place = file.home().place(file)?;
     let _held = still(file, &place, me)?;
     let old: Option<Binding> = place.read(&place.binding()).map_err(|e| refused(e.to_string()))?;
     if let Some(old) = old {
@@ -381,8 +360,8 @@ pub fn bind(file: &Path, new: &Binding, home: &Home, me: &owner::Me) -> Result<(
 }
 
 /// Forgets the agent of `file` and the consent. True when there was one.
-pub fn unbind(file: &Path, home: &Home, me: &owner::Me) -> Result<bool> {
-    let place = home.place(file)?;
+pub fn unbind(file: &DocFile, me: &owner::Me) -> Result<bool> {
+    let place = file.home().place(file)?;
     let _held = still(file, &place, me)?;
     let was = place.binding().exists();
     for p in [place.binding(), place.consent()] {
@@ -395,11 +374,11 @@ pub fn unbind(file: &Path, home: &Home, me: &owner::Me) -> Result<bool> {
 }
 
 /// The document's lock, when no called agent works on it and the caller is none.
-fn still(file: &Path, place: &Place, me: &owner::Me) -> Result<store::Lock> {
+fn still(file: &DocFile, place: &Place, me: &owner::Me) -> Result<store::Lock> {
     if me.called() {
         return Err(refused("an agent the person called does not choose who is called"));
     }
-    let held = store::lock(&Paths::of(file))?;
+    let held = store::lock(file, super::now())?;
     if place.held(&place.run_lock()) {
         return Err(refused("the called agent works on the document; stop it first"));
     }
@@ -418,16 +397,26 @@ pub fn conditions(b: &Binding, home: &Home, env: &Env) -> std::result::Result<Co
         return Err(Unfit::Directory(b.directory.clone()));
     }
     let denied = limits::check(b, home, env).map_err(Unfit::Limits)?;
+    let state = match b.agent {
+        Kind::Codex => {
+            let doc = home.doc(Path::new(&b.document));
+            let state = doc.and_then(|d| plain(d.state(), "the folder of folio's own files"));
+            Some(state.map_err(|e| Unfit::Limits(e.to_string()))?)
+        }
+        _ => None,
+    };
     let real = std::fs::canonicalize(program).map_err(|_| Unfit::Program(b.program.clone()))?;
     let rights = (&b.access, &b.denied, &b.pass_env);
     let whole = serde_json::to_vec(&(
         (&b.document, b.agent, &b.name, &b.program, &real, stamp(&real)),
         (&b.directory, rights),
     ));
-    let whole = whole.map_err(|_| Unfit::Program(b.program.clone()))?;
+    let mut whole = whole.map_err(|_| Unfit::Program(b.program.clone()))?;
+    whole.extend(state.iter().flat_map(|s| s.bytes()));
     let mark = Sha256::digest(&whole).iter().map(|b| format!("{b:02x}")).collect();
     Ok(Conditions {
         real: (real != program).then_some(real),
+        state,
         denied,
         mark,
     })

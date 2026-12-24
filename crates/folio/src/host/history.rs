@@ -1,6 +1,6 @@
-//! The versions of every block (SPEC §4): `.folio/<name>.history`, JSON lines: a header, then one
-//! whole version a line, the oldest first. The document has none of it, and what the person has
-//! read ([`super::changes`]) says nothing about it: reading a change takes no version away.
+//! The versions of every block (SPEC §4): `history` in the document's state, JSON lines: a header,
+//! then one whole version a line, the oldest first. The document has none of it, and what the person
+//! has read ([`super::changes`]) says nothing about it: reading a change takes no version away.
 //!
 //! A block is not kept until it changes; then its words before the change come first. Every
 //! version is written after the document is, under its lock. What changed past folio is found by
@@ -13,8 +13,8 @@ use folio_core::{Author, BlockHistory, Cause, Document, Kind, Op, Passage, Reaso
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use super::store::{Paths, append, lock, write_atomic};
-use super::{HostError, Result, read, unknown};
+use super::store::{Paths, append, lock, steady, write_atomic};
+use super::{DocFile, Result, read, unknown};
 
 /// The most bytes of the file of one document.
 pub const MOST: usize = 10 * 1024 * 1024;
@@ -381,19 +381,18 @@ pub(super) fn look(paths: &Paths, doc: &Document, now: i64) -> Result<Log> {
 
 /// The versions of `block`, the newest first. A change made past folio gets its version here;
 /// where that cannot be, the ones that read are given with the reason.
-pub fn of_block(file: &std::path::Path, block: &str, now: i64) -> BlockHistory {
-    let paths = Paths::of(file);
-    let found = lock(&paths).map_err(HostError::from).and_then(|_held| {
+pub fn of_block(file: &DocFile, block: &str, now: i64) -> BlockHistory {
+    let found = lock(file, now).and_then(|held| {
         let p = read(file)?;
         if p.has_errors() {
-            return Log::read(&paths);
+            return Log::read(held.paths());
         }
-        look(&paths, &p.doc, now)
+        look(held.paths(), &p.doc, now)
     });
     match found {
         Ok(log) => log.block(block),
         Err(e) => {
-            let mut h = Log::read(&paths).map(|l| l.block(block)).unwrap_or_default();
+            let mut h = steady(file, Log::read).map(|l| l.block(block)).unwrap_or_default();
             h.unsaved = Some(e.to_string());
             h
         }

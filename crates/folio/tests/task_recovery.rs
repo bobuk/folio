@@ -2,6 +2,7 @@
 //! that was killed, two windows at once. No task is ever made twice, and none is called made
 //! that is not there.
 
+mod common;
 mod task_common;
 
 use std::io;
@@ -241,7 +242,7 @@ fn a_destination_knows_its_tasks_when_the_record_is_lost() {
         let w = world();
         press(&w.at(&to)).unwrap();
         let (sent, text) = (w.fake.sent().len(), w.read("TODO.md"));
-        std::fs::remove_file(w.path().join(".folio/plan.md.tasks.json")).unwrap();
+        std::fs::remove_file(w.record()).unwrap();
         let d = w.at(&to);
         press(&d).unwrap();
         assert!(states(&d).iter().all(|s| s.starts_with("created")));
@@ -269,7 +270,7 @@ fn another_destination_is_another_creation() {
 fn a_record_folio_cannot_read_stays_as_it_is_and_nothing_is_sent(#[case] text: &str) {
     let w = world();
     let seen = approve(&w.at(&cm()).preview().unwrap(), true);
-    let record = w.path().join(".folio/plan.md.tasks.json");
+    let record = w.record();
     std::fs::write(&record, text).unwrap();
     let d = w.desk();
     assert!(d.preview().is_err() && d.create(&seen).is_err() && d.choose(&cm()).is_err());

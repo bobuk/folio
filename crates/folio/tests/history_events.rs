@@ -4,10 +4,10 @@
 mod common;
 
 use std::io::{BufRead, BufReader, Lines};
-use std::process::{Child, ChildStdout, Command, Stdio};
+use std::process::{Child, ChildStdout, Stdio};
 
-use common::folio;
 use common::notes::*;
+use common::{command, folio};
 use folio::host::{Because, Event, EventKind, Reader};
 use folio_core::{ActionKind, Kind};
 use serde_json::{Value, json};
@@ -30,10 +30,9 @@ impl Notes {
     }
 
     fn review(&self, args: &[&str]) -> Review {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_folio"))
+        let mut child = command(self.dir())
             .args(["review", "plan.md", "--no-window"])
             .args(args)
-            .current_dir(self.dir())
             .stdout(Stdio::piped())
             .spawn()
             .unwrap();

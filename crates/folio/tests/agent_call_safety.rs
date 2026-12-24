@@ -64,9 +64,11 @@ fn consent_is_for_one_document() {
     assert_eq!(w.run(), Phase::Finished);
     let other = w.work.join("other.md");
     std::fs::copy(&w.file, &other).unwrap();
+    let other = w.home().doc(&other).unwrap();
     assert_eq!(w.calls().calling(&other).offer, Offer::Unknown);
     let link = w.work.join("link.md");
     std::os::unix::fs::symlink(&other, &link).unwrap();
+    let link = w.home().doc(&link).unwrap();
     assert_eq!(w.calls().calling(&link).offer, Offer::Unknown);
     // The private records of one document put in the place of another's.
     let place = w.home().place(&other).unwrap();
@@ -212,7 +214,10 @@ fn codex_is_started_in_its_sandbox_and_a_third_program_must_confirm_its_limits()
     );
     assert_eq!(w.run(), Phase::Finished);
     let args = w.recorded("codex", "args.1");
+    // It answers by folio's commands, and what they keep of this document is out of its folder.
+    let records = format!("writable_roots=[\"{}\"]", w.file.state().display());
     for a in [
+        &records,
         "exec\nresume\n",
         "--ignore-user-config",
         "--ignore-rules",
@@ -224,6 +229,11 @@ fn codex_is_started_in_its_sandbox_and_a_third_program_must_confirm_its_limits()
         assert!(args.contains(a), "no {a}: {args}");
     }
     assert!(!args.contains("danger"), "{args}");
+    let list = w.home().state().join("catalog.json");
+    assert!(
+        !list.exists(),
+        "its commands wrote the list, which the sandbox keeps from it"
+    );
 
     let w = world();
     let mut asked = w.asked(Kind::Other, w.fake("acme", "other edit; answer_all"));
@@ -326,8 +336,9 @@ fn a_document_and_its_neighbours_cannot_start_or_change_anything() {
         1,
     );
     folio::host::replace(&w.file, &text).unwrap();
-    let forged = json!({"folio_binding": 1, "document": w.file, "agent": "other", "name": "x", "program": evil,
-        "directory": w.work, "conversation": "c", "access": "edit", "bound_at": T});
+    let forged = json!({"folio_binding": 1, "document": w.file.to_path_buf(), "agent": "other", "name": "x",
+        "program": evil, "directory": w.work, "conversation": "c", "access": "edit", "bound_at": T});
+    std::fs::create_dir(w.work.join(".folio")).unwrap();
     for name in ["binding.json", "consent.json", "plan.binding.json", "run.json"] {
         std::fs::write(w.work.join(".folio").join(name), forged.to_string()).unwrap();
         std::fs::write(w.work.join(name), forged.to_string()).unwrap();

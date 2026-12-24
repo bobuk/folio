@@ -4,14 +4,14 @@
 //! documents are equal, with what only one host keeps masked: the revision, `seen`, the
 //! title, an anchor's context (CM's JSON has none).
 
-use std::path::Path;
-
-use folio::host;
+use folio::host::{self, DocFile};
 use folio_cm::CmDraft;
 use folio_cm::convert;
 use folio_cm::wire::*;
 use folio_core::markdown::canonical;
 use folio_core::{CharRange, Document, Kind, MessageId, MessageKind, NewBlock, Op, ThreadId};
+
+mod common;
 
 fn masked(d: &Document) -> Document {
     let mut d = canonical(d);
@@ -34,7 +34,7 @@ fn cm_step(cm: &mut CmDraft, step: impl FnOnce(&mut CmDraft)) {
     cm.plan = plan;
 }
 
-fn md_step(file: &Path, op: Op) -> Document {
+fn md_step(file: &DocFile, op: Op) -> Document {
     host::apply(file, op, 1_000).unwrap();
     host::read(file).unwrap().doc
 }
@@ -90,8 +90,8 @@ fn blocks() -> Vec<folio_cm::wire::NewBlock> {
 
 #[test]
 fn one_scenario_gives_the_same_document_on_a_file_and_in_cm() {
-    let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("draft.md");
+    let dir = common::sandbox();
+    let file = dir.doc("draft.md");
     std::fs::write(&file, "---\nfolio: 1\nstate: open\n---\n").unwrap();
     let mut cm: CmDraft = CmDraft::new(7);
     let same = |md: &Document, cm: &CmDraft, step: &str| {

@@ -2,31 +2,38 @@
 //! prints; the reader keeps the cursor and writes the heartbeat. Polling and printing never
 //! say that the agent saw an event.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::SystemTime;
 
 use folio_core::InstructionState;
 
-use super::{Event, EventKind, Me, Paths, Result, events, owner, picks, read, reconcile, status, store};
+use super::store::{self, steady};
+use super::{DocFile, Event, EventKind, Me, Paths, Result, events, owner, picks, read, reconcile, status};
 
-/// The file and the log, by length and time: they change when someone writes.
-type Stamps = [Option<(u64, SystemTime)>; 2];
+/// The file and the log, where it is in use, by length and time: they change when someone
+/// writes.
+type Stamps = [(PathBuf, Option<(u64, SystemTime)>); 2];
 
 fn stamps(paths: &Paths) -> Stamps {
-    [&paths.file, &paths.events()].map(|p| {
-        let m = std::fs::metadata(p).ok()?;
-        Some((m.len(), m.modified().ok()?))
+    [paths.file.clone(), paths.events()].map(|p| {
+        let stamp = || {
+            let m = std::fs::metadata(&p).ok()?;
+            Some((m.len(), m.modified().ok()?))
+        };
+        let at = stamp();
+        (p, at)
     })
 }
 
 pub struct Reader {
-    file: PathBuf,
-    paths: Paths,
+    file: DocFile,
     /// `review`: one long run. Else `wait`: a run per call.
     stream: bool,
     started: bool,
     cursor: Option<u64>,
     last: Option<Stamps>,
+    /// The time of the last look.
+    now: i64,
     me: Me,
     /// The last run the person had called when this reader started.
     run: Option<String>,
@@ -35,24 +42,24 @@ pub struct Reader {
 impl Reader {
     /// `folio review`: what is unfinished once at the start (before the cursor too: the agent
     /// may have lost it), then every new event once.
-    pub fn stream(file: &Path, resume: Option<u64>) -> Reader {
+    pub fn stream(file: &DocFile, resume: Option<u64>) -> Reader {
         Reader::new(file, resume, true)
     }
 
     /// `folio wait`: events after `since`, and the choices and open instructions before it that
     /// nobody works on.
-    pub fn wait(file: &Path, since: Option<u64>) -> Reader {
+    pub fn wait(file: &DocFile, since: Option<u64>) -> Reader {
         Reader::new(file, since, false)
     }
 
-    fn new(file: &Path, cursor: Option<u64>, stream: bool) -> Reader {
+    fn new(file: &DocFile, cursor: Option<u64>, stream: bool) -> Reader {
         Reader {
-            file: file.to_path_buf(),
-            paths: Paths::of(file),
+            file: file.clone(),
             stream,
             started: false,
             cursor,
             last: None,
+            now: super::now(),
             me: Me::default(),
             run: None,
         }
@@ -72,22 +79,23 @@ impl Reader {
     /// One look at `now`: the events to print, by id. [`super::HostError::Taken`] when the person
     /// called another agent: this reader is over and says nothing more about the document.
     pub fn poll(&mut self, now: i64) -> Result<Vec<Event>> {
+        self.now = now;
         if !self.started {
             read(&self.file)?;
-            let held = store::lock(&self.paths)?;
-            self.run = owner::reads(&held, &self.paths, &self.me, now)?;
+            let held = store::lock(&self.file, now)?;
+            self.run = owner::reads(&held, &self.me, now)?;
         } else {
-            owner::still(&self.paths, self.run.as_ref())?;
+            steady(&self.file, |p| owner::still(p, self.run.as_ref()))?;
         }
-        let written = stamps(&self.paths);
-        if self.last != Some(written) {
+        let written = steady(&self.file, stamps);
+        if self.last.as_ref() != Some(&written) {
             reconcile(&self.file, now)?;
             self.last = Some(written);
         }
         let start = !std::mem::replace(&mut self.started, true);
-        status::heartbeat(&self.paths, now, start && self.stream)?;
+        status::heartbeat(&self.file, now, start && self.stream)?;
         // The log before the document: an event that comes between them is after the cursor.
-        let log = events::read(&self.paths.events());
+        let log = events::of(&self.file);
         let end = log.last().map_or(0, |e| e.id);
         let mut found = match self.cursor {
             None => self.first(&log)?,
@@ -128,7 +136,7 @@ impl Reader {
             .filter_map(asked)
             .collect();
         out.extend(events::open_instructions(&doc, log));
-        out.extend(picks::unfinished(&doc, log, &status::read(&self.paths)));
+        out.extend(picks::unfinished(&doc, log, &status::of(&self.file)));
         out.sort_by_key(|e| e.id);
         Ok(out)
     }
@@ -141,7 +149,7 @@ impl Reader {
             return Ok(Vec::new());
         }
         let doc = read(&self.file)?.doc;
-        let s = status::read(&self.paths);
+        let s = status::of(&self.file);
         let mut out = events::open_instructions(&doc, log);
         if self.stream {
             out.extend(picks::unfinished(&doc, log, &s));
@@ -158,14 +166,15 @@ impl Reader {
 
     /// `e` is printed.
     pub fn delivered(&self, e: &Event) -> Result<()> {
-        Ok(status::delivered(&self.paths, e.id)?)
+        status::delivered(&self.file, e.id, self.now)
     }
 
     /// The run ends in order. A called agent's reader says nothing here: folio watches for it.
     pub fn stop(&self, now: i64) -> Result<()> {
-        if self.me.called() || owner::still(&self.paths, self.run.as_ref()).is_err() {
+        let still = || steady(&self.file, |p| owner::still(p, self.run.as_ref()));
+        if self.me.called() || still().is_err() {
             return Ok(());
         }
-        Ok(status::stopped(&self.paths, now)?)
+        status::stopped(&self.file, now)
     }
 }

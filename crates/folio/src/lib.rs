@@ -6,11 +6,11 @@ pub mod cli;
 pub mod commands;
 pub mod host;
 #[cfg(feature = "window")]
+pub mod list_window;
+#[cfg(feature = "window")]
 pub mod look;
 #[cfg(feature = "window")]
 pub mod window;
-
-use std::path::Path;
 
 /// What a window is opened for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -25,10 +25,9 @@ pub enum Show {
 /// Opens the window of `file` on this, the main thread, until the person closes it. It looks as
 /// CM.app, with `look` over it. What the person had sent goes on to its end first.
 #[cfg(feature = "window")]
-pub fn open_window(file: &Path, show: Show, look: &cli::LookArgs) -> host::Result<i32> {
+pub fn open_window(file: &host::DocFile, show: Show, look: &cli::LookArgs) -> host::Result<i32> {
     let options = folio_ui::Options {
-        // CM.app's language goes over it, when CM is there.
-        lang: folio_ui::Lang::of_locale(&sys_locale::get_locale().unwrap_or_default()),
+        lang: lang(),
         close_on_done: show == Show::Review,
         look: look::choice(look)?,
     };
@@ -38,7 +37,7 @@ pub fn open_window(file: &Path, show: Show, look: &cli::LookArgs) -> host::Resul
         .with_prefs(folio_look::cm_prefs_path())
         .with_tasks(desk.clone());
     #[cfg(unix)]
-    let file_host = file_host.with_calls(host::call::Calls::from_env());
+    let file_host = file_host.with_calls(host::call::Calls::from_env(file.home()));
     // folio's own flags are not Rune's.
     match show {
         Show::Tasks => folio_ui::run_tasks(file_host, options, Vec::new()),
@@ -50,7 +49,7 @@ pub fn open_window(file: &Path, show: Show, look: &cli::LookArgs) -> host::Resul
 
 /// This build has no window: it says so.
 #[cfg(not(feature = "window"))]
-pub fn open_window(_: &Path, show: Show, _: &cli::LookArgs) -> host::Result<i32> {
+pub fn open_window(_: &host::DocFile, show: Show, _: &cli::LookArgs) -> host::Result<i32> {
     let words = "this build has no window";
     if show == Show::Tasks {
         return Err(host::HostError::Refused(format!(
@@ -59,4 +58,29 @@ pub fn open_window(_: &Path, show: Show, _: &cli::LookArgs) -> host::Result<i32>
     }
     eprintln!("folio: {words}");
     Ok(0)
+}
+
+/// The system's language; CM.app's goes over it, when CM is there.
+#[cfg(feature = "window")]
+fn lang() -> folio_ui::Lang {
+    folio_ui::Lang::of_locale(&sys_locale::get_locale().unwrap_or_default())
+}
+
+/// The list of documents, unfinished first: its window; without the window feature, the
+/// unfinished ones on stdout.
+pub fn open_list() -> host::Result<i32> {
+    #[cfg(feature = "window")]
+    {
+        let home = host::Home::from_env()?;
+        let here = std::env::current_dir().ok();
+        let list = list_window::ListHost::new(&home, here.as_deref()).with_prefs(folio_look::cm_prefs_path());
+        let options = folio_ui::Options {
+            lang: lang(),
+            ..folio_ui::Options::default()
+        };
+        folio_ui::run_list(list, options, Vec::new());
+        Ok(0)
+    }
+    #[cfg(not(feature = "window"))]
+    commands::list::list(host::catalog::Group::Open, "", false)
 }

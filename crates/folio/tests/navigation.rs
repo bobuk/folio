@@ -2,6 +2,8 @@
 //! writes: the file stays the same byte for byte, and so does the event log.
 #![cfg(feature = "window")]
 
+mod common;
+
 use std::path::Path;
 
 use folio::window::FileHost;
@@ -64,8 +66,8 @@ impl Win {
 
 #[test]
 fn navigation_keeps_legacy_file_and_event_log_unchanged() {
-    let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("старый.md");
+    let d = common::sandbox();
+    let file = d.doc("старый.md");
     std::fs::write(&file, DOC.replace('\n', "\r\n")).unwrap();
     let log = folio::host::Paths::of(&file).events();
     let before = (bytes(&file), bytes(&log), log.exists());

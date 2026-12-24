@@ -6,9 +6,11 @@ repository on GitHub. Do not open a public issue for it. Fixes go into the lates
 What folio does with your data:
 
 - It works on local files and makes no network connections of its own.
-- A folio file holds the whole discussion, questions included, and `.folio/` next to it holds
-  its event log and earlier versions. `folio new` adds `.folio/` to the repository's
-  `.gitignore`; whether to commit the file itself is your decision.
+- A folio file holds the whole discussion, questions included. What folio keeps of it (its event
+  log, earlier versions, what you typed and did not send) is in
+  [one folder of yours](docs/format.md#folios-own-files), never in a repository, and stays there
+  when you delete the file. folio changes no `.gitignore`: whether to commit the file itself is
+  your decision.
 - folio starts a coding agent only when you press «Call the agent» and have allowed the program, the
   folder and its rights for that document. No document can start one. What a called agent can read
   goes to its service, secrets included: see

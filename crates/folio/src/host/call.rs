@@ -15,9 +15,10 @@ use std::sync::Arc;
 use folio_ui::{Action, Call, CallError, Calling, Failure, Offer, Run, Terms, Unfit, status::line};
 use serde::{Deserialize, Serialize};
 
-use super::binding::{self, Access, Binding, Conditions, Consent, Env, Home, Kind, Place, Record, VERSION};
-use super::store::{self, Lock, Paths};
-use super::{HostError, Result, owner, read};
+use super::binding::{self, Access, Binding, Conditions, Consent, Env, Kind, Place, Record, VERSION};
+use super::home::{DocFile, Home};
+use super::store::{self, Lock};
+use super::{HostError, Result, owner, read, status};
 
 /// How far a run is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -174,10 +175,10 @@ impl Calls {
         }
     }
 
-    /// For this process and its user; `None` with no home to keep consent in.
-    pub fn from_env() -> Option<Calls> {
+    /// For this process; `None` when it cannot tell its own program.
+    pub fn from_env(home: &Home) -> Option<Calls> {
         let env: Env = std::env::vars_os().collect();
-        Some(Calls::new(Home::of(&env)?, env, std::env::current_exe().ok()?))
+        Some(Calls::new(home.clone(), env, std::env::current_exe().ok()?))
     }
 
     pub fn with_clock(mut self, clock: impl Fn() -> i64 + Send + Sync + 'static) -> Calls {
@@ -192,7 +193,7 @@ impl Calls {
 
     /// What the window shows about calling the agent of `file`. A run that died without a word is
     /// ended here, so the person may call again at once; else it writes nothing.
-    pub fn calling(&self, file: &Path) -> Calling {
+    pub fn calling(&self, file: &DocFile) -> Calling {
         let Ok(place) = self.home.place(file) else {
             return Calling {
                 offer: Offer::Unknown,
@@ -202,9 +203,8 @@ impl Calls {
         };
         let mut last: Option<RunRecord> = place.read(&place.run()).ok().flatten();
         if last.as_ref().is_some_and(|r| r.phase.lives()) && !place.held(&place.run_lock()) {
-            let paths = Paths::of(file);
-            if let Ok(held) = store::lock(&paths) {
-                let _ = self.bury(&held, &paths, &place);
+            if let Ok(held) = store::lock(file, (self.clock)()) {
+                let _ = self.bury(&held, &place);
             }
             last = place.read(&place.run()).ok().flatten();
         }
@@ -250,19 +250,18 @@ impl Calls {
     /// Starts the agent of `file`, when the person allowed these very conditions, nobody answers
     /// the document and the agent it had is silent or gone. All of it is decided under the
     /// document's lock: of two windows one starts it.
-    pub fn call(&self, file: &Path, call: &Call) -> std::result::Result<(), CallError> {
+    pub fn call(&self, file: &DocFile, call: &Call) -> std::result::Result<(), CallError> {
         let other = |e: HostError| CallError::Other(e.to_string());
         let place = self.home.place(file).map_err(other)?;
-        let paths = Paths::of(file);
-        let held = store::lock(&paths).map_err(|e| other(e.into()))?;
+        let now = (self.clock)();
+        let held = store::lock(file, now).map_err(other)?;
         let doc = read(file).map_err(other)?.doc;
-        self.bury(&held, &paths, &place).map_err(other)?;
+        self.bury(&held, &place).map_err(other)?;
         if doc.done() || place.held(&place.run_lock()) {
             return Err(CallError::Answering);
         }
-        let now = (self.clock)();
         // As the window does, but with no two minutes for an agent that has yet to come.
-        let agent = crate::window::agent_status(&paths, &doc);
+        let agent = crate::window::agent_status(held.paths(), &doc);
         if !line(&doc, &agent, 0, now).is_some_and(|l| l.needs_person()) {
             return Err(CallError::Answering);
         }
@@ -303,23 +302,16 @@ impl Calls {
             code: None,
         };
         write(&place, &record).map_err(failed)?;
-        owner::take(&held, &paths, &record.id, now).map_err(failed)?;
-        (self.spawn)(&paths.file, &record.id, lock).map_err(|_| {
-            let _ = end(
-                &held,
-                &paths,
-                &place,
-                &record,
-                Phase::Failed,
-                Some(Failure::Other(None)),
-                now,
-            );
+        owner::take(&held, &record.id, now).map_err(failed)?;
+        (self.spawn)(file, &record.id, lock).map_err(|_| {
+            let why = Some(Failure::Other(None));
+            let _ = end(&held, &place, &record, Phase::Failed, why, now);
             CallError::Failed(Failure::Other(None))
         })
     }
 
     /// Asks the live run of `file` to end. Nothing else is touched.
-    pub fn stop(&self, file: &Path) -> Result<()> {
+    pub fn stop(&self, file: &DocFile) -> Result<()> {
         let place = self.home.place(file)?;
         let run: Option<RunRecord> = place.read(&place.run()).ok().flatten();
         let Some(run) = run.filter(|r| r.phase.lives() && place.held(&place.run_lock())) else {
@@ -333,9 +325,9 @@ impl Calls {
         Ok(place.write(&place.stop(), &stop)?)
     }
 
-    /// The agent of the document with the rules it must be started with, when the person allowed
-    /// these very conditions and they are still true. Asked before every start of the program.
-    pub(super) fn allowed(&self, place: &Place) -> std::result::Result<(Binding, Vec<String>), Failure> {
+    /// The agent of the document with the conditions it must be started in, when the person allowed
+    /// these very ones and they are still true. Asked before every start of the program.
+    pub(super) fn allowed(&self, place: &Place) -> std::result::Result<(Binding, Conditions), Failure> {
         let b: Option<Binding> = place.read(&place.binding()).map_err(|_| Failure::Limits)?;
         let b = b.ok_or(Failure::Changed)?;
         let c = binding::conditions(&b, &self.home, &self.env).map_err(|e| match e {
@@ -345,37 +337,31 @@ impl Calls {
         })?;
         let consent: Option<Consent> = place.read(&place.consent()).ok().flatten();
         match consent {
-            Some(a) if a.conditions == c.mark => Ok((b, c.denied)),
+            Some(a) if a.conditions == c.mark => Ok((b, c)),
             _ => Err(Failure::Changed),
         }
     }
 
     /// Ends the record of a run whose process is gone. What waited still waits, what was
     /// answered stays.
-    fn bury(&self, held: &Lock, paths: &Paths, place: &Place) -> Result<()> {
+    fn bury(&self, held: &Lock, place: &Place) -> Result<()> {
+        let now = (self.clock)();
         let run: Option<RunRecord> = place.read(&place.run()).ok().flatten();
         let alive = place.held(&place.run_lock());
         if let Some(r) = run.as_ref().filter(|r| r.phase.lives() && !alive) {
-            end(
-                held,
-                paths,
-                place,
-                r,
-                Phase::Failed,
-                Some(Failure::Lost),
-                (self.clock)(),
-            )?;
+            end(held, place, r, Phase::Failed, Some(Failure::Lost), now)?;
         }
         // The private record may be gone too.
-        if let Some(o) = owner::of(&paths.file).filter(|o| o.over.is_none() && !alive) {
-            owner::release(held, paths, &o.run, (self.clock)())?;
+        let owner = status::read(held.paths()).owner;
+        if let Some(o) = owner.filter(|o| o.over.is_none() && !alive) {
+            owner::release(held, &o.run, now)?;
         }
         Ok(())
     }
 
     /// Says that a window of `file` is open, until the file is dropped. Only for a document that
     /// has an agent: opening a window alone leaves nothing behind.
-    pub fn window(&self, file: &Path) -> Option<File> {
+    pub fn window(&self, file: &DocFile) -> Option<File> {
         let place = self.home.place(file).ok()?;
         if !place.binding().exists() {
             return None;
@@ -456,7 +442,6 @@ pub(super) fn write(place: &Place, r: &RunRecord) -> io::Result<()> {
 /// Ends run `r`: the record, then the document's owner.
 pub(super) fn end(
     held: &Lock,
-    paths: &Paths,
     place: &Place,
     r: &RunRecord,
     phase: Phase,
@@ -475,7 +460,7 @@ pub(super) fn end(
     };
     write(place, &r)?;
     let _ = std::fs::remove_file(place.stop());
-    owner::release(held, paths, &r.id, now)
+    owner::release(held, &r.id, now)
 }
 
 /// An id no other run has.

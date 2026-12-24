@@ -1,17 +1,16 @@
 //! Putting back a version and undoing an action, by the window (SPEC §4). [`preview`] writes
 //! nothing; [`revert`] makes the preview again under the lock and writes only what the person saw.
 
-use std::path::Path;
-
 use folio_core::{
     Action, ActionKind, Author, Cause, Document, Kept, Kind, Op, Passage, Preview, Reaction, Reason, Revert, Stopped,
     Version,
 };
 
 use super::history::{self, Log};
-use super::store::{Paths, lock};
+use super::store::{Paths, lock, steady};
 use super::{
-    Applied, Because, Event, EventKind, HostError, POLICY, apply_locked, picks, read, settled, status, writable,
+    Applied, Because, DocFile, Event, EventKind, HostError, POLICY, apply_locked, picks, read, settled, status,
+    writable,
 };
 
 fn refused(e: impl Into<HostError>) -> Stopped {
@@ -19,14 +18,14 @@ fn refused(e: impl Into<HostError>) -> Stopped {
 }
 
 /// What `r` would do to the file as it is now.
-pub fn preview(file: &Path, r: &Revert) -> Result<Preview, Stopped> {
-    plan(file, r).map(|(_, p)| p)
+pub fn preview(file: &DocFile, r: &Revert) -> Result<Preview, Stopped> {
+    steady(file, |paths| plan(paths, r)).map(|(_, p)| p)
 }
 
 /// Does what the person saw in `seen`, when it still would do that.
-pub fn revert(file: &Path, r: &Revert, seen: &Preview, now: i64) -> Result<Applied, Stopped> {
-    let held = lock(&Paths::of(file)).map_err(refused)?;
-    let (op, preview) = plan(file, r)?;
+pub fn revert(file: &DocFile, r: &Revert, seen: &Preview, now: i64) -> Result<Applied, Stopped> {
+    let held = lock(file, now).map_err(refused)?;
+    let (op, preview) = plan(held.paths(), r)?;
     if !seen.still(&preview) {
         return Err(Stopped::Moved(Box::new(preview)));
     }
@@ -76,8 +75,8 @@ impl Done {
     }
 }
 
-fn plan(file: &Path, r: &Revert) -> Result<(Op, Preview), Stopped> {
-    let paths = &Paths::of(file);
+fn plan(paths: &Paths, r: &Revert) -> Result<(Op, Preview), Stopped> {
+    let file = &paths.file;
     let doc = settled(&read(file).and_then(|p| writable(file, p)).map_err(refused)?);
     let (kind, reactions, kept) = match r {
         Revert::Restore { block, version } => (restore(paths, &doc, block, *version)?, Vec::new(), Vec::new()),

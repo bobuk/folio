@@ -1,4 +1,4 @@
-//! What the person typed in folio's window and did not send is in `.folio/` at each edit
+//! What the person typed in folio's window and did not send is in the document's state at each edit
 //! (SPEC §4): it is there after a kill, whole after a failed write, and nowhere else: not in the
 //! document, not in the event log, not in what the agent reads.
 #![cfg(feature = "window")]
@@ -12,10 +12,11 @@ use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use common::folio;
+use common::{Sandbox, folio, names, sandbox};
+use folio::host::home::Platform;
 use folio::host::store::Step;
 use folio::host::unfinished::Shelf;
-use folio::host::{self, Paths};
+use folio::host::{self, DocFile, Home, Paths};
 use folio::window::FileHost;
 use folio_core::{Anchor, Kind, MessageKind, Op, ThreadId};
 use folio_ui::{Host, Options, Place, Unfinished, Window};
@@ -55,18 +56,18 @@ const TYPED: &str = "  Чай 👩\u{200d}🍳 cafe\u{301}?\n\n\t\"line\" two \\
 
 /// A document in a folder of its own.
 struct Desk {
-    dir: tempfile::TempDir,
+    dir: Sandbox,
 }
 
 impl Desk {
     fn new() -> Desk {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = sandbox();
         fs::write(dir.path().join("plan.md"), DOC).unwrap();
         Desk { dir }
     }
 
-    fn file(&self) -> PathBuf {
-        self.dir.path().join("plan.md")
+    fn file(&self) -> DocFile {
+        self.dir.doc("plan.md")
     }
 
     fn notes(&self) -> PathBuf {
@@ -77,15 +78,9 @@ impl Desk {
         Shelf::of(&self.file())
     }
 
-    /// The files of `.folio/`, sorted.
+    /// The files of the document's state, sorted.
     fn inside(&self) -> Vec<String> {
-        let all = fs::read_dir(self.dir.path().join(".folio"))
-            .into_iter()
-            .flatten()
-            .flatten();
-        let mut names: Vec<_> = all.map(|e| e.file_name().to_string_lossy().into_owned()).collect();
-        names.sort();
-        names
+        names(self.file().state())
     }
 }
 
@@ -296,7 +291,7 @@ fn an_open_field_whose_block_left_the_file_shows_its_words_apart() {
 #[test]
 fn documents_of_one_folder_keep_their_input_apart() {
     let desk = Desk::new();
-    let other = desk.dir.path().join("plan.txt");
+    let other = desk.dir.doc("plan.txt");
     fs::write(&other, DOC).unwrap();
     let [_, _, own, _] = four();
     desk.shelf().keep(&item(own.clone(), "mine")).unwrap();
@@ -397,7 +392,9 @@ fn a_file_folio_cannot_read_is_never_written_over(#[case] change: fn(&str) -> St
 #[test]
 fn a_folder_that_takes_no_files_is_said_and_the_words_stay_in_the_window() {
     let desk = Desk::new();
-    fs::write(desk.dir.path().join(".folio"), "a file in its place").unwrap();
+    let state = desk.dir.home().state().to_path_buf();
+    fs::create_dir_all(&state).unwrap();
+    fs::write(state.join("documents"), "a file in its place").unwrap();
     let mut w = Win::open(FileHost::new(&desk.file()));
     w.press("md-leaves", 2);
     w.fill("typed anyway");
@@ -407,6 +404,15 @@ fn a_folder_that_takes_no_files_is_said_and_the_words_stay_in_the_window() {
 
 /// Says where the child of the kill test works; without it the child's tests do nothing.
 const DESK: &str = "FOLIO_TEST_UNFINISHED";
+
+/// The document of the desk in the child: the same home, given by its folder.
+fn child_doc(work: &std::ffi::OsStr) -> DocFile {
+    let work = Path::new(work);
+    Home::new(&common::home_of(work).unwrap(), None, Platform::HERE)
+        .unwrap()
+        .doc(&work.join("plan.md"))
+        .unwrap()
+}
 
 fn child(test: &str, dir: &Path) -> Command {
     let mut c = Command::new(std::env::current_exe().unwrap());
@@ -422,7 +428,7 @@ fn child(test: &str, dir: &Path) -> Command {
 #[ignore = "a child of `words_are_there_after_the_program_is_killed`"]
 fn child_types_and_waits() {
     let Some(dir) = std::env::var_os(DESK) else { return };
-    let mut w = Win::open(FileHost::new(&Path::new(&dir).join("plan.md")));
+    let mut w = Win::open(FileHost::new(&child_doc(&dir)));
     w.press("md-leaves", 2);
     w.fill("not the last words");
     w.fill(TYPED);
@@ -439,7 +445,7 @@ fn child_types_and_waits() {
 #[ignore = "a child of `words_are_there_after_the_program_is_killed`"]
 fn child_opens_them_again() {
     let Some(dir) = std::env::var_os(DESK) else { return };
-    let mut w = Win::open(FileHost::new(&Path::new(&dir).join("plan.md")));
+    let mut w = Win::open(FileHost::new(&child_doc(&dir)));
     w.press("kept-open-leaves-0", 1);
     let text = &w.rt.state.editor.as_ref().unwrap().edit.text;
     writeln!(io::stdout(), "\nTEXT {}", serde_json::to_string(text).unwrap()).unwrap();
@@ -448,7 +454,7 @@ fn child_opens_them_again() {
 #[test]
 fn words_are_there_after_the_program_is_killed() {
     let desk = Desk::new();
-    let mut first = child("child_types_and_waits", desk.dir.path()).spawn().unwrap();
+    let mut first = child("child_types_and_waits", &desk.dir.path()).spawn().unwrap();
     let mut lines = BufReader::new(first.stdout.take().unwrap()).lines();
     let said = lines.by_ref().map_while(Result::ok).any(|l| l == "KEPT");
     // Only this child, by its handle.
@@ -462,7 +468,7 @@ fn words_are_there_after_the_program_is_killed() {
         "it ended by itself"
     );
     assert!(!end.success());
-    let out = child("child_opens_them_again", desk.dir.path()).output().unwrap();
+    let out = child("child_opens_them_again", &desk.dir.path()).output().unwrap();
     let out = String::from_utf8(out.stdout).unwrap();
     let text = out
         .lines()
@@ -481,7 +487,7 @@ fn no_command_shows_unfinished_words() {
     w.fill_all(|n| format!("{SECRET} {n}"));
     assert!(fs::read_to_string(desk.notes()).unwrap().contains(SECRET));
     let run = |args: &[&str]| {
-        let r = folio(desk.dir.path(), args, None);
+        let r = folio(&desk.dir.path(), args, None);
         assert_eq!(r.code, 0, "{args:?}: {}", r.err);
         assert!(!r.out.contains(SECRET) && !r.err.contains(SECRET), "{args:?} shows it");
         r.out

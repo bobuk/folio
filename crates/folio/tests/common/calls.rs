@@ -11,12 +11,12 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use folio::host::binding::{self, Access, Asked, Binding, Consent, Env, Home, Kind, Place};
+use folio::host::binding::{self, Access, Asked, Binding, Consent, Env, Kind, Place};
 use folio::host::call::{Calls, Phase, RunRecord};
 use folio::host::owner::Me;
 use folio::host::runner::Runner;
 use folio::host::status::{self, Status};
-use folio::host::{self, Paths, picks};
+use folio::host::{self, DocFile, Home, picks};
 use folio_core::{Kind as OpKind, MessageId, MessageKind, Op, ThreadId};
 use folio_ui::{Call, CallError, Calling, Offer, Terms};
 
@@ -104,7 +104,7 @@ answer_all() {
 pub struct World {
     _tmp: tempfile::TempDir,
     pub root: PathBuf,
-    pub file: PathBuf,
+    pub file: DocFile,
     /// The agent's folder: the document is in it.
     pub work: PathBuf,
     pub env: Env,
@@ -124,11 +124,11 @@ pub fn named(name: &str) -> World {
     let work = root.join("work");
     std::fs::create_dir_all(&work).unwrap();
     std::fs::create_dir_all(root.join("home")).unwrap();
-    let file = work.join(name);
-    host::replace(&file, DOC).unwrap();
     let mut env = Env::new();
     env.insert("HOME".into(), root.join("home").into());
     env.insert("PATH".into(), std::env::var_os("PATH").unwrap());
+    let file = Home::of(&env).unwrap().doc(&work.join(name)).unwrap();
+    host::replace(&file, DOC).unwrap();
     World {
         _tmp: tmp,
         file,
@@ -222,8 +222,8 @@ impl World {
     }
 
     pub fn try_bind(&self, asked: &Asked) -> host::Result<Binding> {
-        let b = binding::make(&self.file, asked, &self.home(), &self.env, self.now())?;
-        binding::bind(&self.file, &b, &self.home(), &Me::default())?;
+        let b = binding::make(&self.file, asked, &self.env, self.now())?;
+        binding::bind(&self.file, &b, &Me::default())?;
         Ok(b)
     }
 
@@ -335,7 +335,7 @@ impl World {
     }
 
     pub fn status(&self) -> Status {
-        status::read(&Paths::of(&self.file))
+        status::of(&self.file)
     }
 
     pub fn text(&self) -> String {
@@ -395,17 +395,23 @@ impl World {
     /// Nothing waits for the agent.
     pub fn drained(&self) -> bool {
         let doc = host::read(&self.file).unwrap().doc;
-        let log = host::events::read(&Paths::of(&self.file).events());
+        let log = host::events::of(&self.file);
         host::events::pending(&doc).is_empty() && picks::unfinished(&doc, &log, &self.status()).is_empty()
     }
 
-    /// Every file folio wrote: the user's private folder and `.folio/` beside the document.
+    /// Every file folio wrote but the document: its own ones. Nothing is beside the document.
     pub fn persisted(&self) -> Vec<(PathBuf, String)> {
+        assert!(!self.work.join(".folio").exists());
         let mut out = Vec::new();
-        for dir in [self.home().path().to_path_buf(), self.work.join(".folio")] {
-            files(&dir, &mut out);
-        }
+        files(self.home().state(), &mut out);
         out
+    }
+
+    /// The records of the agent and its run among them.
+    pub fn private(&self) -> Vec<(PathBuf, String)> {
+        let mut all = self.persisted();
+        all.retain(|(p, _)| p.starts_with(self.place().dir));
+        all
     }
 }
 

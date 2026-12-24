@@ -7,7 +7,6 @@
 use std::collections::BTreeSet;
 use std::io::{self, Write};
 use std::os::unix::process::CommandExt;
-use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -21,8 +20,7 @@ use rustix::process::{Pid, Signal, WaitId, WaitIdOptions, kill_process_group, wa
 use super::binding::{Binding, Kind, Place};
 use super::call::{self, Calls, Phase, RunRecord, StopRecord};
 use super::launch::{self, Start, Word};
-use super::store::{self, Paths};
-use super::{HostError, Me, Reader, Result, events, limits, picks, read, status};
+use super::{DocFile, HostError, Me, Reader, Result, events, limits, picks, read, status, store};
 
 /// With a window open the run waits this long for something new, in seconds.
 pub const IDLE: i64 = 120;
@@ -108,7 +106,7 @@ pub type Between = Box<dyn FnMut() + Send>;
 /// The keeper of one run.
 pub struct Runner {
     calls: Calls,
-    paths: Paths,
+    file: DocFile,
     place: Place,
     run: RunRecord,
     reader: Reader,
@@ -133,7 +131,7 @@ impl Drop for Runner {
 
 impl Runner {
     /// The keeper of run `id`, which [`Calls::call`] began. Refused for any other one.
-    pub fn new(calls: Calls, file: &Path, id: &str, now: i64) -> Result<Runner> {
+    pub fn new(calls: Calls, file: &DocFile, id: &str, now: i64) -> Result<Runner> {
         let place = calls.home.place(file)?;
         let run: Option<RunRecord> = place
             .read(&place.run())
@@ -144,7 +142,7 @@ impl Runner {
         let cursor = super::events_since(file, None).1;
         Ok(Runner {
             calls,
-            paths: Paths::of(file),
+            file: file.clone(),
             place,
             reader: Reader::stream(file, Some(cursor)).by(Me::of_run(id)),
             run,
@@ -193,7 +191,7 @@ impl Runner {
             return Ok(true);
         }
         // An editor may be half through a save: the next look reads it.
-        let doc = self.reader.poll(now).and_then(|_| read(&self.paths.file)).ok();
+        let doc = self.reader.poll(now).and_then(|_| read(&self.file)).ok();
         let doc = doc.map(|p| p.doc);
         if let Some(f) = &mut self.between {
             f();
@@ -219,8 +217,8 @@ impl Runner {
 
     /// Everything that waits for the agent: questions, open instructions, unfinished choices.
     fn todo(&self, doc: &Document) -> BTreeSet<String> {
-        let log = events::read(&self.paths.events());
-        let choices = picks::unfinished(doc, &log, &status::read(&self.paths));
+        let log = events::of(&self.file);
+        let choices = picks::unfinished(doc, &log, &status::of(&self.file));
         events::pending(doc)
             .iter()
             .map(|p| format!("{} {}", p.message, p.activation.unwrap_or(0)))
@@ -257,10 +255,10 @@ impl Runner {
 
     /// Ends the run when still nothing waits, so a question asked at this moment is not left.
     fn leave(&mut self, now: i64) -> Result<()> {
-        let held = store::lock(&self.paths)?;
-        let doc = read(&self.paths.file)?.doc;
+        let held = store::lock(&self.file, now)?;
+        let doc = read(&self.file)?.doc;
         if doc.done() || self.todo(&doc).is_empty() {
-            call::end(&held, &self.paths, &self.place, &self.run, Phase::Finished, None, now)?;
+            call::end(&held, &self.place, &self.run, Phase::Finished, None, now)?;
             self.run.phase = Phase::Finished;
         }
         Ok(())
@@ -268,14 +266,14 @@ impl Runner {
 
     /// Starts the program on what waits. What the person allowed is checked again right here.
     fn start(&mut self, before: BTreeSet<String>, now: i64) -> std::result::Result<(), Failure> {
-        let (binding, denied) = self.calls.allowed(&self.place)?;
+        let (binding, conditions) = self.calls.allowed(&self.place)?;
         let conversation = match self.run.new_conversation {
             true => None,
             false => Some(binding.conversation.clone().ok_or(Failure::Conversation)?),
         };
         let start = Start {
             binding: &binding,
-            denied: &denied,
+            conditions: &conditions,
             conversation: conversation.as_deref(),
             run: &self.run.id,
             folio: &self.calls.folio,
@@ -336,7 +334,7 @@ impl Runner {
                     None => {
                         t.conversation = Some(id.clone());
                         t.began = true;
-                        if self.remember(Some(id)).is_err()
+                        if self.remember(Some(id), now).is_err()
                             && let Some(t) = &mut self.turn
                         {
                             return t.end(Why::Failed(Failure::Conversation), now);
@@ -352,8 +350,8 @@ impl Runner {
     }
 
     /// The document's agent goes on in this conversation from now on; `None`: it has none.
-    fn remember(&mut self, id: Option<String>) -> Result<()> {
-        let _held = store::lock(&self.paths)?;
+    fn remember(&mut self, id: Option<String>, now: i64) -> Result<()> {
+        let _held = store::lock(&self.file, now)?;
         let b: Option<Binding> = self
             .place
             .read(&self.place.binding())
@@ -381,7 +379,7 @@ impl Runner {
             self.quiet = now;
         }
         let window = self.place.shared(&self.place.window_lock());
-        let active = status::read(&self.paths).active;
+        let active = status::of(&self.file).active;
         let Some(t) = &mut self.turn else { return Ok(()) };
         if stopping {
             t.end(Why::Stopped, now);
@@ -441,7 +439,7 @@ impl Runner {
             at: now,
         };
         // Its last words may have come after this look read the document.
-        let doc = read(&self.paths.file).ok().map(|p| p.doc);
+        let doc = read(&self.file).ok().map(|p| p.doc);
         self.settle(ended, doc.as_ref(), now)
     }
 
@@ -464,7 +462,7 @@ impl Runner {
         if let Some(f) = e.failure {
             if e.began && !moved {
                 // It may never have been kept: the next call begins another one.
-                self.remember(None)?;
+                self.remember(None, now)?;
             }
             return self.over(Phase::Failed, Some(f), now);
         }
@@ -477,8 +475,8 @@ impl Runner {
     }
 
     fn over(&mut self, phase: Phase, failure: Option<Failure>, now: i64) -> Result<()> {
-        let held = store::lock(&self.paths)?;
-        call::end(&held, &self.paths, &self.place, &self.run, phase, failure, now)?;
+        let held = store::lock(&self.file, now)?;
+        call::end(&held, &self.place, &self.run, phase, failure, now)?;
         self.run.phase = phase;
         Ok(())
     }
@@ -510,11 +508,11 @@ fn ask(t: &mut Turn) {
 
 /// `folio agent serve`: keeps run `id` until it is over. It has no terminal and no window; a
 /// signal to end stops its agent first.
-pub fn serve(file: PathBuf, id: &str) -> Result<i32> {
+pub fn serve(file: &DocFile, id: &str) -> Result<i32> {
     // Away from the terminal of the window: closing it does not end the run.
     let _ = rustix::process::setsid();
-    let calls = Calls::from_env().ok_or_else(|| HostError::Refused("no home folder".into()))?;
-    let mut r = Runner::new(calls, &file, id, super::now())?;
+    let calls = Calls::from_env(file.home()).ok_or_else(|| HostError::Refused("folio's program is gone".into()))?;
+    let mut r = Runner::new(calls, file, id, super::now())?;
     for signal in [
         signal_hook::consts::SIGTERM,
         signal_hook::consts::SIGINT,

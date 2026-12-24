@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use rstest::rstest;
 
 mod common;
-use common::folio;
+use common::{Sandbox, folio, sandbox};
 
 const PLAN: &str = "## Goal {#goal .goal}
 
@@ -39,8 +39,8 @@ fn version(dir: &Path, block: &str) -> String {
 
 #[test]
 fn a_discussion_runs_from_question_to_done() {
-    let d = tempfile::tempdir().unwrap();
-    let dir = d.path();
+    let d = sandbox();
+    let dir = &d.path();
     plan(dir);
     let r = folio(
         dir,
@@ -145,25 +145,25 @@ fn a_discussion_runs_from_question_to_done() {
 #[case(&["reject", "plan.md", "s0001"], 3)]
 #[case(&["new", "plan.md"], 4)]
 fn each_failure_has_its_exit_code(#[case] args: &[&str], #[case] code: i32) {
-    let d = tempfile::tempdir().unwrap();
-    plan(d.path());
+    let d = sandbox();
+    plan(&d.path());
     std::fs::write(d.path().join("plain.md"), "# Just markdown\n").unwrap();
     std::fs::write(
         d.path().join("broken.md"),
         "---\nfolio: 1\n---\n\n## A {#a}\n\nx\n\n## A {#a}\n\ny\n",
     )
     .unwrap();
-    let r = folio(d.path(), args, None);
+    let r = folio(&d.path(), args, None);
     assert_eq!(r.code, code, "{}{}", r.out, r.err);
 }
 
 #[test]
 fn a_stale_precondition_names_the_current_version() {
-    let d = tempfile::tempdir().unwrap();
-    plan(d.path());
-    let now = version(d.path(), "p1");
+    let d = sandbox();
+    plan(&d.path());
+    let now = version(&d.path(), "p1");
     let r = folio(
-        d.path(),
+        &d.path(),
         &[
             "revise",
             "plan.md",
@@ -179,37 +179,43 @@ fn a_stale_precondition_names_the_current_version() {
 
 #[test]
 fn check_reports_lines() {
-    let d = tempfile::tempdir().unwrap();
+    let d = sandbox();
     std::fs::write(
         d.path().join("broken.md"),
         "---\nfolio: 1\n---\n\n## D {#d .decision}\n\n- [x] a) one\n- [x] b) two\n",
     )
     .unwrap();
-    let r = folio(d.path(), &["check", "broken.md"], None);
+    let r = folio(&d.path(), &["check", "broken.md"], None);
     assert_eq!(r.out, "broken.md:8: error[decision]: a decision has at most one [x]\n");
 }
 
+/// A file of plan.md's state.
+fn state(d: &Sandbox, name: &str) -> String {
+    std::fs::read_to_string(d.doc("plan.md").state().join(name)).unwrap()
+}
+
 #[test]
-fn new_ignores_the_folio_folder_in_the_repository() {
-    let d = tempfile::tempdir().unwrap();
+fn new_leaves_the_ignore_file_and_the_folder_as_they_were() {
+    let d = sandbox();
     std::fs::create_dir(d.path().join(".git")).unwrap();
     std::fs::create_dir(d.path().join("docs")).unwrap();
     std::fs::write(d.path().join(".gitignore"), "/target\n").unwrap();
-    let r = folio(d.path(), &["new", "docs/plan.md", "--title", "X"], None);
-    assert_eq!(r.code, 0, "{}", r.err);
+    let r = folio(&d.path(), &["new", "docs/plan.md", "--title", "X"], None);
+    assert_eq!((r.code, r.out.as_str()), (0, "docs/plan.md\n"), "{}", r.err);
+    assert_eq!(common::names(&d.path()), [".git", ".gitignore", "docs", "docs/plan.md"]);
     assert_eq!(
         std::fs::read_to_string(d.path().join(".gitignore")).unwrap(),
-        "/target\n.folio/\n"
+        "/target\n"
     );
-    assert!(d.path().join("docs/.folio/plan.base").exists());
+    assert!(d.doc("docs/plan.md").state().join("base").exists());
 }
 
 #[test]
 fn fmt_makes_a_file_folio_and_shows_the_change_first() {
-    let d = tempfile::tempdir().unwrap();
+    let d = sandbox();
     let src = "# Plan\n\nText.\n\n## Part\n\nMore.\n";
     std::fs::write(d.path().join("p.md"), src).unwrap();
-    let r = folio(d.path(), &["fmt", "p.md", "--ids", "--dry-run"], None);
+    let r = folio(&d.path(), &["fmt", "p.md", "--ids", "--dry-run"], None);
     assert_eq!(r.code, 0, "{}", r.err);
     assert!(
         r.out.contains("+folio: 1") && r.out.contains("+# Plan {#b1}"),
@@ -221,46 +227,46 @@ fn fmt_makes_a_file_folio_and_shows_the_change_first() {
         src,
         "dry run writes nothing"
     );
-    folio(d.path(), &["fmt", "p.md", "--ids"], None);
+    folio(&d.path(), &["fmt", "p.md", "--ids"], None);
     let text = std::fs::read_to_string(d.path().join("p.md")).unwrap();
     assert_eq!(
         text,
         "---\nfolio: 1\n---\n\n# Plan {#b1}\n\nText.\n\n## Part {#b2}\n\nMore.\n"
     );
-    assert_eq!(folio(d.path(), &["check", "p.md"], None).code, 0);
+    assert_eq!(folio(&d.path(), &["check", "p.md"], None).code, 0);
 }
 
 #[test]
 fn fmt_refuses_ids_that_would_move_threads() {
-    let d = tempfile::tempdir().unwrap();
+    let d = sandbox();
     let src = "---\nfolio: 1\n---\n\n## A {#a}\n\nx\n\n### Sub\n\nq> {#t0001.1}\nq> about sub\n";
     std::fs::write(d.path().join("p.md"), src).unwrap();
-    let r = folio(d.path(), &["fmt", "p.md", "--ids"], None);
+    let r = folio(&d.path(), &["fmt", "p.md", "--ids"], None);
     assert_eq!(r.code, 4, "{}", r.err);
     assert!(r.err.contains("t0001"), "{}", r.err);
 }
 
 #[test]
 fn fmt_writes_id_lines_for_questions_typed_by_hand() {
-    let d = tempfile::tempdir().unwrap();
+    let d = sandbox();
     std::fs::write(
         d.path().join("p.md"),
         "---\nfolio: 1\n---\n\n## A {#a}\n\nx\n\nq> why?\n",
     )
     .unwrap();
-    assert_eq!(folio(d.path(), &["pending", "p.md"], None).out, "t0001.1 in a: why?\n");
-    folio(d.path(), &["fmt", "p.md"], None);
+    assert_eq!(folio(&d.path(), &["pending", "p.md"], None).out, "t0001.1 in a: why?\n");
+    folio(&d.path(), &["fmt", "p.md"], None);
     let text = std::fs::read_to_string(d.path().join("p.md")).unwrap();
     assert!(text.ends_with("q> {#t0001.1}\nq> why?\n"), "{text}");
 }
 
 #[test]
 fn add_and_revise_take_decision_bodies_as_the_file_has_them() {
-    let d = tempfile::tempdir().unwrap();
-    plan(d.path());
+    let d = sandbox();
+    plan(&d.path());
     let body = "Which store?\n\n- [ ] a) SQLite {rec}\n- [ ] b) Files\n- own:";
     let r = folio(
-        d.path(),
+        &d.path(),
         &[
             "add",
             "plan.md",
@@ -277,35 +283,35 @@ fn add_and_revise_take_decision_bodies_as_the_file_has_them() {
         Some(body),
     );
     assert_eq!(r.code, 0, "{}", r.err);
-    let r = folio(d.path(), &["pick", "plan.md", "r2", "a"], None);
+    let r = folio(&d.path(), &["pick", "plan.md", "r2", "a"], None);
     assert_eq!(r.code, 0, "{}", r.err);
     let text = std::fs::read_to_string(d.path().join("plan.md")).unwrap();
     assert!(
         text.contains("## Store {#r2 .decision waits=scope by=agent}\n\nWhich store?\n\n- [x] a) SQLite {rec}\n"),
         "{text}"
     );
-    let show = folio(d.path(), &["show", "plan.md"], None);
+    let show = folio(&d.path(), &["show", "plan.md"], None);
     assert!(show.out.contains("holds: waiting decisions: r1, r2"), "{}", show.out);
 }
 
 #[test]
 fn working_and_skill_speak_to_the_agent() {
-    let d = tempfile::tempdir().unwrap();
-    plan(d.path());
-    folio(d.path(), &["ask", "plan.md", "goal", "why?"], None);
+    let d = sandbox();
+    plan(&d.path());
+    folio(&d.path(), &["ask", "plan.md", "goal", "why?"], None);
     let r = folio(
-        d.path(),
+        &d.path(),
         &["working", "plan.md", "--to", "t0001.1", "--note", "reads src"],
         None,
     );
     assert_eq!(r.code, 0, "{}", r.err);
-    let status = std::fs::read_to_string(d.path().join(".folio/plan.status.json")).unwrap();
+    let status = state(&d, "status.json");
     assert!(status.contains("reads src"), "{status}");
-    folio(d.path(), &["answer", "plan.md", "--to", "t0001.1", "here"], None);
-    let status = std::fs::read_to_string(d.path().join(".folio/plan.status.json")).unwrap();
+    folio(&d.path(), &["answer", "plan.md", "--to", "t0001.1", "here"], None);
+    let status = state(&d, "status.json");
     assert!(!status.contains("reads src"), "an answer ends the work: {status}");
-    let skill = folio(d.path(), &["skill"], None).out;
-    assert!(skill.contains("folio review plan.md --no-window --json") && skill.contains("folio wait plan.md --since"));
+    let skill = folio(&d.path(), &["skill"], None).out;
+    assert!(skill.contains("folio review <file> --no-window --json") && skill.contains("folio wait <file> --since"));
 }
 
 #[test]

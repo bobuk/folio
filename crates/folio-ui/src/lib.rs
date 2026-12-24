@@ -24,6 +24,7 @@ pub mod call;
 pub mod changes;
 mod composer;
 mod decision;
+pub mod document_list;
 pub mod edit;
 mod history;
 pub mod host;
@@ -57,11 +58,15 @@ pub mod win;
 
 use rune::{App, AppSpec, Key, KeyEvent, Tx};
 
+pub use document_list::List;
+
 pub use call::{Action, Call, CallError, Calling, Failure, Offer, Run, Terms, Unfit};
 pub use edit::{Editor, Writes};
 pub use folio_look;
 pub use folio_look::{MainButton, Mode, Page, Saved, Spacing, Surface, Texts, ThemeId};
-pub use host::{AgentStatus, Applied, Host, MemoryHost, Notify, PickWork, Rewriting, Snapshot, Working};
+pub use host::{
+    AgentStatus, Applied, DocumentGroup, DocumentRow, Host, MemoryHost, Notify, PickWork, Rewriting, Snapshot, Working,
+};
 pub use links::{FileRef, Link};
 pub use look::{Look, LookChoice};
 pub use media::image::{ImageFile, ImageFiles, local as local_image};
@@ -166,6 +171,16 @@ pub fn run_with_args(host: impl Host, options: Options, rune_args: Vec<String>) 
     App::new(spec())
         .args(rune_args)
         .init(move || Window::new(host, options))
+        .run();
+}
+
+/// Opens the window with the list of the host's documents ([`Host::documents`]) and runs until
+/// it closes. `rune_args`: as in [`run_with_args`].
+pub fn run_list(host: impl Host, options: Options, rune_args: Vec<String>) {
+    own_icon();
+    App::new(document_list::spec())
+        .args(rune_args)
+        .init(move || List::new(host, options))
         .run();
 }
 

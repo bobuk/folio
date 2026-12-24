@@ -11,7 +11,7 @@ use std::sync::mpsc::Sender;
 use folio_ui::Failure;
 use serde_json::Value;
 
-use super::binding::{Access, Binding, Env, Kind, var};
+use super::binding::{Access, Binding, Conditions, Env, Kind, var};
 use super::owner;
 
 /// Commands of folio the called agent answers with. None of them opens a window, binds an agent
@@ -51,8 +51,9 @@ const USUAL: [&str; 22] = [
 /// One start of the agent.
 pub struct Start<'a> {
     pub binding: &'a Binding,
-    /// Every rule of what it may not touch ([`super::binding::Conditions::denied`]).
-    pub denied: &'a [String],
+    /// What was checked for this start: the rules of what it may not touch, and what its sandbox
+    /// has to open for folio's commands.
+    pub conditions: &'a Conditions,
     /// The conversation to go on with; `None` begins a new one.
     pub conversation: Option<&'a str>,
     pub run: &'a str,
@@ -100,7 +101,7 @@ impl Start<'_> {
         }
         a.extend(COMMANDS.map(|c| format!("Bash(folio {c} *)")));
         a.push("--disallowedTools".into());
-        a.extend(self.denied.iter().cloned());
+        a.extend(self.conditions.denied.iter().cloned());
         a
     }
 
@@ -110,6 +111,7 @@ impl Start<'_> {
         if self.conversation.is_some() {
             a.push("resume".into());
         }
+        let state: Vec<String> = self.conditions.state.iter().map(|s| quoted(s)).collect();
         // No servers, hooks or command rules of anybody: the sandbox is the whole of its rights.
         a.extend(
             [
@@ -123,7 +125,10 @@ impl Start<'_> {
         for value in [
             "sandbox_mode=\"workspace-write\"".to_string(),
             "approval_policy=\"never\"".into(),
-            "sandbox_workspace_write={network_access=false,writable_roots=[]}".into(),
+            format!(
+                "sandbox_workspace_write={{network_access=false,writable_roots=[{}]}}",
+                state.join(",")
+            ),
             format!(
                 "projects={{{}={{trust_level=\"untrusted\"}}}}",
                 quoted(&self.binding.directory)

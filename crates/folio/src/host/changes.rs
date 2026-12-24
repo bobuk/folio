@@ -1,6 +1,6 @@
-//! What the agent changed since the person read it (SPEC §4): `.folio/<file>.changes.json`, for
-//! each block with such a change the words the person read last, the words the agent left, where a
-//! removed block stood, and the reasons the agent gave. The document has none of it.
+//! What the agent changed since the person read it (SPEC §4): `changes.json` in the document's
+//! state, for each block with such a change the words the person read last, the words the agent
+//! left, where a removed block stood, and the reasons the agent gave. The document has none of it.
 //!
 //! Only [`follow`] adds a change, after the file is written and under its lock. Whatever else
 //! differs is not the agent's: the person's op, or an edit by hand that folio finds when the block
@@ -11,7 +11,6 @@ mod mix;
 use std::collections::BTreeSet;
 use std::fs;
 use std::io;
-use std::path::Path;
 
 use folio_core::{
     Author, BlockChange, ChangeKind, Choice, Document, Kind, MessageId, MessageKind, Op, Passage, Reason,
@@ -20,8 +19,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-use super::store::{Lock, Paths, lock, write_atomic};
-use super::{HostError, Result, merge, read, writable};
+use super::store::{Lock, Paths, lock, steady, write_atomic};
+use super::{DocFile, HostError, Result, merge, now, read, writable};
 
 /// The version of the file.
 const VERSION: u32 = 1;
@@ -241,8 +240,8 @@ impl Unread {
 }
 
 /// The changes of the agent the person has not read, in the order of the page. It writes nothing.
-pub fn list(file: &Path) -> Result<Vec<BlockChange>> {
-    let mut unread = Unread::read(&Paths::of(file))?;
+pub fn list(file: &DocFile) -> Result<Vec<BlockChange>> {
+    let mut unread = steady(file, Unread::read)?;
     if unread.items.is_empty() {
         return Ok(Vec::new());
     }
@@ -253,11 +252,9 @@ pub fn list(file: &Path) -> Result<Vec<BlockChange>> {
 
 /// The person read these changes: (block, [`BlockChange::version`]). One that is not as they saw it
 /// any more stays.
-pub fn acknowledge(file: &Path, seen: &[(String, String)]) -> Result<()> {
-    let paths = Paths::of(file);
-    let _held = lock(&paths)?;
-    let before = Unread::read(&paths)?;
-    let mut unread = before.clone();
+pub fn acknowledge(file: &DocFile, seen: &[(String, String)]) -> Result<()> {
+    let held = lock(file, now())?;
+    let mut unread = Unread::read(held.paths())?;
     unread.others(&writable(file, read(file)?)?.doc);
     let items = unread.items.len();
     let is = |i: &Item| seen.iter().any(|(b, v)| *b == i.block && *v == i.version());
@@ -266,17 +263,12 @@ pub fn acknowledge(file: &Path, seen: &[(String, String)]) -> Result<()> {
         return Ok(());
     }
     unread.forget_places();
-    unread.write(&paths)
+    unread.write(held.paths())
 }
 
 /// Follows a write of the file: `before` was on the disk, `after` is there now, by an op of `by`.
-pub(super) fn follow(
-    _held: &Lock,
-    paths: &Paths,
-    (before, after): (&Document, &Document),
-    by: &By,
-) -> std::result::Result<(), HostError> {
-    let old = Unread::read(paths)?;
+pub(super) fn follow(held: &Lock, (before, after): (&Document, &Document), by: &By) -> Result<()> {
+    let old = Unread::read(held.paths())?;
     let mut unread = old.clone();
     unread.others(before);
     if by.agent {
@@ -284,12 +276,17 @@ pub(super) fn follow(
     } else {
         unread.others(after);
     }
-    if unread == old { Ok(()) } else { unread.write(paths) }
+    if unread == old {
+        Ok(())
+    } else {
+        unread.write(held.paths())
+    }
 }
 
 /// The file has a whole new text (`folio new --force`): nothing in it is a change of what the
 /// person read. A text with the same words (`folio fmt`) keeps the changes.
-pub(super) fn replaced(_held: &Lock, paths: &Paths, before: Option<&Document>, after: &Document) -> Result<()> {
+pub(super) fn replaced(held: &Lock, before: Option<&Document>, after: &Document) -> Result<()> {
+    let paths = held.paths();
     let words = |d: &Document| -> Vec<(String, Passage)> {
         let all = d.blocks.iter();
         all.map(|b| (b.id.clone(), Passage::of(b))).collect()

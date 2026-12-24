@@ -9,6 +9,8 @@ use folio::host;
 use folio_look::{Mode, Saved, ThemeId};
 use folio_ui::Host;
 
+mod common;
+
 const DOC: &str = "---\nfolio: 1\nstate: open\n---\n\n## A {#a}\n\nAlpha.\n";
 
 /// CM's prefs as CM.app writes them (other keys of CM's stay as they are).
@@ -20,8 +22,8 @@ fn cm_prefs(theme: &str, mode: &str, size: u32) -> String {
 
 #[test]
 fn the_file_host_gives_cms_look_and_tells_when_it_changes() {
-    let d = tempfile::tempdir().unwrap();
-    let file = d.path().join("doc.md");
+    let d = common::sandbox();
+    let file = d.doc("doc.md");
     host::replace(&file, DOC).unwrap();
     // CM's config folder of its own: `io.bobuk.cm/prefs.json`.
     let cm = d.path().join("config").join("io.bobuk.cm");
@@ -61,8 +63,8 @@ fn the_file_host_gives_cms_look_and_tells_when_it_changes() {
 
 #[test]
 fn with_no_cm_the_window_draws_cms_defaults() {
-    let d = tempfile::tempdir().unwrap();
-    let file = d.path().join("doc.md");
+    let d = common::sandbox();
+    let file = d.doc("doc.md");
     host::replace(&file, DOC).unwrap();
     let missing = d.path().join("io.bobuk.cm").join("prefs.json");
     let h = folio::window::FileHost::new(&file).with_prefs(Some(missing));

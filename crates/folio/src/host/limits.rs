@@ -8,7 +8,8 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use super::binding::{Access, Binding, Env, Home, Kind, var};
+use super::binding::{Access, Binding, Env, Kind, var};
+use super::home::Home;
 
 type Checked<T> = std::result::Result<T, String>;
 
@@ -55,7 +56,7 @@ pub fn check(b: &Binding, home: &Home, env: &Env) -> Checked<Vec<String>> {
         }
     }
     let folder = Path::new(&b.directory);
-    if b.access == Access::Edit && real(home.path()).starts_with(folder) {
+    if b.access == Access::Edit && home.state().starts_with(folder) {
         return Err(format!(
             "the agent could change folio's own records: they are in the folder {}",
             b.directory
@@ -67,16 +68,6 @@ pub fn check(b: &Binding, home: &Home, env: &Env) -> Checked<Vec<String>> {
         Kind::Other if !b.denied.is_empty() => Err("folio cannot keep --deny for this program".into()),
         Kind::Other => Ok(Vec::new()),
     }
-}
-
-/// The real path of what may not be there yet: links of the part that is there resolved.
-fn real(path: &Path) -> PathBuf {
-    for up in path.ancestors() {
-        if let (Ok(found), Ok(rest)) = (std::fs::canonicalize(up), path.strip_prefix(up)) {
-            return found.join(rest);
-        }
-    }
-    path.to_path_buf()
 }
 
 /// The text of a settings file; `None` when there is none.
@@ -191,8 +182,9 @@ fn guards(hooks: &Value, access: Access) -> bool {
     })
 }
 
-/// Codex keeps its limits with its sandbox: writes in the folder alone, no network, nothing
-/// outside of it on a rule or an approval.
+/// Codex keeps its limits with its sandbox: writes in the folder and among folio's own files of the
+/// document ([`super::binding::Conditions::state`]), no network, nothing else on a rule or an
+/// approval.
 fn codex(b: &Binding, folder: &Path, env: &Env) -> Checked<Vec<String>> {
     if !b.denied.is_empty() {
         return Err("Codex has no way to keep --deny".into());

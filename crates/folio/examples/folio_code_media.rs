@@ -14,6 +14,8 @@
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
+use folio::host::home::Platform;
+use folio::host::{DocFile, Home};
 use folio::window::FileHost;
 use folio_ui::sample::media;
 use folio_ui::{Lang, Options, Window};
@@ -33,7 +35,11 @@ pub fn write(dir: &Path) -> std::io::Result<PathBuf> {
 fn main() -> std::io::Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let dir = tempfile::tempdir()?;
-    let file = write(dir.path())?;
+    // folio's own files go with it: the person's list never hears of it.
+    let home = Home::new(&dir.path().join("home"), None, Platform::HERE);
+    let file = home
+        .and_then(|h| h.doc(&write(dir.path())?))
+        .map_err(std::io::Error::other)?;
     let options = Options {
         lang: Lang::En,
         ..Options::default()
@@ -55,7 +61,7 @@ const FRAMES: usize = 200;
 const READS: f32 = 40.0;
 const LOOKS: f32 = 1000.0;
 
-fn measure(file: &Path, options: Options) {
+fn measure(file: &DocFile, options: Options) {
     let host = FileHost::new(file);
     let start = Instant::now();
     let mut rt = App::new(folio_ui::spec())

@@ -134,9 +134,9 @@ fn a_review_ends_with_taken_when_the_person_calls_another_agent() {
     w.claude(TAKES);
     w.clock.store(host::now() - 400, Ordering::SeqCst);
     w.ask("Why?");
-    let mut review = Command::new(env!("CARGO_BIN_EXE_folio"))
+    let mut review = common::command(&w.work)
         .args(["review", "--no-window"])
-        .arg(&w.file)
+        .arg(w.file.as_os_str())
         .env_remove("FOLIO_RUN")
         .envs(&w.env)
         .stdout(Stdio::piped())

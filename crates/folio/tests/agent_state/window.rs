@@ -108,8 +108,8 @@ fn a_look_at_the_document_writes_nothing() {
     let d = doc();
     d.event(pick("store", 1), T);
     let files = || {
-        let dir = std::fs::read_dir(d.dir().join(".folio")).unwrap();
-        let mut all: Vec<_> = dir.map(|f| f.unwrap().path()).chain([d.file.clone()]).collect();
+        let dir = std::fs::read_dir(d.file.state()).unwrap();
+        let mut all: Vec<_> = dir.map(|f| f.unwrap().path()).chain([d.file.to_path_buf()]).collect();
         all.sort();
         all.into_iter()
             .map(|p| (std::fs::read(&p).unwrap(), p))

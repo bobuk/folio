@@ -47,7 +47,7 @@ fn each_reason_is_kept_once_over_edits_and_restarts() {
         assert_eq!(r.code, 0, "{}", r.err);
     }
     // Each command above was a process of its own; this is what is on the disk.
-    let kept = std::fs::read_to_string(p.beside("plan.md.changes.json")).unwrap();
+    let kept = std::fs::read_to_string(p.own("changes.json")).unwrap();
     let kept: Value = serde_json::from_str(&kept).unwrap();
     assert_eq!(
         kept["items"][0]["reasons"],

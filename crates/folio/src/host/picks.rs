@@ -7,11 +7,11 @@
 //! ([`Status::rewrites`]), so finishing one choice takes the mark only when no other asks.
 
 use std::collections::BTreeSet;
-use std::path::Path;
 
 use folio_core::{Action, ActionKind, Author, Block, Document, Kind, Op, Passage};
 
 use super::events::{self, Event, EventKind};
+use super::home::DocFile;
 use super::status::{self, FRESH, Progress, Status, Work};
 use super::store::{self, Lock, Paths};
 use super::{Because, HostError, Me, Result, apply_locked, document, owner, read};
@@ -252,11 +252,11 @@ impl Effect {
     pub fn record(
         &self,
         held: &Lock,
-        paths: &Paths,
         (before, after): (&Document, &Document),
         marks: bool,
         now: i64,
     ) -> Result<Vec<Event>> {
+        let paths = held.paths();
         let log = events::read(&paths.events());
         let mut s = status::read(paths);
         self.follow(&mut s, (before, after), marks, &log, now);
@@ -277,7 +277,7 @@ impl Effect {
         }
         s.start_again(&found);
         let logged = events::append(&paths.events(), found)?;
-        status::update(held, paths, |old| *old = s)?;
+        status::update(held, |old| *old = s)?;
         Ok(logged)
     }
 
@@ -358,27 +358,27 @@ pub struct Said<'a> {
 /// it rewrites, or finishes. Refused with nothing written when the event is not the current
 /// choice of the decision, or a block does not depend on it. A repeat changes nothing but the
 /// time; after completion nothing at all.
-pub fn working(file: &Path, block: &str, event: u64, said: &Said, now: i64) -> Result<()> {
+pub fn working(file: &DocFile, block: &str, event: u64, said: &Said, now: i64) -> Result<()> {
     working_as(&Me::default(), file, block, event, said, now)
 }
 
 /// [`working`] for `me`; refused while another agent answers the document.
-pub fn working_as(me: &Me, file: &Path, block: &str, event: u64, said: &Said, now: i64) -> Result<()> {
-    let paths = Paths::of(file);
+pub fn working_as(me: &Me, file: &DocFile, block: &str, event: u64, said: &Said, now: i64) -> Result<()> {
     read(file)?;
-    let held = store::lock(&paths)?;
-    owner::speaks(me, &paths, &status::read(&paths))?;
+    let held = store::lock(file, now)?;
+    let paths = held.paths();
+    owner::speaks(me, paths, &status::read(paths))?;
     let doc = document(file)?;
     let log = events::read(&paths.events());
     check(&doc, &log, block, event, said.rewrite)?;
-    let s = status::read(&paths);
+    let s = status::read(paths);
     if s.progress(block, event).is_some_and(|p| p.completed.is_some()) {
         return Ok(());
     }
     if said.complete {
         return complete(&held, file, (&doc, &log), block, event, now);
     }
-    status::update(&held, &paths, |s| {
+    status::update(&held, |s| {
         let old = s.progress(block, event).cloned();
         let was = old.as_ref().and_then(|p| p.work.clone());
         let mut blocks: Vec<String> = Vec::new();
@@ -413,14 +413,13 @@ pub fn working_as(me: &Me, file: &Path, block: &str, event: u64, said: &Said, no
 /// not to be rewritten any more.
 fn complete(
     held: &Lock,
-    file: &Path,
+    file: &DocFile,
     (doc, log): (&Document, &[Event]),
     block: &str,
     event: u64,
     now: i64,
 ) -> Result<()> {
-    let paths = &Paths::of(file);
-    let s = status::read(paths);
+    let s = status::read(held.paths());
     let mut settled = Vec::new();
     let mut kept = Vec::new();
     for b in doc
@@ -445,7 +444,7 @@ fn complete(
         });
         apply_locked(held, file, op, &Because::default(), now)?;
     }
-    status::update(held, paths, |s| {
+    status::update(held, |s| {
         s.rewrites.extend(kept);
         let acked = s.progress(block, event).map_or(now, |p| p.acked);
         s.picks.insert(

@@ -4,11 +4,13 @@
 use std::path::{Path, PathBuf};
 
 use folio::host::revert;
-use folio::host::{self, Applied, Because, Event, Me, Paths, history, picks};
+use folio::host::{self, Applied, Because, DocFile, Event, Me, Paths, history, picks};
 use folio_core::{
     Action, BlockHistory, Body, Cause, CharRange, Choice, Content, ContentVersion, Document, Kind, MessageKind, Op,
     Passage, Preview, Revert, Stopped, SuggestionId, ThreadId, Writer,
 };
+
+use super::{Sandbox, sandbox};
 
 pub const NOTES: &str = "---
 folio: 1
@@ -54,7 +56,8 @@ A full disk.
 ";
 
 pub struct Notes {
-    dir: tempfile::TempDir,
+    computer: Sandbox,
+    dir: PathBuf,
 }
 
 pub fn notes() -> Notes {
@@ -79,17 +82,18 @@ pub fn words(p: &Passage) -> String {
 impl Notes {
     /// The file as an editor makes it: folio has never written it.
     pub fn new(text: &str) -> Notes {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("plan.md"), text).unwrap();
-        Notes { dir }
+        let computer = sandbox();
+        let dir = computer.path();
+        std::fs::write(dir.join("plan.md"), text).unwrap();
+        Notes { computer, dir }
     }
 
     pub fn dir(&self) -> &Path {
-        self.dir.path()
+        &self.dir
     }
 
-    pub fn file(&self) -> PathBuf {
-        self.dir.path().join("plan.md")
+    pub fn file(&self) -> DocFile {
+        self.computer.doc("plan.md")
     }
 
     pub fn paths(&self) -> Paths {
@@ -108,7 +112,7 @@ impl Notes {
         words(&Passage::of(self.doc().block(block).unwrap()))
     }
 
-    /// Everything beside the file, by name.
+    /// folio's own files about the document, by name.
     pub fn sidecars(&self) -> Vec<(String, Vec<u8>)> {
         let all = std::fs::read_dir(self.paths().dir).into_iter().flatten().flatten();
         let mut all: Vec<_> = all

@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-use crate::host::{HostError, Result};
+use crate::host::{HostError, Result, home};
 
 /// The skill, as the repository has it in `skills/folio/SKILL.md`.
 pub const SKILL: &str = include_str!("../../../skills/folio/SKILL.md");
@@ -45,12 +45,9 @@ impl Places {
             .ok_or_else(|| HostError::Usage("HOME is not set".into()))
     }
 
-    /// The project: the nearest folder up with `.git` or `.jj`, else the current folder.
-    pub fn project(&self) -> &Path {
-        self.cwd
-            .ancestors()
-            .find(|d| d.join(".git").exists() || d.join(".jj").exists())
-            .unwrap_or(&self.cwd)
+    /// The project ([`home::project`]), else the current folder.
+    pub fn project(&self) -> PathBuf {
+        home::project(&self.cwd).unwrap_or_else(|| self.cwd.clone())
     }
 
     /// The skill's folder for `agent`, in the project or (`global`) for the user.

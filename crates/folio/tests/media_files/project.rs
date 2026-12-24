@@ -7,7 +7,6 @@ use std::sync::{Arc, Mutex};
 use folio::window::media::{Disk, Kind, ProjectImages, RealDisk};
 use folio_ui::{ImageFiles, Reason};
 use rstest::rstest;
-use tempfile::TempDir;
 
 use super::*;
 
@@ -39,7 +38,7 @@ impl Disk for Seen {
 const LIMIT: u64 = 1000;
 
 /// What reading `address` gives, and what was touched for it.
-fn ask(d: &TempDir, address: &str) -> (Result<Vec<u8>, Reason>, Arc<Seen>) {
+fn ask(d: &Sandbox, address: &str) -> (Result<Vec<u8>, Reason>, Arc<Seen>) {
     let seen = Arc::new(Seen::default());
     let images = ProjectImages::over(&plan(d), seen.clone());
     let got = images.read(address, LIMIT).map(|f| f.bytes);
@@ -51,7 +50,7 @@ fn ask(d: &TempDir, address: &str) -> (Result<Vec<u8>, Reason>, Arc<Seen>) {
 }
 
 /// Nothing outside `root` was touched.
-fn kept_inside(d: &TempDir, root: &str, seen: &Seen) {
+fn kept_inside(d: &Sandbox, root: &str, seen: &Seen) {
     let root = d.path().join(root).canonicalize().unwrap();
     let out: Vec<_> = (seen.touched.lock().unwrap().iter())
         .filter(|p| !p.starts_with(&root))
@@ -61,7 +60,7 @@ fn kept_inside(d: &TempDir, root: &str, seen: &Seen) {
 }
 
 /// Files around the document, each with its own path as its bytes.
-fn filled(mark: Option<&str>) -> TempDir {
+fn filled(mark: Option<&str>) -> Sandbox {
     let d = nested(mark);
     for path in [
         "outer/secret.png",

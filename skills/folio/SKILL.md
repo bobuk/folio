@@ -27,7 +27,7 @@ Do not use it:
 ## 1. Write the file
 
 ```sh
-folio new plan.md --title "Short title" - <<'EOF'
+folio new --title "Short title" --stdin <<'EOF'
 ## Goal {#goal}
 
 What we want and why, in two or three sentences.
@@ -46,9 +46,17 @@ The database keeps one store; files are easier to diff.
 
 1. ...
 EOF
-folio check plan.md
 ```
 
+It prints the path of the file, for example `/work/app/.folio/short-title.md`. That path is
+`<file>` in every command below; quote it when it has spaces. Then check it:
+
+```sh
+folio check <file>
+```
+
+- The file goes to `.folio/` at the root of the project, or to `~/folio/` outside of one. Give a
+  path (`folio new docs/api.md ...`) only when the person or the project wants it there.
 - Every block starts at a heading with `{#id}`. Keep ids short and stable (`goal`, `p1`, `r1`).
 - A decision is a heading with `.decision` and a task list of 2 to 6 options. Mark your
   recommendation with `{rec}`.
@@ -57,21 +65,23 @@ folio check plan.md
 - Keep `{#o0001}` at the end of an option's first line when you rewrite a decision: the person's
   questions hold on to it. Do not write such ids yourself.
 - Decide yourself what can be undone and stays in the task's scope:
-  `folio pick plan.md store a` (it is written as `by=agent`; the person can change it).
+  `folio pick <file> store a` (it is written as `by=agent`; the person can change it).
 - Add `waits=` only when the decision must wait for the person: `waits=irreversible` (it
   cannot be undone), `waits=scope` (it changes what the task is) or `waits=norec` (you have
   no recommendation).
 - `depends_on=store` marks a block to rewrite when that choice changes.
-- Run `folio check plan.md` after you write; fix every error.
+- Fix every error of `folio check`.
 - Write in the person's language. folio itself writes no words of any language.
 - Never put secrets, keys or the contents of `.env` files into the file.
-- Do not commit or publish the file yourself: where it lives is the project's decision.
+- Do not commit or publish the file yourself, and change no `.gitignore` for it: that is the
+  project's decision. Folio keeps its own files outside of the project.
+- `folio list --json` finds a document made earlier: `path`, `title`, `done`, `waiting`.
 
 ## 2. Open the window and listen
 
 Keep the window and the events apart.
 
-1. Open the window as a background command: `folio open plan.md`.
+1. Open the window as a background command: `folio open <file>`.
 2. Read the events until `done`. The window tells the person whether you listen and what you
    do about each choice and question, so what you do not say, they see as silence.
 3. While the window is open, run every long command (a build, tests, a search) in the
@@ -80,7 +90,7 @@ Keep the window and the events apart.
 **Claude Code** (has the Monitor tool): watch the events under Monitor.
 
 ```
-Monitor: folio review plan.md --no-window --json
+Monitor: folio review <file> --no-window --json
 ```
 
 It prints one JSON line per event (`question`, `reply`, `instruction`, `kind_changed`,
@@ -90,7 +100,7 @@ event took its place, so do nothing for it. When the Monitor ends before `done`,
 that cursor:
 
 ```
-Monitor: folio review plan.md --no-window --json --resume <last id>
+Monitor: folio review <file> --no-window --json --resume <last id>
 ```
 
 It first prints again (`"again": true`) each choice you have not completed and each open
@@ -101,13 +111,13 @@ and unfinished choice comes.
 **An agent with no Monitor** (Codex and others): loop on `folio wait`.
 
 ```sh
-folio wait plan.md --json                      # pending questions now, or wait up to 30 s
-folio wait plan.md --since <cursor> --json     # what came after the cursor
+folio wait <file> --json                      # pending questions now, or wait up to 30 s
+folio wait <file> --since <cursor> --json     # what came after the cursor
 ```
 
 Each call returns `{"cursor": N, "events": [...]}`. Handle what came, then call it again with
 the new cursor, also when nothing came. Stop at `done`. A choice or an instruction you did not
-acknowledge, or left for two minutes, comes again (`"again": true`). `folio pending plan.md --json`
+acknowledge, or left for two minutes, comes again (`"again": true`). `folio pending <file> --json`
 lists every question that still waits and every open instruction.
 
 **So the person can call you back**: when you are gone or silent, the window can start you again in this
@@ -115,15 +125,15 @@ very conversation, if you bind the document once, right after you open it. Bind 
 this conversation, never more, and name what you must not touch:
 
 ```sh
-folio agent bind plan.md claude --conversation "$CLAUDE_CODE_SESSION_ID" --access edit
-folio agent bind plan.md codex --conversation "$CODEX_THREAD_ID" --access edit
+folio agent bind <file> claude --conversation "$CLAUDE_CODE_SESSION_ID" --access edit
+folio agent bind <file> codex --conversation "$CODEX_THREAD_ID" --access edit
 ```
 
 - Run it in the folder you work in. Claude Code: `--access read` when you may only read; one
   `--deny "Read(private/**)"` for each limit of this session that is not in its settings.
 - Never guess the id or take the latest one. When the variable is empty and you do not know the id, leave
   `--conversation` out: the person is asked to begin a new one.
-- Another agent: `folio agent bind plan.md other --name NAME --program PATH --access read`, only for a
+- Another agent: `folio agent bind <file> other --name NAME --program PATH --access read`, only for a
   program that speaks folio's call protocol (docs/commands.md).
 - When it is refused, tell the person why in the chat and go on: they can copy the request by hand.
 - The person allows the start themselves in the window. Never bind another agent or a wider right to
@@ -134,7 +144,7 @@ document: stop listening and write nothing more. When they ask you to go on late
 first (`folio wait`): what has an answer needs no other.
 
 **When you are the called agent** (`FOLIO_RUN` is set), the request says what to do: take the queue
-once with `folio wait plan.md --json`, do sections 3 to 5, and end your turn. The window is open already,
+once with `folio wait <file> --json`, do sections 3 to 5, and end your turn. The window is open already,
 folio watches the document and calls you again. A command that says the call is over: stop at once.
 
 ## 3. Answer each question
@@ -142,9 +152,9 @@ folio watches the document and calls you again. A command that says the call is 
 For every `question` event, and a `reply` with `"kind": "question"`, in this order:
 
 ```sh
-folio working plan.md --to t0001.1 --note "reads src/store.rs"   # at once: the window shows it
+folio working <file> --to t0001.1 --note "reads src/store.rs"   # at once: the window shows it
 # read the code you need
-folio answer plan.md --to t0001.1 "Short answer, in the person's language."
+folio answer <file> --to t0001.1 "Short answer, in the person's language."
 ```
 
 - Answer briefly, in the person's language; they read on while you work.
@@ -152,19 +162,19 @@ folio answer plan.md --to t0001.1 "Short answer, in the person's language."
   `option_text`, `own`, `reason`), the `option` (an id) and `part_text`: answer about those words, also
   when nobody chose that option; `block_text` has only the current answer.
 - When the text of the plan should change, change it, do not only explain:
-  - `folio suggest plan.md --to t0001.1 --base <version> "new words for the quote"`: the
+  - `folio suggest <file> --to t0001.1 --base <version> "new words for the quote"`: the
     person accepts or rejects it;
-  - or rewrite a block you wrote: `folio revise plan.md steps --base <version> -` with the
+  - or rewrite a block you wrote: `folio revise <file> steps --base <version> -` with the
     new body on stdin.
-  - Take out a block you wrote when nothing needs it: `folio remove plan.md old --base <version>`.
+  - Take out a block you wrote when nothing needs it: `folio remove <file> old --base <version>`.
     It is refused while a thread or a `depends_on` points at the block.
-  - The version is in the event (`version`) or in `folio show plan.md --json` (`versions`).
+  - The version is in the event (`version`) or in `folio show <file> --json` (`versions`).
 - A thread follows its words when you change or move them; `block` in the event is where they are now.
   Change the words of an open question only when the answer asks for it, and keep them recognizable: when they
   are gone or stand in several places, the person must choose the place by hand, and nobody can accept a
   suggestion there. A suggestion made before its thread went to another block is stale: make a new one.
 - Exit 5: the block changed meanwhile. Read it again (`folio show`) and redo on the new
-  version. Exit 4 after Done: the result stands; `folio result plan.md --json` has it.
+  version. Exit 4 after Done: the result stands; `folio result <file> --json` has it.
 
 ### Say why you change a block
 
@@ -172,9 +182,9 @@ The window shows the person each block you changed since they read it, old words
 with `revise`, `add` and `remove`, when there is a reason they know:
 
 ```sh
-folio revise plan.md steps --base <version> - --reason-decision store --reason-choice b
-folio add plan.md risks --after steps "Large files are slow." --reason-message t0002.1
-folio remove plan.md old --base <version> --reason "The import comes later"
+folio revise <file> steps --base <version> - --reason-decision store --reason-choice b
+folio add <file> risks --after steps "Large files are slow." --reason-message t0002.1
+folio remove <file> old --base <version> --reason "The import comes later"
 ```
 
 - `--reason-decision` with `--reason-choice` (the label, id or number of the chosen option, or `own`): the
@@ -189,9 +199,9 @@ An event with `"kind": "instruction"` and `"state": "open"` (`instruction`, or `
 the person made an earlier message one) asks for work, not for an answer. In this order:
 
 ```sh
-folio working plan.md --to t0002.1 --note "adds the test"        # at once
+folio working <file> --to t0002.1 --note "adds the test"        # at once
 # do the work: change the code, run what checks it; revise the plan where it must say so
-folio report plan.md --to t0002.1 --activation 1 "Added tests/old.rs; it passes."
+folio report <file> --to t0002.1 --activation 1 "Added tests/old.rs; it passes."
 ```
 
 - Do the work first, then report. Never report what you plan to do. The report names the
@@ -199,7 +209,7 @@ folio report plan.md --to t0002.1 --activation 1 "Added tests/old.rs; it passes.
 - When you cannot do it, say so with the reason, and do not leave it silent:
 
   ```sh
-  folio report plan.md --to t0002.1 --activation 1 --not-performed "The old format has no version to test."
+  folio report <file> --to t0002.1 --activation 1 --not-performed "The old format has no version to test."
   ```
 
 - `--activation` is the `activation` of the event. Only this report completes an instruction: an
@@ -208,7 +218,7 @@ folio report plan.md --to t0002.1 --activation 1 "Added tests/old.rs; it passes.
 - An instruction in a closed thread is still work. Report there; it does not open the thread.
 - `withdrawn`: the person took it back. Stop the work and do not report. When it waits as a
   question then, answer it.
-- Exit 5: the person withdrew it or gave it again. Read `folio pending plan.md --json` and go by the
+- Exit 5: the person withdrew it or gave it again. Read `folio pending <file> --json` and go by the
   `activation` there. The same report again is safe; another one on a finished instruction is exit 4.
 - Never change the kind of a message (`folio kind`): only the person does.
 
@@ -219,10 +229,10 @@ your option confirmed. `block` is the decision, `text` the answer, `rewrite` the
 must follow it. For every `pick`, in this order:
 
 ```sh
-folio working plan.md --block store --event 7                    # at once, for every pick
-folio working plan.md --block store --event 7 --rewrite steps    # only what you really rewrite
-folio revise plan.md steps --base <version> - --reason-decision store --reason-choice b   # each block
-folio working plan.md --block store --event 7 --complete         # always, also with no edits
+folio working <file> --block store --event 7                    # at once, for every pick
+folio working <file> --block store --event 7 --rewrite steps    # only what you really rewrite
+folio revise <file> steps --base <version> - --reason-decision store --reason-choice b   # each block
+folio working <file> --block store --event 7 --complete         # always, also with no edits
 ```
 
 - Acknowledge first, before you think: reading the event does not tell the person that you
@@ -237,6 +247,9 @@ folio working plan.md --block store --event 7 --complete         # always, also 
 - After a restart, or when you are asked to go on: read the events again (section 2) and take
   every choice, question and instruction that comes, those with `"again": true` too.
 
+- When a command says on stderr that folio's files stay next to the document, an older folio still
+  uses it. Nothing is lost and you go on as usual; tell the person to close the old window.
+
 ### When the person restores or undoes
 
 `restore`: the person put back an earlier version of `block`. `undo`: they took back what they did in event
@@ -244,7 +257,7 @@ folio working plan.md --block store --event 7 --complete         # always, also 
 
 1. Stop the work you do for the event in `undoes`, and for the words that are gone. A command for it is
    refused (exit 5).
-2. Read the document as it is now: `folio show plan.md --json`. What you remember, and any version you
+2. Read the document as it is now: `folio show <file> --json`. What you remember, and any version you
    noted, is old. `block_text` and `version` in the event are the block after it.
 3. On a decision it is a choice like a `pick`: acknowledge it, rewrite, and complete it with the `id` of this
    event, as above. Take the answer from the document, not from an earlier event.
@@ -274,7 +287,7 @@ folio working plan.md --block store --event 7 --complete         # always, also 
 The person presses «Done»; you get the `done` event. Read the result:
 
 ```sh
-folio result plan.md --json
+folio result <file> --json
 ```
 
 It has the chosen options, the accepted and rejected suggestions, the open threads, and two lists
@@ -293,14 +306,14 @@ The window may stay open after Done: there the person turns the steps into tasks
 in a Markdown file. Do not wait for it and do not close it. You can only read what they made:
 
 ```sh
-folio tasks plan.md --json
+folio tasks <file> --json
 ```
 
 Each task has its `state`: `created` with a `link`, `failed` with an `error`, or `unresolved` when nobody
 knows yet. Only the person's press in the window creates a task: no option does, so do not look
 for one. Do not copy the tasks to CM, GitHub or a file yourself unless the person asks you in the
 chat, and never write a `folio-task` mark. To help, say what failed and that **Tasks** in the window
-(or `folio tasks plan.md`) opens the preview again.
+(or `folio tasks <file>`) opens the preview again.
 
 So that the steps become good tasks, write them as a list in a block with the id `steps` (or the class
 `.steps`), one piece of work in each item, and put a block after another one with `depends_on`.

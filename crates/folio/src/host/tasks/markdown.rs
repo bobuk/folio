@@ -8,7 +8,7 @@ use folio_core::markdown::parse;
 use folio_core::tasks::{Made, Payload, Relations, Report, Unavailable};
 
 use super::{Entry, Seen, SendError};
-use crate::host::store::{self, Paths};
+use crate::host::{DocFile, now, store};
 
 /// Why a file cannot take tasks: a key of the window's words.
 fn fault(document: &Path, file: &Path) -> Option<&'static str> {
@@ -147,13 +147,14 @@ fn made(named: &str, mark: &str) -> Made {
 
 /// Writes one entry: the file is whole at every moment, and one that changed meanwhile is read
 /// again, never written over.
-pub fn send(document: &Path, named: &str, key: &str, title: Option<&str>, p: &Payload) -> Result<Made, SendError> {
+pub fn send(document: &DocFile, named: &str, key: &str, title: Option<&str>, p: &Payload) -> Result<Made, SendError> {
     let file = at(document, named);
     if fault(document, &file).is_some() {
         return Err(SendError::Never("the file cannot take tasks".into()));
     }
     let never = |e: String| SendError::Never(e);
-    let _held = store::lock(&Paths::of(&file)).map_err(|e| never(e.to_string()))?;
+    let held = document.home().doc(&file).and_then(|f| store::lock(&f, now()));
+    let _held = held.map_err(|e| never(e.to_string()))?;
     for _ in 0..5 {
         let src = read(&file).map_err(never)?;
         let out = insert(&src, key, title, p);

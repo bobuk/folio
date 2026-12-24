@@ -45,7 +45,7 @@ person can open a standalone file in a plain editor and lose nothing at the agen
   document (`Host::tasks`, a `TaskDesk`; §9): by default there is none, and the window is as it was. A host
   may turn on code, diagrams and images (`Host::code_media`) and give the image files of its document
   (`Host::image_files`, an `ImageFiles`; §7): by default neither, and the window is as it was, to the pixel.
-- `folio`: the binary: CLI and the window, the file host, the question queue (§5).
+- `folio`: the binary: CLI and the window, the file host, the list of documents, the question queue (§5).
 
 CM keeps its own: `RequestId`, the TicketPlan, Tickets and Runs, SQLite history, auto-accept with undo,
 the Analyst's rights. CM stores `CmDraft { document, request, plan, lifecycle }` and its op log in one
@@ -248,27 +248,53 @@ a> Потому что так им можно пользоваться и вне
 
 ## 4. Writes and conflicts
 
-- **Cooperating writers** (the window, the CLI, CM): an exclusive lock (`<file>.lock`, flock), read, check
+- **Where a document goes.** Exactly where FILE says; `folio new` with no FILE makes it in `.folio/` at the
+  root of the project (the nearest folder up with `.git`, a folder or a worktree's file, or `.jj`), outside of
+  a project in `~/folio/`, and prints the path. The name comes from the title: letters and digits of any
+  language in lower case, the rest as `-`; `plan.md` with no title; the first free number when it is taken
+  (`plan-2.md`). Nothing is overwritten without `--force`.
+- **Folio's own files** (its state) are in one folder of the person's: `~/Library/Application Support/folio/`
+  on macOS, else `$XDG_STATE_HOME/folio/` or `~/.local/state/folio/`. Never in the project: there only the
+  Markdown stays, and folio changes no ignore file, index or history. Never in the current folder: with no
+  `HOME` a command that needs them is an error. A folder that a repository holds is passed over for the other
+  of these; with none left it is an error before any write, and `XDG_STATE_HOME` names a safe one. In it:
+  - `catalog.json` and `catalog.lock`: the list of documents (below);
+  - `documents/<key>/` for each document, the key being a hash of its normalized full path with the
+    extension: `lock`, `base`, `events`, `status.json`, `unfinished.json` (§7), `changes.json` and `history`
+    (below), `tasks.json` and `tasks.lock` (§9), `conflict-<time>.md`, and `record.json` (which document it is,
+    and which files are in use);
+  - `calls/<key>/` for a document with an agent the person can call (§5.1): what may be started, and its runs;
+  - `running/<pid>`: locked by each running folio of this version.
+- **The list** stays on this computer. A document comes in when `new`, `fmt`, `open` or any other command
+  worked on it, once for a path; each use of a project also finds the documents in its `.folio/` and in
+  `~/folio/`. Nothing searches the disk. Three groups: unfinished and done (changed last first), recent (all,
+  opened last first; ones nobody opened come last). Only `new`, a conversion by `fmt`, `open`, `review` with
+  its window and a choice in the list count as opening; reading, polling and status do not. Search is a part
+  of the title (of the file's name when it has none) in any case. A row is read from the document: `state`,
+  the decisions of readiness that wait, the time of the Markdown, and the watcher of §5. A document that is
+  gone keeps its last title, state and path until the person forgets it, which removes only the row; one that
+  does not read says why and hides no other.
+- **Cooperating writers** (the window, the CLI, CM): an exclusive lock (`lock` of the state, flock), read, check
   the op's preconditions, apply, write a temp file, fsync, rename. Every op carries preconditions:
   `revise`/`suggest`/`remove` the block's content_version; `pick` the decision's content_version; `accept` the
   suggestion's id and base; `answer` the question message id it answers (`re=`); a repeated answer to
   the same message with the same text is a no-op (idempotent); `report` the message id and the activation.
   A failed precondition is exit 5 with the
   current version, and nothing is written.
-- **A plain editor** ignores the lock. folio keeps the last version it wrote or read (`.folio/<name>.base`, next to
-  the file, git-ignored by `folio new`). When the file on disk differs from it, the next op first merges three ways
-  (base, disk, the op's result) by blocks and thread messages; a clash keeps both versions (the disk one wins, folio's
-  lands in `.folio/<name>.conflict-<time>.md`) and the window says so. A thread's place merges apart from its messages
+- **A plain editor** ignores the lock. folio keeps the last version it wrote or read (`base` of the state). When
+  the file on disk differs from it, the next op first merges three ways (base, disk, the op's result) by blocks
+  and thread messages; a clash keeps both versions (the disk one wins, folio's lands in `conflict-<time>.md`
+  of the state) and the window says so. A thread's place merges apart from its messages
   and state, so a move and a reply made at the same time both stay. Kinds and states merge with their message: two
   different changes of one message are a clash, and a file whose state lost what folio's last version said is one too,
   so a report never goes in silence. Limit, said plainly: an editor that saves an old copy over a newer file can lose
   what was written in between; folio sees it and keeps the lost part in the conflict file, but cannot stop it.
 - **`remove`** is checked on the file as it is on the disk, edits by hand included: a question or a
   `depends_on` that somebody wrote there meanwhile refuses it. A thread counts at the block its words are in now.
-- **What the agent changed and the person has not read** (§7) is in `.folio/<file>.changes.json`, apart from
-  the merge base, with the file's whole name. It is written under the document's lock, after the document,
-  and only for what was really written: a refused op, a stale one, a repeat and a clash that kept the disk's
-  version leave nothing; of a merge that took a part, that part.
+- **What the agent changed and the person has not read** (§7) is in `changes.json` of the state, apart from
+  the merge base. It is written under the document's lock, after the document, and only for what was really
+  written: a refused op, a stale one, a repeat and a clash that kept the disk's version leave nothing; of a
+  merge that took a part, that part.
   - Each block stands there once, against the words the person read last. More edits keep these words; an edit
     back to them, or the removal of an added block nobody read, takes the block off. A removed block keeps its
     words and its place.
@@ -283,7 +309,7 @@ a> Потому что так им можно пользоваться и вне
     the agent acknowledged stay as they were.
   - A document with no such file has no changes. A file this folio cannot read is never written over: the
     agent's edit goes through, the command warns, and the window says so. No history of reading is kept.
-- **The history of a block** is in `.folio/<name>.history`, apart from what is read and unread: reading a change
+- **The history of a block** is in `history` of the state, apart from what is read and unread: reading a change
   never takes a version away, and looking at a version reads no change.
   - JSON lines, one whole version each: its number, block, time, writer, cause, the agent's reasons, and the words
     (`Passage`). No version needs another one to be read or restored.
@@ -304,15 +330,39 @@ a> Потому что так им можно пользоваться и вне
 - **Restore and undo** (§2) are previewed with no write, then done under the lock: the preview is made again on
   the file as it is, and when it differs from the one the person saw, nothing is written and they see the new
   one. The op then goes the way of all ops, with the three-way merge and the conflict file above.
-- **Unfinished input** (§7) is in `.folio/<file>.unfinished.json`, with the file's whole name. It is the
-  window's own note: no command reads it, no event says it, and typing changes neither the document nor
+- **Files of folio 0.1.0** are next to the document: `<file>.lock` and `.folio/<stem>.base`, `.events`,
+  `.status.json`, `.conflict-*.md`; builds after it add `.folio/<stem>.history` and `.folio/<file>.unfinished.json`,
+  `.changes.json`, `.tasks.json`, `.tasks.lock`. An older window or agent knows only these, and holds the lock
+  only while it writes, so a free lock does not say that it is gone. The first writer of this version takes both
+  locks and moves the files when no older folio runs on the document (the list of processes: a `folio` that was
+  started on this very file, less those in `running/`) and none left a sign for two minutes (an agent's `wait`
+  loop has gaps with no process). Else, or when this cannot be told, the old files stay the only ones in use for
+  everyone, the command says why on stderr, and later writers try again: a reader with each heartbeat, an open
+  window every 30 seconds.
+  - The move copies the files, reads the copies again, switches by one write of `record.json`, then removes
+    what it copied. Broken off anywhere it goes on at the next write with nothing twice. The Markdown is not
+    touched; event ids, cursors, choices, status and every conflict copy stay as they were.
+  - Two sets that went different ways are never mixed: the log that goes on from the other stays in use, else
+    the own one; the other set goes into `divergent-<time>/` of the state, and the command and the window say so.
+    What only one set has is in use, whichever log is. Unfinished input follows no log: the words of both sets
+    come together, place by place; only when both have other words for one place, the own ones stay in use and
+    the other set is kept aside as above. Of two histories the one that goes on from the other stays in use. Two
+    versions of `changes.json` or `tasks.json` do not mix: one that both sets had gives way to the other, else the
+    other set is kept aside; a task it sent is found at the destination by its mark (§9).
+  - Documents that shared a stem (`plan.md`, `plan.txt`) each take a copy; the last one removes the files.
+  - Limits: a window idle for over two minutes on another computer or in another container is not seen; a
+    folio of 0.1.0 started after the move begins files of its own, which are taken over when it ends.
+- **A new kind of file about a document** is one more name in `Service`; `Paths::place` alone says where it is,
+  and the move above takes it with the others.
+- **Unfinished input** (§7) is `unfinished.json` of the state. It is the window's own note: no command reads
+  it, no event says it, and typing changes neither the document nor
   the event log. Each change is made under the document's lock on what the file holds now, and written
   whole as above. A file that this folio cannot read, or that has a part it does not know, is never
   written over: the window says so, and the words stay in the window alone. A record goes after its op is
   written; a kill between the two leaves words that were already sent, and nothing sends them again.
-- **Tasks** (§9) are in `.folio/<file>.tasks.json`: the person's edits, the destination and what came of
+- **Tasks** (§9) are in `tasks.json` of the state: the person's edits, the destination and what came of
   every send. The same rules hold: under the document's lock, whole or not at all, never over a file this
-  folio does not know. `.folio/<file>.tasks.lock` is held by the window that creates.
+  folio does not know. `tasks.lock` there is held by the window that creates.
 
 ## 5. The agent's side: a question queue
 
@@ -340,7 +390,7 @@ pending too, in an open or a closed thread, until a report, a withdrawal or Done
   instruction became a question), `pick`,
   `accepted`, `rejected`, `closed`, `edited` (a block changed, or the person took it out), `restore`, `undo`
   (below), `done`. Each has an id; the cursor is the last id seen. Events come from the
-  document (for questions) and an append-only event log next to it (`.folio/<name>.events`, written by the
+  document (for questions) and an append-only event log (`events` of its state, §4, written by the
   cooperating writers), not from diffs of saves.
 - Every choice of the person is its own `pick` event, logged when it is made: another option, an own
   answer, or the option the agent proposed, confirmed. `rewrite` in it lists the blocks it asks to rewrite
@@ -368,9 +418,9 @@ pending too, in an open or a closed thread, until a report, a withdrawal or Done
   --activation N [--not-performed] TEXT|-` — the agent reports, after the work.
 - `folio answer FILE --to MSG TEXT|-`, `folio suggest FILE --to MSG --base V TEXT|-`, `folio revise`,
   `folio add`, `folio remove`, `folio pick`, `folio accept|reject|close|reopen`, `folio done` — each with its precondition.
-- **Live status, not fake streaming.** It is in `.folio/<name>.status.json`, never in the Markdown file:
-  the window watches it, and every writer changes it under the document's lock. Its parts say different
-  things, and none stands for another:
+- **Live status, not fake streaming.** It is in `status.json` of the document's state (§4), never in the
+  Markdown file: the window watches it, and every writer changes it under the document's lock. Its parts say
+  different things, and none stands for another:
   - `watcher` (`since`, `at`, `stopped`): a `wait` or `review` runs; a heartbeat every 10 seconds. An
     orderly end of `review` before Done (its window closed, SIGTERM, SIGINT, SIGHUP, its reader gone) sets
     `stopped`; a heartbeat older than 2 minutes means the same.
@@ -411,7 +461,8 @@ pending too, in an open or a closed thread, until a report, a withdrawal or Done
   so is a report. The same `instructions` and `inherited` are in `folio result`, the `done` event and the
   last line of `review`; the agent takes what remains from there as its work, and the document stays as it is.
 - The agent skill is one file, `skills/folio/SKILL.md` (Claude Code's skill format: front matter
-  `name: folio` and a description of when to use it), built into the binary; `folio skill` prints
+  `name: folio` and a description of when to use it), built into the binary; its examples use the path that
+  `folio new` printed; `folio skill` prints
   exactly it. It says when to take folio (a plan or decisions the person should read, or when the person
   asks to open or discuss a document; not for a yes/no or a two-way choice, not for code review, never
   where no person is), how to write the file, the window and the events apart (`folio open` in the
@@ -444,14 +495,16 @@ and Linux; `docs/commands.md` has the commands, the call protocol, the limits of
 - **Consent** is to a mark of the document, the agent, the program with its file, the folder, the rights and
   the variables. Any other mark asks again. It is checked at the call and before every start of the
   program. The conversation is not in it: a new one has the same rights, and is a question of its own.
-- **Where it is.** In the user's state folder, one folder per document by its real path, 0700, files 0600.
-  Neither the Markdown nor `.folio/` has a part in it: files that travel with a document cannot name a
+- **Where it is.** In `calls/<key>/` among folio's own files (§4), 0700, files 0600, apart from what else folio
+  keeps of the document. Neither the Markdown nor `.folio/` has a part in it: files that travel with a document cannot name a
   program or allow one. A record of another document, user or version, with unknown keys, or a link, is not
   used. No output of the agent and no value of a variable is written anywhere.
 - **Limits** are arguments of every start, not words to the agent (`host/limits.rs`, `host/launch.rs`). A
   limit with no such argument, or one of the agent's own settings that the start would lose, refuses the
   call. The settings of the agent and the project are read only to take rights away. An agent whose first
-  words show other rights is ended.
+  words show other rights is ended. A sandbox that keeps the agent in its folder also lets it write
+  `documents/<key>/` of this one document, or its answers could not be kept; never `calls/`. The list of
+  documents is not for it: its commands leave it alone.
 - **The run** is a process of its own, `folio agent serve` (hidden), so it outlives the window. It holds
   `run.lock` while it lives: no process id is trusted, and a run whose lock is free is over. It starts the
   agent on what waits, sees it to its end, and between two starts watches the document itself. A window
@@ -490,6 +543,14 @@ and Linux; `docs/commands.md` has the commands, the call protocol, the limits of
 
 ## 7. The window (folio-ui)
 
+- **The list.** `folio` with no command opens a window with the documents of §4, the unfinished ones first; the
+  other groups, and a search by title. A row has the title (or the file's name), the full path, when the
+  Markdown changed, how many decisions wait and whether an agent listens. A press opens the document in its
+  own window; a document that is gone says so and leaves the list with one press. The window asks its host
+  again each second. The host gives the list: `Host::documents` (rows for a group and a search, in order),
+  `open_document`, `forget_document`; `folio_ui::run_list` draws it. A host that gives none (CM) has no list,
+  and its window is as before. `folio list [--group open|recent|done] [--search TEXT] [--json]` prints the same
+  rows, also in a build with no window, where `folio` alone prints the unfinished ones.
 - One window per document. Rendered Markdown block by block; decisions as option rows (pick by click; the
   recommended one marked; waiting ones highlighted); threads under their block, closed ones folded.
 - **Threads beside their words** (`Host::threads_beside`, off by default, on in the file host). In a wide page an open

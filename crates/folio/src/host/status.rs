@@ -1,5 +1,5 @@
-//! The agent's live status (SPEC §5), never in the document: `.folio/<name>.status.json`,
-//! which the window watches. It keeps five things apart, because one says nothing about the
+//! The agent's live status (SPEC §5), never in the document: `status.json` in the document's
+//! state, which the window watches. It keeps five things apart, because one says nothing about the
 //! next: a reader runs (`watcher`), it was handed an event (`delivered`), the agent said it
 //! saw that very event (`acked`, [`Progress::acked`]), it works on it now (`working`,
 //! [`Progress::work`]), it finished with it ([`Progress::completed`]).
@@ -12,9 +12,12 @@ use std::io;
 
 use serde::{Deserialize, Serialize};
 
+use super::Result;
+use super::home::DocFile;
+
 use super::events::{Event, EventKind};
 use super::owner::Owner;
-use super::store::{Lock, Paths, lock, write_atomic};
+use super::store::{Lock, Paths, lock, steady, write_atomic};
 use folio_core::MessageId;
 
 /// How long a heartbeat or a `working` call counts, in seconds.
@@ -106,6 +109,31 @@ impl Status {
         self.picks.get(block).filter(|p| p.event == event)
     }
 
+    /// Somebody reads the events of the document at `now`: a `wait` or `review` runs, did not
+    /// stop, and its last heartbeat counts.
+    pub fn listening(&self, now: i64) -> bool {
+        self.watcher.as_ref().is_some_and(|w| !w.stopped && now - w.at < FRESH)
+    }
+
+    /// Every time in it at which somebody used the document.
+    pub(super) fn times(&self) -> Vec<i64> {
+        let work = self.picks.values().filter_map(|p| p.work.as_ref());
+        self.watcher
+            .iter()
+            .map(|w| w.at)
+            .chain(self.active)
+            .chain(self.last_seen)
+            .chain(self.working.values().map(|w| w.at))
+            .chain(work.map(|w| w.at))
+            .collect()
+    }
+
+    /// The agent said something about an event, or a block waits for a rewrite.
+    pub(super) fn has_words(&self) -> bool {
+        let picks = self.picks.is_empty() && self.past.is_empty();
+        !(self.acked.is_empty() && self.working.is_empty() && picks && self.rewrites.is_empty())
+    }
+
     /// What the agent said about choice `event` of `block`, also when it is not the current one.
     pub fn said_about(&self, block: &str, event: u64) -> Option<&Progress> {
         let past = || self.past.iter().find(|p| p.event == event);
@@ -151,31 +179,39 @@ pub fn read(paths: &Paths) -> Status {
     s
 }
 
+/// The status where it is in use now.
+pub fn of(doc: &DocFile) -> Status {
+    steady(doc, read)
+}
+
 /// Reads the status, changes it and writes it whole when it differs. The lock is the
 /// document's: two writers never lose each other's change.
-pub fn update(_held: &Lock, paths: &Paths, change: impl FnOnce(&mut Status)) -> io::Result<()> {
-    let mut s = read(paths);
+pub fn update(held: &Lock, change: impl FnOnce(&mut Status)) -> io::Result<()> {
+    let mut s = read(held.paths());
     let before = s.clone();
     change(&mut s);
     if s == before {
         return Ok(());
     }
-    write_atomic(&paths.status(), serde_json::to_string_pretty(&s).unwrap_or_default())
+    write_atomic(
+        &held.paths().status(),
+        serde_json::to_string_pretty(&s).unwrap_or_default(),
+    )
 }
 
 /// A reader polls at `now`; `start` when it has just begun. Takes the lock only when a
 /// heartbeat is due.
-pub fn heartbeat(paths: &Paths, now: i64, start: bool) -> io::Result<()> {
+pub fn heartbeat(doc: &DocFile, now: i64, start: bool) -> Result<()> {
     let due = |s: &Status| {
         s.watcher
             .as_ref()
             .is_none_or(|w| start || w.stopped || now - w.at >= BEAT || now < w.at)
     };
-    if !due(&read(paths)) {
+    if !due(&of(doc)) {
         return Ok(());
     }
-    let held = lock(paths)?;
-    update(&held, paths, |s| {
+    let held = lock(doc, now)?;
+    update(&held, |s| {
         let since = match &s.watcher {
             Some(w) if !start && !w.stopped && now - w.at < FRESH => w.since.min(now),
             _ => now,
@@ -185,30 +221,33 @@ pub fn heartbeat(paths: &Paths, now: i64, start: bool) -> io::Result<()> {
             at: now,
             stopped: false,
         });
-    })
+    })?;
+    Ok(())
 }
 
 /// The reader ended in order. Another one that still runs takes it back at its next poll.
-pub fn stopped(paths: &Paths, now: i64) -> io::Result<()> {
-    if !paths.file.exists() {
+pub fn stopped(doc: &DocFile, now: i64) -> Result<()> {
+    if !doc.exists() {
         return Ok(());
     }
-    let held = lock(paths)?;
-    update(&held, paths, |s| {
+    let held = lock(doc, now)?;
+    update(&held, |s| {
         let since = s.watcher.as_ref().map_or(now, |w| w.since);
         s.watcher = Some(Watcher {
             since,
             at: now,
             stopped: true,
         });
-    })
+    })?;
+    Ok(())
 }
 
 /// A reader printed events up to `id`.
-pub fn delivered(paths: &Paths, id: u64) -> io::Result<()> {
-    if read(paths).delivered >= Some(id) {
+pub fn delivered(doc: &DocFile, id: u64, now: i64) -> Result<()> {
+    if of(doc).delivered >= Some(id) {
         return Ok(());
     }
-    let held = lock(paths)?;
-    update(&held, paths, |s| s.delivered = s.delivered.max(Some(id)))
+    let held = lock(doc, now)?;
+    update(&held, |s| s.delivered = s.delivered.max(Some(id)))?;
+    Ok(())
 }

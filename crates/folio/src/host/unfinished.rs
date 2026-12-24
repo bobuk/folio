@@ -1,6 +1,6 @@
-//! What the person typed in the window and did not send (SPEC §4):
-//! `.folio/<file>.unfinished.json`. It is the window's own note: no command and no event reads
-//! it, and the agent never gets it.
+//! What the person typed in the window and did not send (SPEC §4), beside the event log
+//! ([`Service::Unfinished`]). It is the window's own note: no command and no event reads it,
+//! and the agent never gets it.
 //!
 //! Every change is made under the document's lock on what the file holds now, and written whole.
 //! A file that this folio cannot read (damaged, or of a newer folio) is never written over.
@@ -15,8 +15,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 pub use super::store::Fault;
-use super::store::{Paths, lock, write_atomic_by};
-use super::{Result, unknown};
+use super::store::{Service, lock_as_it_is, steady, write_atomic_by};
+use super::{DocFile, Result, now, unknown};
 
 /// The version of the file.
 const VERSION: u32 = 1;
@@ -94,14 +94,14 @@ impl From<Item> for Unfinished {
 /// The unfinished input of one document.
 #[derive(Clone)]
 pub struct Shelf {
-    paths: Paths,
+    doc: DocFile,
     fault: Option<Fault>,
 }
 
 impl Shelf {
-    pub fn of(file: &Path) -> Shelf {
+    pub fn of(doc: &DocFile) -> Shelf {
         Shelf {
-            paths: Paths::of(file),
+            doc: doc.clone(),
             fault: None,
         }
     }
@@ -113,22 +113,25 @@ impl Shelf {
 
     /// Everything kept, in the order it was begun; nothing when there is no file.
     pub fn read(&self) -> Result<Vec<Unfinished>> {
-        let path = self.paths.unfinished();
-        let text = match fs::read_to_string(&path) {
+        steady(&self.doc, |p| Shelf::read_at(&p.place(Service::Unfinished)))
+    }
+
+    fn read_at(path: &Path) -> Result<Vec<Unfinished>> {
+        let text = match fs::read_to_string(path) {
             Ok(t) => t,
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
             Err(e) if e.kind() != io::ErrorKind::InvalidData => return Err(e.into()),
-            Err(e) => return Err(unknown(&path, &e.to_string())),
+            Err(e) => return Err(unknown(path, &e.to_string())),
         };
-        let value: Value = serde_json::from_str(&text).map_err(|e| unknown(&path, &e.to_string()))?;
+        let value: Value = serde_json::from_str(&text).map_err(|e| unknown(path, &e.to_string()))?;
         let version = &value["folio_unfinished"];
         if *version != VERSION {
-            return Err(unknown(&path, &format!("its version is {version}")));
+            return Err(unknown(path, &format!("its version is {version}")));
         }
-        let notes = Notes::deserialize(&value).map_err(|e| unknown(&path, &e.to_string()))?;
+        let notes = Notes::deserialize(&value).map_err(|e| unknown(path, &e.to_string()))?;
         // The next write would lose what is not in `Notes`.
         if serde_json::to_value(&notes).ok() != Some(value) {
-            return Err(unknown(&path, "it has parts this folio does not know"));
+            return Err(unknown(path, "it has parts this folio does not know"));
         }
         Ok(notes.items.into_iter().map(Unfinished::from).collect())
     }
@@ -147,8 +150,9 @@ impl Shelf {
     }
 
     fn change(&self, f: impl FnOnce(&mut Vec<Unfinished>)) -> Result<()> {
-        let _held = lock(&self.paths)?;
-        let mut all = self.read()?;
+        let held = lock_as_it_is(&self.doc, now())?;
+        let path = held.paths().place(Service::Unfinished);
+        let mut all = Shelf::read_at(&path)?;
         let before = all.clone();
         f(&mut all);
         if all == before {
@@ -160,6 +164,6 @@ impl Shelf {
         };
         let text = serde_json::to_string_pretty(&notes).map_err(io::Error::other)?;
         let go_on = |s| self.fault.as_ref().map_or(Ok(()), |f| f(s));
-        Ok(write_atomic_by(&self.paths.unfinished(), &text, &go_on)?)
+        Ok(write_atomic_by(&path, text, &go_on)?)
     }
 }

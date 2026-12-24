@@ -50,8 +50,8 @@ fn clock() -> i64 {
     1_000_000
 }
 
-fn window(d: &TempDir) -> Win {
-    let host = FileHost::new(&d.path().join("plan.md"));
+fn window(d: &Sandbox) -> Win {
+    let host = FileHost::new(&d.doc("plan.md"));
     let options = Options {
         lang: Lang::En,
         ..Options::default()
@@ -128,8 +128,8 @@ impl Win {
     }
 }
 
-fn read(d: &TempDir) -> Document {
-    folio::host::read(&d.path().join("plan.md")).unwrap().doc
+fn read(d: &Sandbox) -> Document {
+    folio::host::read(&d.doc("plan.md")).unwrap().doc
 }
 
 /// The part, the option's label, the quote and its place, as the file has them.
@@ -250,7 +250,7 @@ fn an_unsent_question_on_a_part_is_kept_beside_the_file_and_opens_on_the_same_op
     w.key(Key::Text("Which ones?".into()), false);
     drop(w);
     assert_eq!(source(&d), src, "typing wrote the document");
-    let notes = std::fs::read_to_string(d.path().join(".folio/plan.md.unfinished.json")).unwrap();
+    let notes = std::fs::read_to_string(Paths::of(&d.doc("plan.md")).unfinished()).unwrap();
     let at = &json(&notes)["items"][0]["place"]["ask_part"];
     assert_eq!(
         (&at["block"], &at["words"]["option"]["label"]),
@@ -271,6 +271,6 @@ fn an_unsent_question_on_a_part_is_kept_beside_the_file_and_opens_on_the_same_op
         found(&doc, 0),
         ("option_text".into(), Some("b".into()), "notes".into(), 0)
     );
-    let notes = std::fs::read_to_string(d.path().join(".folio/plan.md.unfinished.json")).unwrap();
+    let notes = std::fs::read_to_string(Paths::of(&d.doc("plan.md")).unfinished()).unwrap();
     assert_eq!(json(&notes)["items"], serde_json::json!([]));
 }

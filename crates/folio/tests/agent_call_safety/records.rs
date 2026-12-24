@@ -38,10 +38,10 @@ fn nothing_the_agent_or_the_environment_said_is_kept_anywhere() {
         let kept = w.persisted();
         let has = |name: &str| kept.iter().any(|(p, _)| p.ends_with(name));
         assert!(has("binding.json"), "{when}: the storage was not read");
-        for name in ["consent.json", "run.json", "log.jsonl", "plan.status.json"] {
+        for name in ["consent.json", "run.json", "log.jsonl", "status.json"] {
             assert!(when == "bound" || has(name), "{when}: no {name}");
         }
-        for (path, text) in kept.iter().chain([&(w.file.clone(), w.text())]) {
+        for (path, text) in kept.iter().chain([&(w.file.to_path_buf(), w.text())]) {
             assert!(!text.contains("SENTINEL"), "{when}: {}:\n{text}", path.display());
         }
     };
@@ -140,7 +140,7 @@ fn the_records_have_only_the_fields_of_the_docs_and_the_document_has_none() {
         }
     };
     let mut names = Vec::new();
-    for (path, text) in w.persisted().iter().filter(|(p, _)| p.starts_with(w.home().path())) {
+    for (path, text) in &w.private() {
         let name = path.file_name().unwrap().to_str().unwrap().to_string();
         let lines: Vec<&str> = if name == "log.jsonl" {
             text.lines().collect()

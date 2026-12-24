@@ -18,8 +18,9 @@ pub struct Cli {
     /// kind, accept, reject, reopen, done; the agent for the rest).
     #[arg(long = "as", global = true, value_enum)]
     pub who: Option<Who>,
+    /// With none: the list of unfinished documents, in a window.
     #[command(subcommand)]
-    pub command: Command,
+    pub command: Option<Command>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
@@ -50,6 +51,13 @@ pub enum ModeArg {
     Dark,
     System,
     Inverted,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub enum GroupArg {
+    Open,
+    Recent,
+    Done,
 }
 
 /// What a message of the person asks for: an answer or work.
@@ -83,15 +91,33 @@ pub type Text = String;
 
 #[derive(Subcommand, Debug)]
 pub enum Command {
-    /// Make a new folio file; BODY (or `-` for stdin) is the Markdown after the front matter.
+    /// Make a new folio file and print its path; BODY (or `-` for stdin) is the Markdown after
+    /// the front matter. With no FILE it goes to `.folio/` at the root of the project (the
+    /// nearest folder up with `.git` or `.jj`), else to `~/folio/`, named by its title.
     New {
-        file: PathBuf,
+        file: Option<PathBuf>,
         #[arg(long)]
         title: Option<String>,
         /// Overwrite a file that exists.
-        #[arg(long)]
+        #[arg(long, requires = "file")]
         force: bool,
+        /// Read the body from stdin, also with no FILE.
+        #[arg(long, conflicts_with = "body")]
+        stdin: bool,
         body: Option<Text>,
+    },
+    /// The documents of this computer: their state, waiting decisions, whether an agent
+    /// listens, and where they are.
+    List {
+        /// open: not done, changed last first; recent: all, opened last first; done.
+        #[arg(long, value_enum, default_value_t = GroupArg::Recent)]
+        group: GroupArg,
+        /// Only titles with this text in them, in any case.
+        #[arg(long, value_name = "TEXT")]
+        search: Option<String>,
+        /// A JSON array.
+        #[arg(long)]
+        json: bool,
     },
     /// Make the file folio (front matter, id lines); with --ids also give headings ids.
     Fmt {

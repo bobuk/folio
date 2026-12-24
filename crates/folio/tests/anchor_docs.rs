@@ -5,7 +5,7 @@ mod common;
 
 use std::path::Path;
 
-use common::folio;
+use common::{folio, sandbox};
 use folio_core::lookup;
 use folio_core::markdown::parse;
 
@@ -149,9 +149,10 @@ fn the_commands_work_as_the_docs_say() {
         assert_eq!(folio_ui::texts::t(folio_ui::Lang::En, key), words);
     }
 
-    let dir = tempfile::tempdir().unwrap();
-    let plan = dir.path().join("plan.md");
-    let run = |args: &[&str]| folio(dir.path(), args, None);
+    let computer = sandbox();
+    let dir = computer.path();
+    let plan = dir.join("plan.md");
+    let run = |args: &[&str]| folio(&dir, args, None);
     std::fs::write(&plan, PLAN).unwrap();
     assert_eq!(
         run(&["ask", "plan.md", "goal", "--quote", "gets a pond", "How deep?"]).code,

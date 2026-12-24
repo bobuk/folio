@@ -169,14 +169,13 @@ fn legacy() -> String {
 fn an_old_document_with_no_agent_is_not_touched_by_a_look_or_a_binding() {
     let w = world();
     host::replace(&w.file, &legacy()).unwrap();
-    let status = w.work.join(".folio/plan.status.json");
-    std::fs::create_dir_all(status.parent().unwrap()).unwrap();
+    let status = w.file.state().join("status.json");
     let old = r#"{"watcher":{"since":1,"at":2,"stopped":true},"acked":{"t0001.1":5}}"#;
     std::fs::write(&status, old).unwrap();
     let window = FileHost::new(&w.file).with_calls(Some(w.calls()));
     assert_eq!(window.calling().unwrap().offer, Offer::Unknown);
     assert!(window.snapshot().conflict.is_none());
-    assert!(!w.home().path().exists(), "a look alone writes nothing");
+    assert!(!w.place().dir.exists(), "a look alone writes nothing");
     assert!(w.status().owner.is_none(), "a status of before reads as it did");
     w.claude("");
     assert!(matches!(window.calling().unwrap().offer, Offer::Ready { .. }));

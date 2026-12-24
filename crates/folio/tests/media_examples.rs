@@ -7,6 +7,7 @@ mod common;
 #[allow(dead_code)]
 mod example;
 
+use common::sandbox;
 use common::window::Win;
 use folio_ui::limits::*;
 use folio_ui::sample::media;
@@ -18,7 +19,7 @@ const SPEC: &str = include_str!("../../../SPEC.md");
 /// The section of docs/format.md.
 fn section() -> &'static str {
     let start = FORMAT.find("## Code, diagrams and images\n").expect("no section");
-    let end = FORMAT[start..].find("\n## Beside the file").unwrap();
+    let end = FORMAT[start..].find("\n## Folio's own files").unwrap();
     &FORMAT[start..start + end]
 }
 
@@ -31,12 +32,12 @@ fn flat(words: &str) -> String {
 fn the_example_of_the_format_is_drawn_whole() {
     let source = section().split("````markdown\n").nth(1).unwrap();
     let source = source.split("````").next().unwrap();
-    let d = tempfile::tempdir().unwrap();
+    let d = sandbox();
     std::fs::create_dir(d.path().join("images")).unwrap();
     let red = [200, 30, 30, 255].repeat(40 * 20);
     let png = rune::encode_png_rgba8(40, 20, &red).unwrap();
     std::fs::write(d.path().join("images/first screen.png"), png).unwrap();
-    let file = d.path().join("plan.md");
+    let file = d.doc("plan.md");
     std::fs::write(&file, format!("---\nfolio: 1\n---\n\n{source}")).unwrap();
     let w = Win::of_file(&file, (900.0, 3000.0));
     assert!(w.has("media-md-sync-c0-copy"));
@@ -100,8 +101,8 @@ fn every_language_of_the_format_has_colours() {
     let names: Vec<&str> = list.split('`').skip(1).step_by(2).collect();
     assert!(names.len() >= 20, "{names:?}");
     let code = "{\"a\": 12}\nselect = 1\nreturn \"x\"\n";
-    let d = tempfile::tempdir().unwrap();
-    let file = d.path().join("plan.md");
+    let d = sandbox();
+    let file = d.doc("plan.md");
     let mut blocks = String::from("---\nfolio: 1\n---\n");
     for (i, name) in names.iter().chain(&["none", ""]).enumerate() {
         blocks += &format!("\n## B {{#b{i}}}\n\n```{name}\n{code}```\n");

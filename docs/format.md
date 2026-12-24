@@ -232,14 +232,52 @@ same file gives the same answer everywhere:
   suggestion of an uncertain thread cannot be accepted before the thread has a place again.
 - Two copies of the file merge: a thread one side moved and a reply the other side wrote both stay.
 
-## Beside the file
+## Folio's own files
 
-Next to `plan.md` folio keeps `.folio/plan.base` (its last write, for the three-way merge
-with a plain editor), `.folio/plan.events` (the event log), `.folio/plan.status.json` (what
-the agent does now), `.folio/plan.md.unfinished.json`, `.folio/plan.md.changes.json` and
-`.folio/plan.md.tasks.json` (all below), `.folio/plan.history` (the earlier versions of the
-blocks, below) and conflict files; the lock is `plan.md.lock`. Nothing of the agent's status,
-and no words of the window, go into the Markdown. The status file has:
+Only the Markdown is in your project. What folio keeps about it is in one folder of yours, the
+document's state: `~/Library/Application Support/folio/documents/<key>/` on macOS, else
+`$XDG_STATE_HOME/folio/documents/<key>/` or `~/.local/state/folio/documents/<key>/`. The key is a
+hash of the full path with its extension; `record.json` there names the document.
+
+| File | What it is |
+|---|---|
+| `lock` | the lock of writers |
+| `base` | folio's last write, for the three-way merge with a plain editor |
+| `events` | the event log |
+| `status.json` | what the agent does now |
+| `unfinished.json` | what the person typed in the window and did not send |
+| `changes.json` | what the agent changed and the person has not read |
+| `history` | the earlier versions of the blocks |
+| `tasks.json` | what the person did with the tasks of the finished document |
+| `tasks.lock` | empty: held while a window creates tasks |
+| `conflict-<time>.md` | folio's version of words that changed in the file too |
+| `divergent-<time>/` | what an older folio wrote apart from these: events, versions, unsent words, changes or tasks |
+
+Folio never puts this folder into a repository: it takes the other of the places above, or
+refuses before it writes; set `XDG_STATE_HOME` to a folder outside of any repository then. A
+document you move, rename or delete leaves its state where it is, with earlier words of the
+document in it; at a new path it starts a new one.
+
+Folio 0.1.0 kept `plan.md.lock` and `.folio/plan.base`, `.folio/plan.events`,
+`.folio/plan.status.json` and `.folio/plan.conflict-<time>.md` next to `plan.md`; later builds also
+`.folio/plan.history`, `.folio/plan.md.unfinished.json`, `.folio/plan.md.changes.json`,
+`.folio/plan.md.tasks.json` and `.folio/plan.md.tasks.lock`. They move into
+the state at the first write that is safe: no older folio has the document open, and none used it
+for two minutes. Until then every version works with the old files, and the command says why they
+stay. When it cannot be told whether an older folio runs, they stay. The Markdown is not touched.
+Close old windows, and restart old agents, to let the files move.
+
+When an older folio wrote there again after the move, nothing of the two places is mixed blindly:
+
+- Of two event logs, and of two files with the versions of the blocks, the one that goes on from the
+  other stays in use. When neither does, both are kept, one of them in `divergent-<time>/`.
+- Unsent words are taken from both places, whichever log is in use: when both have words for one place
+  of the document, one stays in the window and the other is in `divergent-<time>/`.
+- Two different files of changes, or of tasks, are not put together: one stays in use and the other is in
+  `divergent-<time>/`. A task it sent is not made again: its mark at the destination tells.
+
+Nothing of the agent's status, and no words of the window, go into the Markdown. The status file
+has:
 
 | Key | What it says |
 |---|---|
@@ -255,7 +293,7 @@ and no words of the window, go into the Markdown. The status file has:
 A heartbeat or a printed event is no acknowledgement; `last_seen` of folio 0.1.0 is read as a
 heartbeat. The file may be deleted: the document and the events stay whole.
 
-`.folio/plan.md.unfinished.json` has what the person typed in the window and did not send. Only
+`unfinished.json` has what the person typed in the window and did not send. Only
 the window reads it; no command prints it. It goes from the file when it is sent or dropped.
 
 | Key | What it says |
@@ -267,7 +305,7 @@ the window reads it; no command prints it. It goes from the file when it is sent
 | `items[].name`, `source`, `start` | the block's heading, what the place said then, and the words the field opened with |
 | `items[].kind` | `instruction` when a question or a reply is one; not there for any other input |
 
-`.folio/plan.md.tasks.json` has what the person did with the tasks of the finished document. The window
+`tasks.json` has what the person did with the tasks of the finished document. The window
 writes it; `folio tasks` reads it. The document has no word of it.
 
 | Key | What it says |
@@ -280,15 +318,15 @@ writes it; `folio tasks` reads it. The document has no word of it.
 
 `sending` is written before a send. When nobody sends and it is still there, the task may exist: folio asks the
 destination before it goes on. When the file is lost, the marks at the destination still tell which tasks are
-there. `.folio/plan.md.tasks.lock` is empty: held while a window creates.
+there.
 
 folio never writes over a file it cannot read or that has keys it does not know: move it away
-and folio starts a new one. These are words the person has not sent to anybody: keep `.folio/`
-out of the repository (`folio new` adds it to a `.gitignore` at the root, when there is one).
+and folio starts a new one. These are words the person has not sent to anybody: they are never in
+the project, except while an older folio still uses the files next to the document.
 
 ### What the agent changed
 
-`.folio/plan.md.changes.json` has the blocks the agent changed and the person has not read. **It holds
+`changes.json` has the blocks the agent changed and the person has not read. **It holds
 earlier words of the document**: what the block said when the person read it last, also of a removed
 block. A block goes from the file when its change is read, or when it says again what it said.
 
@@ -304,13 +342,13 @@ block. A block goes from the file when its change is read, or when it says again
 | `items[].edit` | the number of the agent's last edit of this block |
 
 Only the window shows it, and no command prints it. The file may be deleted: then nothing is marked until
-the agent's next edit. As with the unfinished words, folio never writes over a file it cannot read, and
-`.folio/` should stay out of the repository. A document that has no such file starts with no changes.
+the agent's next edit. As with the unfinished words, folio never writes over a file it cannot read. A
+document that has no such file starts with no changes.
 
 ### The history of the blocks
 
-`.folio/plan.history` has the versions of each block that ever changed. **It holds earlier words of the
-document**, also those you took out: `.folio/` should stay out of the repository. Nothing of it is in the
+`history` has the versions of each block that ever changed. **It holds earlier words of the
+document**, also those you took out: who gets the Markdown does not get them. Nothing of it is in the
 Markdown, and reading a change (above) takes nothing from it.
 
 The first line is `{"folio_history":1}`, the version of the file. Each other line is one whole version, the

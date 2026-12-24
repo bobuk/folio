@@ -38,7 +38,7 @@ fn examples(text: &str) -> Vec<Vec<String>> {
     let blocks = text.split("```").skip(1).step_by(2).flat_map(str::lines);
     let ours = blocks.map(|l| l.split(" #").next().unwrap().trim());
     let ours = ours.filter(|l| l.starts_with("folio tasks"));
-    ours.map(|l| l.split_whitespace().map(str::to_owned).collect())
+    ours.map(|l| l.split_whitespace().map(|w| w.replace("<file>", "plan.md")).collect())
         .collect()
 }
 
@@ -50,7 +50,7 @@ fn every_text_names_the_command_and_its_examples_work() {
         for args in all {
             let cli = Cli::try_parse_from(&args).unwrap_or_else(|e| panic!("{name}: {args:?}: {e}"));
             assert!(
-                matches!(cli.command, Command::Tasks { json: true, .. }),
+                matches!(cli.command, Some(Command::Tasks { json: true, .. })),
                 "{name}: {args:?}"
             );
             let w = world();
@@ -90,8 +90,8 @@ fn the_record_is_described_as_it_is_written() {
     let w = world();
     press(&w.at(&cm())).unwrap();
     let text = file("docs/format.md");
-    assert!(text.contains(".folio/plan.md.tasks.json") && text.contains(".folio/plan.md.tasks.lock"));
-    let record: Value = serde_json::from_str(&w.read(".folio/plan.md.tasks.json")).unwrap();
+    assert!(text.contains("| `tasks.json` |") && text.contains("| `tasks.lock` |"));
+    let record: Value = serde_json::from_str(&std::fs::read_to_string(w.record()).unwrap()).unwrap();
     for k in record.as_object().unwrap().keys() {
         assert!(text.contains(&format!("`{k}`")), "no `{k}`");
     }

@@ -4,7 +4,9 @@
 
 | Command | What it does |
 |---|---|
-| `folio new FILE [--title T] [BODY\|-]` | A new folio file; adds `.folio/` to the repository's `.gitignore` |
+| `folio` | The list of unfinished documents in a window: the other groups, a search by title, a press opens one |
+| `folio list [--group open\|recent\|done] [--search TEXT] [--json]` | The same list here; `recent` when no group is given |
+| `folio new [FILE] [--title T] [--force] [BODY\|-] [--stdin]` | A new folio file; prints its path. With no FILE, in the folder for documents, named by the title |
 | `folio fmt FILE [--dry-run] [--ids]` | Makes the file folio (front matter, id lines); `--ids` gives headings ids; shows the diff |
 | `folio check FILE` | Problems with line numbers; exit 6 not folio, 7 errors |
 | `folio show FILE [--json]` | Blocks with versions, decisions, threads, what holds Done |
@@ -36,6 +38,63 @@
 | `folio agent unbind FILE` | Forgets that, and what the person allowed |
 | `folio agent binding FILE [--json]` | Who is bound to the document, and with what limits |
 | `folio completions SHELL` | Completions for bash, zsh, fish, elvish or powershell |
+
+## Where a new document goes
+
+```sh
+folio new --title "Offline mode" --stdin < body.md     # prints /work/app/.folio/offline-mode.md
+folio new docs/plan.md --title "Offline mode" -        # exactly this file, body on stdin
+```
+
+- With no FILE: `.folio/` at the root of the project, the nearest folder up with `.git` or `.jj`;
+  outside of a project `~/folio/`. The name is the title in lower case with `-` for everything but
+  letters and digits, or `plan.md`; when it is taken, `offline-mode-2.md` and so on.
+- A FILE you give is that file, `plan.md` too. One that exists is refused (exit 4) without
+  `--force`. The body is BODY, `-` or `--stdin`; with no FILE only `--stdin`.
+- Folio changes no `.gitignore`: whether documents go into git is up to you. Its own files (lock, events,
+  status, versions, tasks, conflict copies) are outside of the project: see [the format](format.md#folios-own-files).
+
+## The list of documents
+
+```sh
+folio list --group open --search offline --json
+```
+
+`open`: not done, changed last first. `recent`: every one, opened last first. `done`. The search is
+a part of the title, or of the file's name when there is none, in any case. The JSON is an array:
+
+```json
+[
+  {
+    "path": "/work/app/.folio/offline-mode.md",
+    "title": "Offline mode",
+    "done": false,
+    "modified": 1767348000,
+    "opened": 1767348060,
+    "waiting": 1,
+    "listening": true,
+    "missing": false,
+    "problem": null
+  }
+]
+```
+
+- `modified` and `opened` are seconds since 1970; `opened` is null for a document folio only found.
+- `waiting`: decisions that wait for the person. `listening`: a `wait` or `review` reads its events
+  and gave a sign in the last two minutes.
+- `missing`: the file was moved or deleted; the title, the state and the time are the last known.
+  In the window one press takes it off the list; the file and its history stay.
+- `problem`: why the document does not read as it should.
+
+A document comes into the list when a command works on it, and stays on this computer. Documents in
+the project's `.folio/` and in `~/folio/` come in by themselves; folio does not search the disk.
+Only `new`, `open`, `review` with its window and a `fmt` that converts a file move it up in `recent`.
+
+## Files of folio 0.1.0
+
+It kept its lock and `.folio/<stem>.*` next to the document, later builds also `.folio/<file>.*`: what was
+typed and not sent, the changes, the tasks. They move out of the project when no older folio uses them; until
+then a command says on stderr why they stay ([how](format.md#folios-own-files)).
 
 ## Questions on a part of a decision
 
@@ -119,13 +178,13 @@ folio remove plan.md old --base <version> --reason-decision store --reason-choic
 - A press on the mark shows the old words against the new ones with the reasons, and the change is read. It is
   read also when its place was on the screen for a second in the active window, after the person pressed,
   typed or scrolled. «Mark all read» reads all that the page shows.
-- folio keeps this in `.folio/` ([format.md](format.md#what-the-agent-changed)). When it cannot, the edit
+- folio keeps this in its own files ([format.md](format.md#what-the-agent-changed)). When it cannot, the edit
   is made all the same, and the command says on stderr that the window will not mark it.
 - No command prints the changes, and reading them changes nothing the agent sees.
 
 ## Versions, restore and undo
 
-These are in the window; no command does them. folio keeps the versions of each block in `.folio/`
+These are in the window; no command does them. folio keeps the versions of each block in its own files
 ([format.md](format.md#the-history-of-the-blocks)), 10 MiB at most for one document. When it cannot, the
 change is made all the same, and the command says so on stderr.
 
@@ -271,7 +330,7 @@ name a program or allow one.
 | Agent | What it may do | Who keeps the limits |
 |---|---|---|
 | `claude` | Read the folder; with `edit`, change its files; folio's commands, and commands Claude Code takes as only reading | Claude Code: started with `--restricted`, `dontAsk` and a closed list of tools, with no hooks and no servers. The `deny` and `ask` rules of the user's and the project's settings go with it, and it never reads `.env`, `.env.*`, `*.pem`, `*.key`, `id_rsa*`, `id_ed25519*` and `.netrc` |
-| `codex` | **Read any file the person can read**; write in the folder and in temporary folders; any command, with no network | Codex's sandbox (`workspace-write`, approval `never`); no servers and no rules of the user's config |
+| `codex` | **Read any file the person can read**; write in the folder, in temporary folders and in what folio keeps of this document (`documents/`, [below](#what-folio-keeps)); any command, with no network | Codex's sandbox (`workspace-write`, approval `never`); no servers and no rules of the user's config |
 | `other` | What `--access` says | The program itself: it must confirm the limits before it gets the request. folio cannot check that it keeps them |
 
 folio refuses to call when a limit of the agent's own settings would be lost: for Claude Code the plan
@@ -329,11 +388,14 @@ the way by hand: copy the request and send it in the agent's conversation.
 3. It works with folio's commands and exits with 0. Or it prints `{"error":"login"}` (also `quota`,
    `conversation`, `limits`) and exits with another code.
 
+folio's commands write the document and what folio keeps of it (`documents/`, below): a sandbox of the program has to
+allow both.
+
 ### What folio keeps
 
-In `$XDG_STATE_HOME/folio` (else `~/.local/state/folio`; on macOS `~/Library/Application Support/folio`),
-a folder for each document under `calls/`, that only the user can read. No words of the agent, no
-values of variables, no conversation and no error text are in it:
+In the folder of [folio's own files](format.md#folios-own-files) each document has two: one under `documents/`, with
+what that page says, and one under `calls/`, for the call alone, that only the user can read. Codex's sandbox cannot
+write under `calls/`. No words of the agent, no values of variables, no conversation and no error text are in it:
 
 | File | Keys |
 |---|---|
@@ -383,7 +445,7 @@ a task that is created already stays with you.
 folio tasks plan.md --json
 ```
 
-prints what the window shows, starts no command and writes nothing:
+prints what the window shows. It starts no command and changes neither the document nor the tasks:
 
 | Key | What it says |
 |---|---|
@@ -403,7 +465,7 @@ says what holds it. A build with no window prints the JSON too.
 ## What was typed and not sent
 
 `folio open` and `folio review` keep what the person types in the window at each edit, in
-`.folio/` ([format.md](format.md)): it is there after Esc, after the window closed or folio was
+folio's own files ([format.md](format.md#folios-own-files)): it is there after Esc, after the window closed or folio was
 killed. It is only for the window: `show`, `pending`, `wait`, `review` and `result` never print
 it, and the agent gets the words when the person sends them.
 

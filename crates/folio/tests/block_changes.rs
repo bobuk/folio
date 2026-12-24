@@ -15,13 +15,12 @@ mod window;
 
 use std::path::PathBuf;
 
-use common::{Run, folio};
-use folio::host::{self, HostError, changes};
+use common::{Run, Sandbox, folio, sandbox};
+use folio::host::{self, DocFile, HostError, changes};
 use folio_core::{
     BlockChange, Body, ChangeKind, Choice, Content, Document, Kind, NewBlock, Op, Passage, Question, Tldr,
 };
 use rstest::rstest;
-use tempfile::TempDir;
 
 /// A plan nobody has changed yet, with an attribute, a class and a key folio does not know.
 pub const PLAN: &str = "---
@@ -55,22 +54,23 @@ Think about search.
 
 /// A document in its own folder.
 pub struct Plan {
-    dir: TempDir,
+    dir: Sandbox,
 }
 
 impl Plan {
     pub fn new(text: &str) -> Plan {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = sandbox();
         std::fs::write(dir.path().join("plan.md"), text).unwrap();
         Plan { dir }
     }
 
-    pub fn file(&self) -> PathBuf {
-        self.dir.path().join("plan.md")
+    pub fn file(&self) -> DocFile {
+        self.dir.doc("plan.md")
     }
 
-    pub fn beside(&self, name: &str) -> PathBuf {
-        self.dir.path().join(".folio").join(name)
+    /// One of folio's own files about the document.
+    pub fn own(&self, name: &str) -> PathBuf {
+        self.file().state().join(name)
     }
 
     pub fn text(&self) -> String {
@@ -93,7 +93,7 @@ impl Plan {
     }
 
     pub fn try_run(&self, args: &[&str]) -> Run {
-        folio(self.dir.path(), args, None)
+        folio(&self.dir.path(), args, None)
     }
 
     pub fn run(&self, args: &[&str]) -> Run {
@@ -345,7 +345,7 @@ fn an_op_that_changes_nothing_leaves_no_mark() {
     let p = Plan::new(PLAN);
     let old = p.version("goal");
     p.edit("goal", "Mine.");
-    let (text, kept) = (p.text(), p.beside("plan.md.changes.json"));
+    let (text, kept) = (p.text(), p.own("changes.json"));
     let stale = p.try_run(&["revise", "plan.md", "goal", "--base", &old, "Theirs."]);
     let exists = p.try_run(&["add", "plan.md", "goal", "Again."]);
     let bad = p.try_run(&[
@@ -443,7 +443,7 @@ fn a_new_text_over_the_file_starts_clean_and_a_formatted_one_keeps_its_marks() {
 fn a_record_this_folio_cannot_read_stays_as_it_is_and_the_op_is_made() {
     let p = Plan::new(PLAN);
     p.revise("goal", "Keep all notes.");
-    let record = p.beside("plan.md.changes.json");
+    let record = p.own("changes.json");
     let newer = std::fs::read_to_string(&record)
         .unwrap()
         .replace("\"folio_changes\": 1", "\"folio_changes\": 2");
@@ -458,7 +458,7 @@ fn a_record_this_folio_cannot_read_stays_as_it_is_and_the_op_is_made() {
 #[test]
 fn files_with_one_stem_have_their_own_changes() {
     let p = Plan::new(PLAN);
-    let other = p.dir.path().join("plan.markdown");
+    let other = p.dir.doc("plan.markdown");
     std::fs::write(&other, PLAN).unwrap();
     p.revise("goal", "Keep all notes.");
     assert!(changes::list(&other).unwrap().is_empty());

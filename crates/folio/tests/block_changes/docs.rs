@@ -43,7 +43,7 @@ fn the_shown_commands_run_as_they_are_written(#[case] name: &str, #[case] headin
     p.run(&["ask", "plan.md", "later", "--instruction", "Name the risks."]);
     let mut n = 0;
     for line in &lines {
-        let mut args = args(line);
+        let mut args = args(&line.replace("<file>", "plan.md"));
         if args.contains(&"<version>".to_owned()) {
             let version = p.version(&args[2]);
             args.iter_mut()
@@ -52,7 +52,7 @@ fn the_shown_commands_run_as_they_are_written(#[case] name: &str, #[case] headin
         }
         let stdin = args.contains(&"-".to_owned()).then_some("Write the reader first.");
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
-        let r = folio(p.dir.path(), &args, stdin);
+        let r = folio(&p.dir.path(), &args, stdin);
         assert_eq!(r.code, 0, "{line}: {}", r.err);
         n += 1;
         let given: usize = p.changes().iter().map(|c| c.reasons.len()).sum();
@@ -77,6 +77,6 @@ fn every_text_for_a_reader_names_the_new_command_and_the_reasons() {
     }
     for name in ["SPEC.md", "docs/format.md"] {
         let text = std::fs::read_to_string(root.join(name)).unwrap();
-        assert!(text.contains(".changes.json"), "{name}");
+        assert!(text.contains("`changes.json`"), "{name}");
     }
 }

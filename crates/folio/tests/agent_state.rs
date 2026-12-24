@@ -12,11 +12,11 @@ mod docs;
 #[path = "agent_state/window.rs"]
 mod window;
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use folio::host::picks::{self, Said};
 use folio::host::status::{self, Status};
-use folio::host::{self, Event, EventKind, Paths, Reader};
+use folio::host::{self, DocFile, Event, EventKind, Paths, Reader};
 use folio_core::{Content, ContentVersion, Kind, MessageId, MessageKind, Op, ThreadId};
 use rstest::rstest;
 
@@ -69,13 +69,13 @@ A full disk.
 const T: i64 = 1_000;
 
 pub struct Doc {
-    _dir: tempfile::TempDir,
-    pub file: PathBuf,
+    _dir: common::Sandbox,
+    pub file: DocFile,
 }
 
 pub fn doc() -> Doc {
-    let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("plan.md");
+    let dir = common::sandbox();
+    let file = dir.doc("plan.md");
     host::replace(&file, DOC).unwrap();
     Doc { _dir: dir, file }
 }

@@ -19,8 +19,11 @@ you change first.
   `folio-look` and follows the look its host gives. `media/`: code, diagrams and images, made on other
   threads; the host opens the image files (`crates/folio/src/window/media.rs`).
 - `crates/folio`: the binary. `host/` is the file host as plain functions (load, apply,
-  pending, events since, working: lock, base, three-way merge, event log, status; `host/tasks/`
-  keeps and creates the tasks, the only place that starts `cm` and `gh`); `window.rs` is `folio_ui::Host` over it (feature `window`, on by default); `commands/` the
+  pending, events since, working: lock, base, three-way merge, event log, status; `home.rs`:
+  where folio's own files are; `catalog.rs`: the list; `migration.rs`: the files of 0.1.0;
+  `host/tasks/` keeps and creates the tasks, the only place that starts `cm` and `gh`);
+  `window.rs` and `list_window.rs` are `folio_ui::Host` over it (feature `window`, on by
+  default); `commands/` the
   CLI; `agent.rs` the agent skill (`skills/folio/SKILL.md` at the root, built in) and where
   `folio agent install` puts it.
 - `docs/`: the format, the commands, the README's pictures (CONTRIBUTING.md says how to make

@@ -3,9 +3,9 @@
 mod common;
 mod task_common;
 
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
-use common::folio;
+use common::{command, folio};
 use folio::commands::tasks::inspect;
 use folio::host;
 use folio_core::markdown::parse;
@@ -113,9 +113,8 @@ fn no_input_and_no_variable_creates_a_task_and_no_command_starts() {
         std::fs::set_permissions(trap.join(name), mode).unwrap();
     }
     let run = |args: &[&str]| {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_folio"))
+        let mut child = command(w.path())
             .args(args)
-            .current_dir(w.path())
             .env("PATH", &trap)
             .env("FOLIO_APPROVE", "1")
             .env("FOLIO_TASKS_CREATE", "yes")
@@ -131,24 +130,24 @@ fn no_input_and_no_variable_creates_a_task_and_no_command_starts() {
         );
         child.wait_with_output().unwrap()
     };
-    let before = w.read(".folio/plan.md.tasks.json");
+    let kept = || std::fs::read_to_string(w.record()).unwrap();
+    let before = kept();
     assert_eq!(run(&["tasks", "plan.md", "--json"]).status.code(), Some(0));
-    assert_eq!(w.read(".folio/plan.md.tasks.json"), before);
+    assert_eq!(kept(), before);
 
     let approving = before.replacen('{', "{\n  \"approval\": {\"publish\": true},", 1);
-    std::fs::write(w.path().join(".folio/plan.md.tasks.json"), &approving).unwrap();
+    std::fs::write(w.record(), &approving).unwrap();
     let r = run(&["tasks", "plan.md", "--json"]);
     assert_eq!(r.status.code(), Some(4), "a record with an approval is no record");
-    assert_eq!(w.read(".folio/plan.md.tasks.json"), approving);
+    assert_eq!(kept(), approving);
     assert!(!trap.join("called").exists() && !w.path().join("TODO.md").exists());
 }
 
 #[test]
 fn a_called_agent_reads_the_tasks_and_opens_no_window() {
     let w = world();
-    let r = Command::new(env!("CARGO_BIN_EXE_folio"))
+    let r = command(w.path())
         .args(["tasks", "plan.md"])
-        .current_dir(w.path())
         .env("FOLIO_RUN", "0123456789abcdef")
         .output()
         .unwrap();

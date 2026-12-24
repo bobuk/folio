@@ -15,9 +15,11 @@ mod outcome;
 
 use std::io::{BufRead, BufReader, Lines};
 use std::path::PathBuf;
-use std::process::{Child, ChildStdout, Command, Stdio};
+use std::process::{Child, ChildStdout, Stdio};
 
-use common::{Run, folio};
+use common::{Run, Sandbox, command, folio, sandbox};
+use folio::host::Paths;
+use folio::host::store::Service;
 use serde_json::Value;
 
 const DOC: &str = "---
@@ -48,11 +50,11 @@ q> And index it.
 ";
 
 pub struct Doc {
-    dir: tempfile::TempDir,
+    dir: Sandbox,
 }
 
 pub fn doc_of(text: &str) -> Doc {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = sandbox();
     std::fs::write(dir.path().join("plan.md"), text).unwrap();
     Doc { dir }
 }
@@ -85,6 +87,13 @@ impl Doc {
         self.dir.path().join(name)
     }
 
+    /// Where a service file of the document is, in a folder that is there.
+    pub fn service(&self, file: Service) -> PathBuf {
+        let path = Paths::of(&self.dir.doc("plan.md")).place(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        path
+    }
+
     pub fn text(&self) -> String {
         std::fs::read_to_string(self.path("plan.md")).unwrap()
     }
@@ -98,7 +107,7 @@ impl Doc {
     pub fn run(&self, command: &str, args: &[&str]) -> Run {
         let mut all = vec![command, "plan.md"];
         all.extend(args);
-        folio(self.dir.path(), &all, None)
+        folio(&self.dir.path(), &all, None)
     }
 
     pub fn ok(&self, command: &str, args: &[&str]) -> String {
@@ -135,10 +144,9 @@ impl Doc {
     }
 
     pub fn review(&self, args: &[&str]) -> Review {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_folio"))
+        let mut child = command(&self.dir.path())
             .args(["review", "plan.md", "--no-window", "--json"])
             .args(args)
-            .current_dir(self.dir.path())
             .stdout(Stdio::piped())
             .spawn()
             .unwrap();

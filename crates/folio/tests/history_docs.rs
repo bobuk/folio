@@ -256,7 +256,7 @@ fn the_skill_tells_the_agent_what_to_do_then() {
         &text,
         &[
             "Stop the work you do for the event in `undoes`",
-            "Read the document as it is now: `folio show plan.md --json`",
+            "Read the document as it is now: `folio show <file> --json`",
             "acknowledge it, rewrite, and complete it with the `id` of this event",
             "Look at the blocks in `rewrite`, and at those with `depends_on`",
             "Never put back the text they undid or restored over",

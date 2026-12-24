@@ -6,8 +6,9 @@ use std::path::Path;
 use folio_core::markdown::{Parsed, Severity, parse, render_new};
 use folio_core::{Document, Meta};
 
-use super::ops::warn_unsaved;
-use crate::host::{self, HostError, Result, store};
+use super::ops::{self, warn_unsaved};
+use super::{Notes, listed};
+use crate::host::{self, Home, HostError, Result, catalog};
 
 fn print_errors(file: &Path, p: &Parsed) {
     for d in p.diagnostics.iter().filter(|d| d.severity == Severity::Error) {
@@ -15,13 +16,21 @@ fn print_errors(file: &Path, p: &Parsed) {
     }
 }
 
-pub fn new(file: &Path, title: Option<&str>, force: bool, body: Option<String>) -> Result<i32> {
-    if file.exists() && !force {
-        return Err(HostError::Refused(format!(
-            "{} exists; --force overwrites it",
-            file.display()
-        )));
+/// `file`: where the person wants it; with none it goes to the folder for documents, named by
+/// its title. Prints the path. `body`: the words, or `-` for stdin.
+pub fn new(file: Option<&Path>, title: Option<&str>, force: bool, body: Option<&str>) -> Result<i32> {
+    if file == Some(Path::new("-")) {
+        return Err(HostError::Usage(
+            "`-` is not a file: with no FILE give `--stdin` for the body".into(),
+        ));
     }
+    // Before stdin is read and anything is written.
+    let home = Home::from_env()?;
+    let exists = |f: &Path| HostError::Refused(format!("{} exists; --force overwrites it", f.display()));
+    if let Some(f) = file.filter(|f| !force && f.exists()) {
+        return Err(exists(f));
+    }
+    let body = body.map(ops::text).transpose()?;
     let doc = Document {
         meta: Meta {
             title: title.map(str::to_string),
@@ -37,14 +46,24 @@ pub fn new(file: &Path, title: Option<&str>, force: bool, body: Option<String>) 
     }
     let p = parse(&text);
     if p.has_errors() {
-        print_errors(file, &p);
+        print_errors(file.unwrap_or(Path::new("-")), &p);
         return Ok(7);
     }
-    warn_unsaved(host::replace(file, &text)?.as_ref());
-    if let Some(ignore) = store::ignore_folio_dir(file)? {
-        eprintln!("folio: added .folio/ to {}", ignore.display());
-    }
-    println!("{}", file.display());
+    let made = match file {
+        None => catalog::create(&home, &std::env::current_dir()?, title, &text)?,
+        Some(f) => {
+            let doc = home.doc(f)?;
+            if force {
+                warn_unsaved(host::replace(&doc, &text)?.as_ref());
+            } else if !host::create(&doc, &text)? {
+                return Err(exists(f));
+            }
+            doc
+        }
+    };
+    println!("{}", file.unwrap_or(&made).display());
+    listed(&Ok(made.clone()), Some(host::now()));
+    Notes::default().say(&made);
     Ok(0)
 }
 
@@ -110,13 +129,19 @@ pub fn fmt(file: &Path, dry_run: bool, ids: bool) -> Result<i32> {
         text = with_heading_ids(&parse(&text))?;
     }
     if text == src {
+        if !dry_run {
+            listed(&Home::from_env().and_then(|h| h.doc(file)), None);
+        }
         return Ok(0);
     }
     let name = file.display().to_string();
     let diff = similar::TextDiff::from_lines(&src, &text);
     print!("{}", diff.unified_diff().header(&name, &name));
     if !dry_run {
-        warn_unsaved(host::replace(file, &text)?.as_ref());
+        let doc = Home::from_env()?.doc(file)?;
+        warn_unsaved(host::replace(&doc, &text)?.as_ref());
+        listed(&Ok(doc.clone()), Some(host::now()));
+        Notes::default().say(&doc);
     }
     Ok(0)
 }

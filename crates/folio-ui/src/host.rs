@@ -5,7 +5,7 @@
 mod memory;
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use folio_core::{
@@ -86,6 +86,36 @@ pub struct Snapshot {
     /// Where the host kept a clashing version (SPEC §4), in words the person can follow: a path
     /// or a name. The window shows it on top.
     pub conflict: Option<String>,
+}
+
+/// A group of the documents a host keeps.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum DocumentGroup {
+    /// Not done yet; the list opens with it.
+    #[default]
+    Open,
+    /// Every one, in the order they were opened, the last first.
+    Recent,
+    Done,
+}
+
+/// A document in the list ([`Host::documents`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DocumentRow {
+    pub path: PathBuf,
+    /// The title, or the file's name when it has none.
+    pub title: String,
+    pub done: bool,
+    /// When it changed last, as the person should read it; empty when nobody knows.
+    pub changed: String,
+    /// Decisions that wait for the person.
+    pub waiting: usize,
+    /// An agent reads its events now.
+    pub listening: bool,
+    /// It is not at `path` any more.
+    pub missing: bool,
+    /// Why it does not read as it should.
+    pub problem: Option<String>,
 }
 
 /// What an op of the person did.
@@ -173,6 +203,21 @@ pub trait Host: 'static {
     /// `None`: the host watches its agent itself, and the window has no such line.
     fn document_path(&self) -> Option<PathBuf> {
         None
+    }
+    /// The documents of a group whose title has `search` in it (in any case; empty: all), in
+    /// the order to show, for the list's window ([`crate::run_list`]), which asks again each
+    /// second; or why they cannot be read. `None`: the host keeps one document and has no list.
+    fn documents(&self, group: DocumentGroup, search: &str) -> Option<Result<Vec<DocumentRow>, String>> {
+        let _ = (group, search);
+        None
+    }
+    /// Opens a document of the list in a window of its own; else why not.
+    fn open_document(&self, path: &Path) -> Result<(), String> {
+        Err(format!("{}: this host has no list", path.display()))
+    }
+    /// Takes a document off the list. The document itself stays as it is.
+    fn forget_document(&self, path: &Path) -> Result<(), String> {
+        Err(format!("{}: this host has no list", path.display()))
     }
     /// The window has an outline of the document: on the left of the text, or over it in a narrow
     /// window (⇧⌘O). `false`: no such column, button or key. The window asks once, as it opens.

@@ -6,7 +6,7 @@ use std::process::{Child, ChildStdout, Command, Stdio};
 use serde_json::{Value, json};
 
 use super::*;
-use crate::common::{Run, folio};
+use crate::common::{Run, command, folio};
 
 impl Doc {
     fn run(&self, args: &str) -> Run {
@@ -20,10 +20,9 @@ impl Doc {
     }
 
     fn review(&self, args: &[&str]) -> (Child, Lines<BufReader<ChildStdout>>) {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_folio"))
+        let mut child = command(self.dir())
             .args(["review", "plan.md", "--no-window", "--json"])
             .args(args)
-            .current_dir(self.dir())
             .stdout(Stdio::piped())
             .spawn()
             .unwrap();

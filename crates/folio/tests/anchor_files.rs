@@ -2,13 +2,15 @@
 //! save keeps where the words went, a reply made at the same time stays, and what a thread has
 //! goes with it.
 
+mod common;
 #[path = "anchor_files/window.rs"]
 mod window;
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
+use common::{Sandbox, sandbox};
 use folio::host::merge::merge3;
-use folio::host::{self, HostError, Paths};
+use folio::host::{self, DocFile, HostError, Paths};
 use folio::window::FileHost;
 use folio_core::markdown::{canonical, parse};
 use folio_core::{
@@ -20,14 +22,14 @@ const HOME: &str = "The baker tests a new oven during the first week.";
 const FILE: &str = "---\nfolio: 1\nstate: open\n---\n\n## Kitchen {#a}\n\nThe baker tests a new oven during the first week.\n\nOrder flour on Monday.\n\n## Shop {#b}\n\nThe counter opens at seven.\n\n### 1. Paper {#d .decision waits=norec}\n\nWhich paper do we order?\n\n- [ ] a) plain sheets\n- [ ] b) recycled sheets\n\nThe grey one is cheaper.\n";
 
 struct Desk {
-    _dir: tempfile::TempDir,
-    file: PathBuf,
+    _dir: Sandbox,
+    file: DocFile,
 }
 
 /// A file with a question on «a new oven», an answer and a suggestion, all made by folio.
 fn desk() -> Desk {
-    let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("plan.md");
+    let dir = sandbox();
+    let file = dir.doc("plan.md");
     host::replace(&file, FILE).unwrap();
     let d = Desk { _dir: dir, file };
     d.apply(Op::person(Kind::Ask {
@@ -355,8 +357,8 @@ fn old_files_with_threads_read_and_write_back_byte_for_byte() {
             .count(),
         1
     );
-    let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("old.md");
+    let dir = sandbox();
+    let file = dir.doc("old.md");
     std::fs::write(&file, old).unwrap();
     let doc = host::load(&file).unwrap().into_document();
     let on = |i: usize| doc.find(&doc.threads[i].anchor);

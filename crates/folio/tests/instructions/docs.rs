@@ -32,7 +32,7 @@ fn examples(text: &str) -> Vec<Vec<String>> {
                 continue;
             }
             let plain = part.split(" #").next().unwrap();
-            args.extend(plain.split_whitespace().map(String::from));
+            args.extend(plain.split_whitespace().map(|a| a.replace("<file>", "plan.md")));
         }
         out.push(args);
     }
@@ -58,7 +58,11 @@ fn every_example_about_instructions_works_on_a_real_file() {
         assert!(all.len() >= least, "{name}: {all:?}");
         for args in all {
             let d = as_in_the_examples();
-            let r = folio(d.dir.path(), &args.iter().map(String::as_str).collect::<Vec<_>>(), None);
+            let r = folio(
+                &d.dir.path(),
+                &args.iter().map(String::as_str).collect::<Vec<_>>(),
+                None,
+            );
             assert_eq!(r.code, 0, "{name}: folio {args:?}: {}", r.err);
             let work = &d.result()["instructions"];
             let state = work[0]["state"].as_str().unwrap();
@@ -78,7 +82,10 @@ fn every_example_about_instructions_works_on_a_real_file() {
 #[test]
 fn folio_skill_prints_the_file_byte_for_byte() {
     let d = doc();
-    assert_eq!(folio(d.dir.path(), &["skill"], None).out, file("skills/folio/SKILL.md"));
+    assert_eq!(
+        folio(&d.dir.path(), &["skill"], None).out,
+        file("skills/folio/SKILL.md")
+    );
 }
 
 #[test]

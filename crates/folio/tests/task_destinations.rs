@@ -1,6 +1,7 @@
 //! What goes to a destination and how: the arguments and the words of `cm` and `gh`, what a
 //! destination cannot do, who may read it, and the Markdown file. The commands are fakes.
 
+mod common;
 mod task_common;
 
 use std::sync::Arc;

@@ -24,7 +24,7 @@ pub(super) const RU: &[(&str, &str)] = &[
     ),
     (
         "may_sandbox",
-        "выполнять любые команды в песочнице: запись только в эту папку и во временные, без сети",
+        "выполнять любые команды в песочнице: запись только в эту папку, во временные и в файлы folio об этом документе, без сети",
     ),
     (
         "may_own_read",
@@ -136,7 +136,7 @@ pub(super) const EN: &[(&str, &str)] = &[
     ),
     (
         "may_sandbox",
-        "run any command in a sandbox: it writes only in this folder and temporary ones, with no network",
+        "run any command in a sandbox: it writes only in this folder, temporary ones and folio's files of this document, with no network",
     ),
     (
         "may_own_read",
@@ -248,7 +248,7 @@ pub(super) const UK: &[(&str, &str)] = &[
     ),
     (
         "may_sandbox",
-        "виконувати будь-які команди в пісочниці: запис лише в цю теку й тимчасові, без мережі",
+        "виконувати будь-які команди в пісочниці: запис лише в цю теку, у тимчасові та у файли folio про цей документ, без мережі",
     ),
     (
         "may_own_read",

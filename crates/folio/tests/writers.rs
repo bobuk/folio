@@ -2,16 +2,19 @@
 //! change merges three ways; a clash keeps the file's version and puts folio's into a
 //! conflict file; an old copy saved over the file is noticed.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-use folio::host::{self, HostError, Paths};
+use folio::host::{self, DocFile, HostError, Paths};
 use folio_core::{Kind, MessageId, MessageKind, Op, ThreadId};
+
+mod common;
+use common::{Sandbox, sandbox};
 
 const DOC: &str = "---\nfolio: 1\nstate: open\n---\n\n## A {#a}\n\nAlpha.\n\n## B {#b}\n\nBeta.\n";
 
-fn setup() -> (tempfile::TempDir, PathBuf) {
-    let d = tempfile::tempdir().unwrap();
-    let file = d.path().join("doc.md");
+fn setup() -> (Sandbox, DocFile) {
+    let d = sandbox();
+    let file = d.doc("doc.md");
     host::replace(&file, DOC).unwrap();
     (d, file)
 }

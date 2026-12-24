@@ -5,12 +5,7 @@ use super::*;
 
 impl Doc {
     fn conflicts(&self) -> Vec<String> {
-        let mut all: Vec<PathBuf> = std::fs::read_dir(self.path(".folio"))
-            .unwrap()
-            .map(|e| e.unwrap().path())
-            .filter(|p| p.to_string_lossy().contains(".conflict-"))
-            .collect();
-        all.sort();
+        let all = Paths::of(&self.dir.doc("plan.md")).conflicts();
         all.iter().map(|p| std::fs::read_to_string(p).unwrap()).collect()
     }
 }
@@ -27,7 +22,7 @@ fn a_report_against_a_withdrawal_by_hand_keeps_both() {
     let r = d.report("t0001.1", 1, "Added trains.");
     assert_eq!(r.code, 5, "{}", r.err);
     assert!(
-        r.err.contains("message t0001.1") && r.err.contains(".conflict-"),
+        r.err.contains("message t0001.1") && r.err.contains("conflict-"),
         "{}",
         r.err
     );

@@ -51,7 +51,7 @@ fn every_bind_example_parses_and_names_each_agent() {
             let cli = Cli::try_parse_from(&args).unwrap_or_else(|e| panic!("{name}: `{line}`: {e}"));
             let Command::Agent {
                 action: AgentAction::Bind(b),
-            } = cli.command
+            } = cli.command.unwrap()
             else {
                 panic!("{line}")
             };
@@ -131,7 +131,7 @@ fn the_docs_name_every_field_folio_keeps() {
     assert_eq!(w.run(), Phase::Failed);
     let docs = file("docs/commands.md");
     let mut seen = 0;
-    for (path, text) in w.persisted().iter().filter(|(p, _)| p.starts_with(w.home().path())) {
+    for (path, text) in &w.private() {
         let whole = serde_json::from_str::<serde_json::Value>(text).map(|v| vec![v]);
         let records = whole.unwrap_or_else(|_| text.lines().map(|l| serde_json::from_str(l).unwrap()).collect());
         for key in records.iter().flat_map(|r| r.as_object().unwrap().keys()) {

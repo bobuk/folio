@@ -47,6 +47,10 @@ rstest.workspace = true
 rune = { workspace = true, features = ["jpeg-encode"] }
 tempfile.workspace = true
 
+[[example]]
+name = "snapshot"
+required-features = ["window"]
+
 [target."cfg(unix)".dependencies]
 # Process groups, sessions and the owner of a file, with no unsafe code of ours.
 rustix = { version = "1.1.6", features = ["process"] }
