@@ -57,10 +57,7 @@ impl Window {
 
     /// The thread ends with an answer the person has not looked at.
     pub fn fresh(&self, t: &Thread) -> bool {
-        !t.closed()
-            && t.messages
-                .last()
-                .is_some_and(|m| m.author != Author::Person && !self.looked.contains(&m.id))
+        crate::notifications::fresh(t, &self.looked)
     }
 
     /// How many marks the margin has: changed blocks and fresh answers.

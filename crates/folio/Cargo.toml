@@ -19,7 +19,7 @@ path = "src/main.rs"
 [features]
 default = ["window"]
 # The Rune window (folio-ui); without it `review` prints events only.
-window = ["dep:folio-ui", "dep:folio-look", "dep:notify", "dep:rune", "dep:sys-locale"]
+window = ["dep:folio-ui", "dep:folio-look", "dep:notify", "dep:rune", "dep:rune-dbus", "dep:rune-notify", "dep:sys-locale"]
 
 [dependencies]
 # The computer's end of a shared document; its relay (`server`) only in the tests.
@@ -46,6 +46,13 @@ thiserror.workspace = true
 tokio.workspace = true
 toml.workspace = true
 
+[target.'cfg(any(target_os = "macos", target_os = "linux"))'.dependencies]
+rune-notify = { workspace = true, optional = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# The number on folio's icon is a signal of the session bus.
+rune-dbus = { workspace = true, optional = true }
+
 [dev-dependencies]
 blindrelay = { workspace = true, features = ["server"] }
 folio-cm.workspace = true
@@ -59,6 +66,10 @@ rstest.workspace = true
 rune = { workspace = true, features = ["jpeg-encode"] }
 syn.workspace = true
 tempfile.workspace = true
+
+[[example]]
+name = "background_notification"
+required-features = ["window"]
 
 [[example]]
 name = "snapshot"

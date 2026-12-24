@@ -279,6 +279,11 @@ hash of the full path with its extension; `record.json` there names the document
 | `conflict-<time>.md` | folio's version of words that changed in the file too |
 | `divergent-<time>/` | what an older folio wrote apart from these: events, versions, unsent words, changes or tasks |
 
+Beside `documents/` are the few files that belong to no document. Of them [notifications](commands.md#notifications)
+have `notifications.json` (the mode you chose), `notifications/` (what waits in each open window, and where a sent
+notification leads) and, on macOS, `app/folio.app` (folio as an app, made again when it is gone). They can all be deleted
+while folio is closed.
+
 Folio never puts this folder into a repository: it takes the other of the places above, or
 refuses before it writes; set `XDG_STATE_HOME` to a folder outside of any repository then. A
 document you move, rename or delete leaves its state where it is, with earlier words of the

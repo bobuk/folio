@@ -17,7 +17,8 @@ you change first.
   look changes in both.
 - `crates/folio-ui`: the Rune window; it talks to a `Host` and reads no files. It draws with
   `folio-look` and follows the look its host gives. `media/`: code, diagrams and images, made on other
-  threads; the host opens the image files (`crates/folio/src/window/media.rs`).
+  threads; the host opens the image files (`crates/folio/src/window/media.rs`). `notifications/`: what is news
+  between two snapshots, the two-second batch and the panel (SPEC §7.1); the host's `NotificationDesk` sends it.
 - `crates/folio`: the binary. `host/` is the file host as plain functions (load, apply,
   pending, events since, working: lock, base, three-way merge, event log, status; `home.rs`:
   where folio's own files are; `catalog.rs`: the list; `annotations.rs`: what is said about ordinary
@@ -25,6 +26,8 @@ you change first.
   `host/tasks/` keeps and creates the tasks, the only place that starts `cm` and `gh`; `share.rs`: which
   device may open what, and the helper process; `actions.rs`: an op that is done once);
   `relay/`: what a paired device may call (docs/relay.md), the only place with a network;
+  `notifications/`: folio's `NotificationDesk`: the mode, what the windows tell each other, macOS (`folio.app`) and
+  Linux (the session bus), behind traits that the tests replace;
   `window.rs` and `list_window.rs` are `folio_ui::Host` over it (feature `window`, on by
   default); `commands/` the
   CLI; `agent.rs` the agent skill (`skills/folio/SKILL.md` at the root, built in) and where

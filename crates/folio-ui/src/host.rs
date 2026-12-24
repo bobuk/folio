@@ -17,6 +17,7 @@ use folio_look::Saved;
 use crate::call::{Call, CallError, Calling};
 use crate::look::Look;
 use crate::media::image::ImageFiles;
+use crate::notifications::NotificationDesk;
 use crate::share::ShareDesk;
 use crate::tasks::TaskDesk;
 use crate::unfinished::{Place, Unfinished};
@@ -88,6 +89,14 @@ pub struct Snapshot {
     /// Where the host kept a clashing version (SPEC §4), in words the person can follow: a path
     /// or a name. The window shows it on top.
     pub conflict: Option<String>,
+}
+
+impl Snapshot {
+    /// The host could not read the document: it has no blocks, and nobody says it is empty;
+    /// [`Snapshot::conflict`] says why. What the window knew before is still the last word.
+    pub fn failed(&self) -> bool {
+        self.conflict.is_some() && self.document.blocks.is_empty() && !self.readiness.empty
+    }
 }
 
 /// A group of the documents a host keeps.
@@ -302,6 +311,13 @@ pub trait Host: 'static {
     /// it in its bar. Asked once, when the window opens. `None`: the host has no such thing, and the
     /// window is as it was.
     fn sharing(&self) -> Option<Arc<dyn ShareDesk>> {
+        None
+    }
+    /// Notifications about what the agent did while the person was elsewhere, and what waits for the
+    /// app's badge. The window then has a button for their modes in its bar. Asked once, when the
+    /// window opens. `None`: the host has none (CM tells the person itself), and the window is as it
+    /// was: it compares nothing and calls nothing of the system.
+    fn notifications(&self) -> Option<Arc<dyn NotificationDesk>> {
         None
     }
     /// The host keeps the versions of the blocks and takes an action of the person back. The window

@@ -410,7 +410,7 @@ impl std::ops::Deref for Staged<'_> {
     }
 }
 
-pub(super) fn lock_file(path: &Path) -> io::Result<File> {
+pub(crate) fn lock_file(path: &Path) -> io::Result<File> {
     let f = OpenOptions::new().create(true).truncate(false).write(true).open(path)?;
     f.lock()?;
     Ok(f)
@@ -418,7 +418,7 @@ pub(super) fn lock_file(path: &Path) -> io::Result<File> {
 
 /// Makes `dir` and the folders above it that are missing, for the person alone: discussions, and
 /// what they allowed, are in it.
-pub(super) fn own_folder(dir: &Path) -> io::Result<()> {
+pub(crate) fn own_folder(dir: &Path) -> io::Result<()> {
     if dir.is_dir() {
         return Ok(());
     }

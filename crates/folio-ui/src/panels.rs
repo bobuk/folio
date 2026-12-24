@@ -11,6 +11,7 @@ use crate::clean_copy;
 use crate::icons;
 use crate::look::{Look, field};
 use crate::navigation::{Can, Entry, WIDE};
+use crate::notifications;
 use crate::places::{Target, block_of, place_key};
 use crate::search;
 use crate::share;
@@ -72,6 +73,7 @@ pub(crate) fn tools(s: &Window, look: Look) -> (Option<El>, Vec<El>) {
         right.push(control(next, look).key("nav-next"));
     }
     right.extend(share::button(s, look));
+    right.extend(notifications::button(s, look));
     if can.search {
         let words = format!("{} ⌘F", look.tr("search"));
         right.push(sign(

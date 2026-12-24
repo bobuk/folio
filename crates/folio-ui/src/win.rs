@@ -29,6 +29,7 @@ use crate::links::Link;
 use crate::look::{Look, LookChoice};
 use crate::media::Media;
 use crate::navigation::{Can, Nav};
+use crate::notifications::Notifications;
 use crate::ordinary::Ordinary;
 use crate::parts::{NoParts, Parts};
 use crate::share::Share;
@@ -138,6 +139,8 @@ pub struct Window {
     pub(crate) undo: Undo,
     /// What the host has for ordinary Markdown and clean copies.
     pub(crate) ordinary: Ordinary,
+    /// Notifications and the badge, where the host has them ([`Host::notifications`]).
+    pub(crate) notifications: Notifications,
 }
 
 impl Window {
@@ -160,13 +163,16 @@ impl Window {
             .look()
             .inspect(|l| options.lang = Lang::of_code(&l.lang))
             .unwrap_or_default();
+        let mut notifications = Notifications::of(host.notifications());
         let (snap, told) = changes::take(&host);
+        notifications.see(&snap);
         let mut w = Window {
             beside: Beside::new(host.threads_beside()),
             can_go_back: host.history(),
             history: None,
             undo: Undo::default(),
             ordinary: Ordinary::of(&host),
+            notifications,
             snap,
             cm,
             path: host.document_path(),
@@ -246,6 +252,7 @@ impl Window {
         if let Some(t) = &self.tasks {
             t.watch(tell.clone());
         }
+        self.notifications.start(waker.clone());
         self.host.watch(tell);
         self.media.wake_with(waker.clone());
         self.parts.start(waker);
@@ -286,12 +293,14 @@ impl Window {
         let theirs = parts.poll(self, moved, tx);
         let made = self.poll_media(tx);
         let shared = self.poll_share(ticked, tx);
-        moved || picked || (ticked && waits) || called || theirs || kept || made || shared
+        let noticed = self.poll_notifications(tx);
+        noticed || moved || picked || (ticked && waits) || called || theirs || kept || made || shared
     }
 
     /// A new snapshot; the composer's words are found again in the new text.
     pub fn reload(&mut self) {
         let was = self.order();
+        self.notifications.ahead();
         let (snap, told) = changes::take(&*self.host);
         let old = std::mem::replace(&mut self.snap, snap);
         self.take_changes(told, Some(&old.document));
@@ -323,6 +332,7 @@ impl Window {
         self.media.look_again();
         self.read_kept();
         self.reload_nav(&old.document, &was, old_lang);
+        self.notifications.see(&self.snap);
     }
 
     /// The person's op, through the host. A refusal shows at `at` (or on top); a success

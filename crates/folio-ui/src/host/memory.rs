@@ -15,6 +15,7 @@ use crate::call::{Call, CallError, Calling};
 use crate::host::{AgentStatus, Applied, Host, Notify, Snapshot, Working};
 use crate::look::Look;
 use crate::media::image::ImageFiles;
+use crate::notifications::NotificationDesk;
 use crate::tasks::TaskDesk;
 use crate::unfinished::{Place, Unfinished};
 
@@ -54,6 +55,9 @@ struct Inner {
     answer: Result<(), CallError>,
     stops: usize,
     tasks: Option<Arc<dyn TaskDesk>>,
+    notifications: Option<Arc<dyn NotificationDesk>>,
+    /// Why the document cannot be read now.
+    unreadable: Option<String>,
     /// `None`: this host keeps no history.
     history: Option<History>,
     applied: Vec<Op>,
@@ -97,6 +101,8 @@ impl MemoryHost {
                 answer: Ok(()),
                 stops: 0,
                 tasks: None,
+                notifications: None,
+                unreadable: None,
                 history: None,
                 applied: Vec::new(),
                 watchers: Vec::new(),
@@ -224,6 +230,17 @@ impl MemoryHost {
     pub fn with_tasks(self, desk: Arc<dyn TaskDesk>) -> MemoryHost {
         self.lock().tasks = Some(desk);
         self
+    }
+
+    /// Notifications through a desk of the test's own ([`Host::notifications`]).
+    pub fn with_notifications(self, desk: Arc<dyn NotificationDesk>) -> MemoryHost {
+        self.lock().notifications = Some(desk);
+        self
+    }
+
+    /// From now on the document cannot be read, for this reason, or can again.
+    pub fn set_unreadable(&self, why: Option<&str>) {
+        self.change(|i| i.unreadable = why.map(str::to_owned));
     }
 
     /// What the host says about calling the agent ([`Host::calling`]).
@@ -372,6 +389,12 @@ impl Inner {
 impl Host for MemoryHost {
     fn snapshot(&self) -> Snapshot {
         let i = self.lock();
+        if i.unreadable.is_some() {
+            return Snapshot {
+                conflict: i.unreadable.clone(),
+                ..Snapshot::default()
+            };
+        }
         Snapshot {
             readiness: i.doc.readiness(&i.policy),
             document: i.doc.clone(),
@@ -522,6 +545,10 @@ impl Host for MemoryHost {
 
     fn tasks(&self) -> Option<Arc<dyn TaskDesk>> {
         self.lock().tasks.clone()
+    }
+
+    fn notifications(&self) -> Option<Arc<dyn NotificationDesk>> {
+        self.lock().notifications.clone()
     }
 }
 

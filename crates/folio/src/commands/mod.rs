@@ -24,6 +24,10 @@ use crate::host::{self, DocFile, Home, HostError, Me, Result, catalog};
 /// Runs a command; returns its exit code.
 pub fn run(cli: &Cli) -> Result<i32> {
     let now = host::now();
+    #[cfg(feature = "window")]
+    if opens_window(cli) && !Me::from_env().called() {
+        crate::notifications::enter();
+    }
     let Some(command) = &cli.command else {
         return crate::open_list();
     };
@@ -275,6 +279,15 @@ fn open(file: &Path, look: &LookArgs, review: bool) -> Result<i32> {
     #[cfg(unix)]
     let _ = rustix::process::setsid();
     crate::open_window(&file, Show::Review, look)
+}
+
+/// This very process becomes a window.
+#[cfg(feature = "window")]
+fn opens_window(cli: &Cli) -> bool {
+    matches!(
+        cli.command,
+        None | Some(Command::Open { .. } | Command::Tasks { json: false, .. })
+    )
 }
 
 /// The document of a window that opens now: it is in the list as opened, and an older folio's

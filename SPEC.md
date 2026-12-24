@@ -50,6 +50,9 @@ person can open a standalone file in a plain editor and lose nothing at the agen
   is edited in the window as ever, and none of these parts is there.
   A host may let the person's other devices in to its document (`Host::sharing`, a `ShareDesk`; §10): by
   default there is none, and the window shows nothing of it.
+  A host may tell the person what happened while they were elsewhere (`Host::notifications`, a
+  `NotificationDesk`; §7.1): by default there is none, and the window has no button for it and asks the
+  system for nothing.
 - `folio`: the binary: CLI and the window, the file host, the list of documents, the question queue (§5),
   and the computer's end of a document on another device (§10).
 
@@ -408,6 +411,9 @@ its errors and is never read as ordinary text. `check` still says that ordinary 
   whole as above. A file that this folio cannot read, or that has a part it does not know, is never
   written over: the window says so, and the words stay in the window alone. A record goes after its op is
   written; a kill between the two leaves words that were already sent, and nothing sends them again.
+- **Notifications** (§7.1) are of the person, not of a document: `notifications.json` in folio's own folder
+  has the mode, and `notifications/` there has what the windows tell each other. Neither goes near a
+  document, its state, its event log or CM's settings, and with both gone folio starts from the defaults.
 - **Tasks** (§9) are in `tasks.json` of the state: the person's edits, the destination and what came of
   every send. The same rules hold: under the document's lock, whole or not at all, never over a file this
   folio does not know. `tasks.lock` there is held by the window that creates.
@@ -808,6 +814,54 @@ and Linux; `docs/commands.md` has the commands, the call protocol, the limits of
   Done), `overlay` (over the page), `on_key` (before folio's keys), `open_link`, `start` (the
   window's waker) and `poll` (after folio's). With no parts the window is folio's own.
 - Ported from `crates/cm-app/src/draft/` (selection comments, anchors, blocks, pick, rail).
+
+### 7.1. Notifications and the badge
+
+A host with a `NotificationDesk` lets the window tell what the agent did while the person was
+elsewhere. `folio` has one on macOS and Linux; CM's host has none and its window is as it was.
+
+- **What is news.** The window compares each snapshot it reads with the last one it could read. The first
+  is silent. A file that cannot be read for a while changes nothing: the next good snapshot is compared
+  with the last good one. News is:
+  - a decision that waits now and did not, or a waiting one whose question or options the agent changed;
+  - an answer or a suggestion of the agent to a question of the person;
+  - a block that waited for a rewrite and has the agent's new words, and work on a choice that the agent
+    finished, also with no edit. A rewrite and the end of the same work are one thing.
+  - Whose a change of a block is, the text does not say: the file host numbers the agent's edits in
+    `changes.json` (§4), and the window asks for the numbers (`NotificationDesk::agent_edits`). folio writes the
+    document first, so a change with no number yet waits for it. Without such a count a block is the agent's
+    while its `seen` is false.
+  - Not news: the same snapshot again, what the person did, also in a plain editor, «works on it», a sign of life that ran out.
+  - Nothing of this goes to the agent: its event stream (§5) is the same with and without notifications.
+- **Modes**: All; Only when needed (the default: waiting decisions and answers to the person's
+  questions); Nothing (no notifications and no number). One choice for all documents, kept in
+  `notifications.json`; a file that is missing or does not read means the default.
+- **When.** Never while the window has the focus and is not minimized. The first event starts two
+  seconds; all events of the document until then go in one notification. Coming back to the window drops
+  them. At the end the window, the mode and every place are looked at again: what the person did
+  meanwhile is not told. When the document cannot be read at that moment, the batch waits until it can.
+- **What the system gets**: the title of the document, or its file name, and how many of each kind, in the
+  person's language: «New answers: 2 · Waiting decisions: 1». Never a quote, a work note or a path; the id of
+  a notification is a number, and what it stands for is in folio's own files.
+- **A press** brings the window that sent it to the front, else another window of the document, else opens
+  the document. It leads to a decision that waits, else an answer that was not read, else an edit; the first
+  in the document of its kind. Places that are gone are passed over; with none left the document just
+  opens. What was typed and not sent stays as it was.
+- **The badge** counts places in all open documents: decisions that wait, and open threads with a new
+  answer. One document in two windows counts once; edits do not count. Whatever changes the count sets it
+  again: open, reload, close, a read answer, a closed thread, a choice, another mode. Zero takes it off. The
+  focus alone reads nothing.
+- **Across processes.** Every `folio open` is a process. Each window holds a lock and a small file with what
+  waits in it; a file whose lock is free belongs to nobody and goes. A window that cannot write there counts its
+  own places alone.
+- **The system may say no.** Notifications and the badge are asked for apart, and neither stops reading,
+  editing or saving. Without the permission or a service the panel says so, and the badge still works.
+- **macOS** notifies only for an app in a signed bundle. A command that opens a window makes `app/folio.app` in
+  folio's own folder from the running binary (signed on this computer, with no account), and goes on as the program
+  in it. When that fails the window opens as before, without notifications. The system asks for the
+  permission at the first notification, not before.
+- **Linux** goes through `org.freedesktop.Notifications`, and the badge through the `LauncherEntry` signal. Its limits
+  are in docs/commands.md.
 
 ## 8. Order of work
 

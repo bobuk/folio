@@ -12,8 +12,8 @@ use crate::places::{self, section_key};
 use crate::search::{self, Field};
 use crate::win::Window;
 use crate::{
-    agent, beside, blocks, call, changes, clean_copy, composer, instructions, ordinary, panels, reattach, share,
-    status, tasks, undo, unfinished,
+    agent, beside, blocks, call, changes, clean_copy, composer, instructions, notifications, ordinary, panels,
+    reattach, share, status, tasks, undo, unfinished,
 };
 
 pub fn root(s: &Window, cx: &mut Cx<Window>) -> El {
@@ -32,6 +32,7 @@ pub fn root(s: &Window, cx: &mut Cx<Window>) -> El {
         let window = window.children(agent::line(s, look)).child(footer);
         let root = rune_kit::root(window, parts.overlay(s, look));
         s.changes.sight.away(cx.window_focused());
+        s.notifications.drew(cx.window_focused());
         return watched(s, root);
     }
     if s.media.on {
@@ -90,6 +91,7 @@ pub fn root(s: &Window, cx: &mut Cx<Window>) -> El {
         .children(undo::panel(s, look, cx.window_size().1))
         .children(call::panel(s, look, cx.window_size().1))
         .children(share::panel(s, look, cx.window_size().1))
+        .children(notifications::panel(s, look))
         .children(clean_copy::panel(s, look))
         .children(agent::line(s, look))
         .child(footer(s, look));
@@ -105,16 +107,24 @@ pub fn root(s: &Window, cx: &mut Cx<Window>) -> El {
     layer.extend(over.into_iter().flatten());
     let root = rune_kit::root(window, layer);
     s.changes.sight.draw(cx.window_focused(), covered);
+    s.notifications.drew(cx.window_focused());
     watched(s, root)
 }
 
-/// The window tells what the person does in it, where the host follows changes.
+/// The window tells what the person does in it, where the host follows changes, and that they came
+/// to it, where the host has notifications.
 fn watched(s: &Window, root: El) -> El {
+    if !s.changes.on && !s.notifications.on() {
+        return root;
+    }
+    let root = root.on_window_focus(|s: &mut Window, on, tx: &mut Tx| {
+        s.notifications.focus(on);
+        s.changes.sight.focus(on, tx);
+    });
     if !s.changes.on {
         return root;
     }
-    root.on_window_focus(|s: &mut Window, on, tx: &mut Tx| s.changes.sight.focus(on, tx))
-        .on_any_press(|s: &mut Window, _, _, tx: &mut Tx| s.changes.sight.act(tx))
+    root.on_any_press(|s: &mut Window, _, _, tx: &mut Tx| s.changes.sight.act(tx))
         .on_key_preview(|s: &mut Window, _, tx: &mut Tx| {
             s.changes.sight.act(tx);
             false

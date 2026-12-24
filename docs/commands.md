@@ -195,6 +195,59 @@ folio ask plan.md store --part reason --range 0..5 "Why?"
 Tab and ⇧Tab move between the buttons and rows, Enter and Space press them. A press on a line of
 what holds Done goes to its place.
 
+## Notifications
+
+The bell in the bar of the window has three modes. The choice is for all documents, and it stays after folio closes.
+
+| Mode | A notification comes for | The number on the icon |
+|---|---|---|
+| All | Waiting decisions, answers to your questions, finished edits | yes |
+| Only when needed (the default) | Waiting decisions, answers to your questions | yes |
+| Nothing | nothing | no |
+
+- They come only while the window is not in front of you: another one has the focus, or it is minimized. What
+  happens within two seconds is one notification. When you come back before it, it does not come.
+- It says the title of the document and how many answers, decisions and edits there are. No quotes, no notes of
+  the agent, no paths.
+- A press brings the window to the front, or opens the document again, and goes to the first decision that waits, else
+  to a new answer, else to an edit. What you typed and did not send stays.
+- The number (the badge) counts the decisions that wait and the open threads with an answer you did not
+  look at, in all open documents. Edits do not count. Looking at the window takes nothing off: read the
+  answer, close its thread or choose.
+- folio listens while a window of the document is open. A document that is closed sends nothing.
+- `folio review --no-window` and every command that opens no window neither notify nor ask the system for anything.
+
+**macOS.** The first notification asks for your permission; later it is in System Settings → Notifications → folio.
+macOS notifies only for an app, so the first window makes `app/folio.app` in
+[folio's own folder](format.md#folios-own-files) out of the folio you run, and again after an update. Without `codesign`,
+or when the folder cannot be written, the window works and has no notifications. The number on the Dock icon
+needs no notifications, but you can switch it off for folio in the same settings.
+
+**Linux.** What your desktop does not have is left out, and everything else works:
+
+- Notifications need a service on the session bus (`org.freedesktop.Notifications`). GNOME, KDE Plasma and most
+  desktops have one; a bare window manager needs one such as `dunst` or `mako`. The panel says when there is none.
+- A press works when the service knows actions, and while the folio that sent the notification runs. A
+  notification of a closed window opens nothing.
+- On Wayland a window comes to the front only when the service gives a token with the press. Without it the
+  page goes to the place, and the desktop may only mark the window.
+- The number is a signal (`com.canonical.Unity.LauncherEntry`) that some docks show: Ubuntu's dock, Dash to Dock, KDE's
+  task bar. Plain GNOME shows none, and folio cannot tell.
+- The name, the icon and the number belong to a desktop entry, and folio installs none. Put this into
+  `~/.local/share/applications/io.github.bobuk.folio.desktop`:
+
+  ```ini
+  [Desktop Entry]
+  Type=Application
+  Name=folio
+  Exec=folio
+  Icon=text-x-generic
+  StartupWMClass=io.github.bobuk.folio
+  X-GNOME-UsesNotifications=true
+  ```
+
+To try it: `cargo run -p folio --example background_notification`, then minimize its window.
+
 ## What the agent changed, and why
 
 ```sh

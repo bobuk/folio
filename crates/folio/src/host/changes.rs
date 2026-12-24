@@ -8,7 +8,7 @@
 
 mod mix;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io;
 
@@ -248,6 +248,13 @@ pub fn list(file: &DocFile) -> Result<Vec<BlockChange>> {
     let doc = read(file)?.doc;
     unread.others(&doc);
     Ok(unread.list(&doc))
+}
+
+/// The number of the agent's last edit of each block with an unread change. The numbers only grow,
+/// and nothing the person does makes one.
+pub fn edits(file: &DocFile) -> Result<BTreeMap<String, u64>> {
+    let unread = steady(file, Unread::read)?;
+    Ok(unread.items.into_iter().map(|i| (i.block, i.edit)).collect())
 }
 
 /// The person read these changes: (block, [`BlockChange::version`]). One that is not as they saw it

@@ -1,6 +1,9 @@
 //! folio's binary as a library: the file host ([`host`]), the commands, and the window
 //! over the file ([`window`], with the `window` feature).
 
+#[cfg(feature = "window")]
+use std::sync::Arc;
+
 pub mod agent;
 pub mod cli;
 pub mod commands;
@@ -9,6 +12,8 @@ pub mod host;
 pub mod list_window;
 #[cfg(feature = "window")]
 pub mod look;
+#[cfg(feature = "window")]
+pub mod notifications;
 pub mod relay;
 #[cfg(feature = "window")]
 pub mod window;
@@ -39,6 +44,12 @@ pub fn open_window(file: &host::DocFile, show: Show, look: &cli::LookArgs) -> ho
         .with_prefs(folio_look::cm_prefs_path())
         .with_tasks(desk.clone())
         .with_share(share.clone());
+    let notices = notifications::platform()
+        .map(|p| notifications::WindowNotifications::new(file, p, Arc::new(list_window::open_window), host::now));
+    let file_host = match &notices {
+        Some(n) => file_host.with_notifications(Arc::new(n.clone())),
+        None => file_host,
+    };
     // A helper the computer ended comes back while a document is shared. The window does not wait
     // for it, and shows what became of it.
     std::thread::spawn(move || share.ensure());
@@ -48,6 +59,9 @@ pub fn open_window(file: &host::DocFile, show: Show, look: &cli::LookArgs) -> ho
     match show {
         Show::Tasks => folio_ui::run_tasks(file_host, options, Vec::new()),
         _ => folio_ui::run_with_args(file_host, options, Vec::new()),
+    }
+    if let Some(n) = notices {
+        folio_ui::NotificationDesk::close(&n);
     }
     desk.finish();
     Ok(0)
@@ -68,7 +82,7 @@ pub fn open_window(_: &host::DocFile, show: Show, _: &cli::LookArgs) -> host::Re
 
 /// The system's language; CM.app's goes over it, when CM is there.
 #[cfg(feature = "window")]
-fn lang() -> folio_ui::Lang {
+pub fn lang() -> folio_ui::Lang {
     folio_ui::Lang::of_locale(&sys_locale::get_locale().unwrap_or_default())
 }
 
@@ -84,7 +98,8 @@ pub fn open_list() -> host::Result<i32> {
             lang: lang(),
             ..folio_ui::Options::default()
         };
-        folio_ui::run_list(list, options, Vec::new());
+        let router = notifications::Router::new(&home, Arc::new(list_window::open_window), host::now);
+        notifications::run_list(list, options, router);
         Ok(0)
     }
     #[cfg(not(feature = "window"))]

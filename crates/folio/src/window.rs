@@ -18,8 +18,8 @@ use folio_core::markdown::{Checklist, Include, LostChoice};
 use folio_core::{BlockChange, BlockHistory, Changes, Document, Error, MessageId, Op, Preview, Revert, Stopped};
 use folio_look::Saved;
 use folio_ui::{
-    AgentStatus, Applied, Host, ImageFiles, Notify, PickWork, Place, Rewriting, ShareDesk, Snapshot, TaskDesk,
-    Unfinished, Working,
+    AgentStatus, Applied, Host, ImageFiles, NotificationDesk, Notify, PickWork, Place, Rewriting, ShareDesk, Snapshot,
+    TaskDesk, Unfinished, Working,
 };
 #[cfg(unix)]
 use folio_ui::{Call, CallError, Calling};
@@ -54,6 +54,8 @@ pub struct FileHost {
     tasks: Option<WindowDesk>,
     /// Access from other devices; `None`: this window has no controls for it.
     share: Option<Share>,
+    /// Notifications and the badge; `None`: this window has none.
+    notifications: Option<Arc<dyn NotificationDesk>>,
     /// How to call the agent; `None`: this window does not.
     #[cfg(unix)]
     calls: Option<Calls>,
@@ -135,6 +137,7 @@ impl FileHost {
             prefs: Prefs::default(),
             tasks: None,
             share: None,
+            notifications: None,
             #[cfg(unix)]
             calls: None,
             #[cfg(unix)]
@@ -158,6 +161,12 @@ impl FileHost {
     /// The person may open the document from their other devices.
     pub fn with_share(mut self, share: Share) -> FileHost {
         self.share = Some(share);
+        self
+    }
+
+    /// The window tells the person what the agent did while they were elsewhere, through `desk`.
+    pub fn with_notifications(mut self, desk: Arc<dyn NotificationDesk>) -> FileHost {
+        self.notifications = Some(desk);
         self
     }
 
@@ -316,6 +325,10 @@ impl Host for FileHost {
     fn sharing(&self) -> Option<Arc<dyn ShareDesk>> {
         let share = self.share.clone()?;
         Some(Arc::new(share::FileSharing::new(share, &self.file)))
+    }
+
+    fn notifications(&self) -> Option<Arc<dyn NotificationDesk>> {
+        self.notifications.clone()
     }
 
     fn document_path(&self) -> Option<PathBuf> {

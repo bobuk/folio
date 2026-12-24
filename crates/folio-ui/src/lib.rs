@@ -37,6 +37,7 @@ pub mod look;
 mod marks;
 mod media;
 mod navigation;
+pub mod notifications;
 mod ordinary;
 mod panels;
 mod parts;
@@ -76,6 +77,9 @@ pub use look::{Look, LookChoice};
 pub use media::image::{ImageFile, ImageFiles, local as local_image};
 pub use media::schedule::{Job, Jobs, Limits, Threads};
 pub use media::{MediaWork, Reason};
+pub use notifications::{
+    Notification, NotificationDesk, NotificationMode, NotificationTarget, NotificationTrouble, Raise, Waits,
+};
 pub use parts::{NoParts, Parts, block_key, scroll_to};
 pub use share::{Device, Helper, Invitation, Invited, ShareAct, ShareDesk, ShareError, Sharing};
 pub use tasks::{TaskDesk, TaskWork};
@@ -161,28 +165,43 @@ pub fn on_key(s: &mut Window, ev: &KeyEvent, tx: &mut Tx) -> bool {
     false
 }
 
+/// For [`App::on_focus`]: the window hears at once that the person came to it or left. Without this a
+/// window with notifications hears it with its next frame.
+pub fn on_focus(s: &mut Window, on: bool, _: &mut Tx) {
+    s.notifications.focus(on);
+}
+
+/// The app of a window over `host`; a pressed notification may bring the window to the front with
+/// the token it came with.
+fn app(host: impl Host, options: Options, more: impl FnOnce(Window) -> Window + 'static) -> App<Window> {
+    let desk = host.notifications();
+    let app = App::new(spec())
+        .on_focus(on_focus)
+        .init(move || more(Window::new(host, options)));
+    if let Some(desk) = desk {
+        let handle = app.handle();
+        desk.raise_by(std::sync::Arc::new(move |token| handle.activate(token)));
+    }
+    app
+}
+
 /// Opens the window over `host` and runs until it closes. Call it on the main thread; the host
 /// may notify from any thread. Rune reads its own flags (`--snap`, `--size`, `--theme
 /// dark|light`) from the process's arguments.
 pub fn run(host: impl Host, options: Options) {
     own_icon();
-    App::new(spec()).init(move || Window::new(host, options)).run();
+    app(host, options, |w| w).run();
 }
 
 /// [`run`] with a host's own parts; the app's icon stays the host's.
 pub fn run_with_parts(host: impl Host, options: Options, parts: impl Parts) {
-    App::new(spec())
-        .init(move || Window::new(host, options).with_parts(parts))
-        .run();
+    app(host, options, |w| w.with_parts(parts)).run();
 }
 
 /// [`run`] for a program with flags of its own: Rune reads none from the process's arguments.
 pub fn run_with_args(host: impl Host, options: Options, rune_args: Vec<String>) {
     own_icon();
-    App::new(spec())
-        .args(rune_args)
-        .init(move || Window::new(host, options))
-        .run();
+    app(host, options, |w| w).args(rune_args).run();
 }
 
 /// Opens the window with the list of the host's documents ([`Host::documents`]) and runs until
@@ -195,13 +214,33 @@ pub fn run_list(host: impl Host, options: Options, rune_args: Vec<String>) {
         .run();
 }
 
+/// [`run_list`] for an app the system may have started for a press on a notification. The window
+/// comes after `wait`; when `taken` says then that the press was answered, the app ends without one.
+pub fn run_list_unless(
+    host: impl Host,
+    options: Options,
+    rune_args: Vec<String>,
+    wait: std::time::Duration,
+    taken: impl Fn() -> bool + Send + 'static,
+) {
+    own_icon();
+    let app = App::new(document_list::spec())
+        .args(rune_args)
+        .init(move || List::new(host, options))
+        .on_close(|_, tx| tx.quit())
+        .windowless();
+    let handle = app.handle();
+    std::thread::spawn(move || {
+        std::thread::sleep(wait);
+        if taken() { handle.quit() } else { handle.open() }
+    });
+    app.run();
+}
+
 /// [`run_with_args`] for a finished document, with the preview of its tasks open.
 pub fn run_tasks(host: impl Host, options: Options, rune_args: Vec<String>) {
     own_icon();
-    App::new(spec())
-        .args(rune_args)
-        .init(move || Window::new(host, options).with_tasks_open())
-        .run();
+    app(host, options, Window::with_tasks_open).args(rune_args).run();
 }
 
 #[cfg(test)]

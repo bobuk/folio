@@ -51,7 +51,7 @@ impl ListHost {
 }
 
 /// `folio open` in its own process: the document's window outlives the list.
-fn open_window(path: &Path) -> io::Result<()> {
+pub fn open_window(path: &Path) -> io::Result<()> {
     let mut c = Command::new(std::env::current_exe()?);
     c.arg("open").arg(path).stdin(Stdio::null()).stdout(Stdio::null());
     #[cfg(unix)]

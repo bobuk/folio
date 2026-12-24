@@ -38,6 +38,20 @@ pub static SHARE: Icon = Icon {
     body: r#"<path d="M9.5 12.5H2.8a.8.8 0 0 1-.8-.8V4.3a.8.8 0 0 1 .8-.8h9.4a.8.8 0 0 1 .8.8v.7M5.5 14.5h4M10.8 7h2.4a.8.8 0 0 1 .8.8v5.4a.8.8 0 0 1-.8.8h-2.4a.8.8 0 0 1-.8-.8V7.8a.8.8 0 0 1 .8-.8z" stroke="currentColor" stroke-width="1.55" fill="none" stroke-linecap="round" stroke-linejoin="round"/>"#,
 };
 
+/// Notifications come.
+pub static BELL: Icon = Icon {
+    name: "folio-bell",
+    view: 16.0,
+    body: r#"<path d="M3.5 11.5h9l-1.2-1.8V7a3.3 3.3 0 0 0-6.6 0v2.7zM6.8 13.7h2.4" stroke="currentColor" stroke-width="1.55" fill="none" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+
+/// None does.
+pub static BELL_OFF: Icon = Icon {
+    name: "folio-bell-off",
+    view: 16.0,
+    body: r#"<path d="M3.5 11.5h9l-1.2-1.8V7a3.3 3.3 0 0 0-6.6 0v2.7zM6.8 13.7h2.4M2.5 2.5l11 11" stroke="currentColor" stroke-width="1.55" fill="none" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+
 /// The keys of the window.
 pub static HELP: Icon = Icon {
     name: "folio-help",

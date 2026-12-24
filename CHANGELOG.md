@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Notifications on macOS and Linux when the agent answered you, a decision waits for you or an edit is finished, while
+  the window is not in front of you. The bell in the bar: All, Only when needed (the default), Nothing. A press leads to
+  the place, also when the window was closed on macOS. They say how many, never what
+  ([docs/commands.md](docs/commands.md#notifications)).
+- The number on folio's icon: waiting decisions and answers you did not read, in all open documents.
+- On macOS a window now runs from `folio.app`, which folio makes in its own folder: the system notifies for nothing
+  else. On Linux the number and the icon need a desktop entry and a dock that shows them.
+- folio-ui: `Host::notifications` with `NotificationDesk`, none by default: the window of such a host is as it was. folio:
+  `notifications`. New dependencies of the feature `window`: `rune-notify` and `rune-dbus`.
+- `cargo run -p folio --example background_notification` opens a made-up plan to try it with.
 - Your other devices can open a document: read it, ask, instruct, choose, accept, finish. They reach this computer
   through a [blindrelay](https://github.com/bobuk/blindrelay) service that you name; it passes sealed messages on and
   cannot read them. Off until you turn it on. `folio share address|on|invite|cancel|devices|revoke|off|status|stop`,
