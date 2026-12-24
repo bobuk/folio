@@ -12,8 +12,8 @@ use crate::places::{self, section_key};
 use crate::search::{self, Field};
 use crate::win::Window;
 use crate::{
-    agent, beside, blocks, call, changes, clean_copy, composer, instructions, ordinary, panels, reattach, status,
-    tasks, undo, unfinished,
+    agent, beside, blocks, call, changes, clean_copy, composer, instructions, ordinary, panels, reattach, share,
+    status, tasks, undo, unfinished,
 };
 
 pub fn root(s: &Window, cx: &mut Cx<Window>) -> El {
@@ -89,6 +89,7 @@ pub fn root(s: &Window, cx: &mut Cx<Window>) -> El {
         .child(page)
         .children(undo::panel(s, look, cx.window_size().1))
         .children(call::panel(s, look, cx.window_size().1))
+        .children(share::panel(s, look, cx.window_size().1))
         .children(clean_copy::panel(s, look))
         .children(agent::line(s, look))
         .child(footer(s, look));

@@ -9,6 +9,7 @@ pub mod host;
 pub mod list_window;
 #[cfg(feature = "window")]
 pub mod look;
+pub mod relay;
 #[cfg(feature = "window")]
 pub mod window;
 
@@ -33,9 +34,14 @@ pub fn open_window(file: &host::DocFile, show: Show, look: &cli::LookArgs) -> ho
     };
     let env = std::env::vars_os().collect();
     let desk = host::tasks::desk::WindowDesk::new(host::tasks::Desk::installed(file, &env));
+    let share = host::share::Share::of(file.home());
     let file_host = window::FileHost::new(file)
         .with_prefs(folio_look::cm_prefs_path())
-        .with_tasks(desk.clone());
+        .with_tasks(desk.clone())
+        .with_share(share.clone());
+    // A helper the computer ended comes back while a document is shared. The window does not wait
+    // for it, and shows what became of it.
+    std::thread::spawn(move || share.ensure());
     #[cfg(unix)]
     let file_host = file_host.with_calls(host::call::Calls::from_env(file.home()));
     // folio's own flags are not Rune's.

@@ -1,0 +1,19 @@
+{
+  "name": "folio-relay-client",
+  "description": "The page of folio's relay tests: blindrelay's own npm client, pinned to the revision of its Rust library",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "blindrelay": "github:bobuk/blindrelay#388b4d51cfd17c7e0e28437bbd7e51f2c1a15c58"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.1"
+  },
+  "allowScripts": {
+    "github:bobuk/blindrelay#388b4d51cfd17c7e0e28437bbd7e51f2c1a15c58": true,
+    "esbuild": false
+  }
+}

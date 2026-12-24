@@ -10,9 +10,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use folio_core::{
-    Anchor, CharRange, Content, Error, Kind, MessageId, MessageKind, Op, PartRange, Resolution, SuggestionId, ThreadId,
+    Anchor, CharRange, Content, Error, Kind, MessageId, MessageKind, Op, Resolution, SuggestionId, ThreadId,
 };
-use rune::{TextEdit, TextMark, Tx, Waker};
+use rune::{TextEdit, Tx, Waker};
 
 use folio_look::Saved;
 
@@ -20,6 +20,7 @@ use crate::agent;
 use crate::beside::{self, Beside};
 use crate::call::{Calling, Panel};
 use crate::changes::{self, Changes};
+pub use crate::composer::Composer;
 use crate::decision::Waiting;
 use crate::edit::Editor;
 use crate::history;
@@ -30,6 +31,7 @@ use crate::media::Media;
 use crate::navigation::{Can, Nav};
 use crate::ordinary::Ordinary;
 use crate::parts::{NoParts, Parts};
+use crate::share::Share;
 use crate::status::{self, Line};
 use crate::tasks::Tasks;
 use crate::texts::{self, Lang};
@@ -46,33 +48,6 @@ pub struct Options {
     pub close_on_done: bool,
     /// The theme, mode and size over CM's look; the default follows CM.
     pub look: LookChoice,
-}
-
-/// A question being written: on some words of a block, or on the whole block.
-pub struct Composer {
-    pub block: String,
-    /// The words when it was opened; a reload finds them again in the new text.
-    pub anchor: Anchor,
-    /// The selected text as drawn, painted while the question is written.
-    pub mark: Option<TextMark>,
-    /// The selection's box; the composer stands under it. `None` with no `mark`: under the block.
-    pub rect: Option<[f32; 4]>,
-    pub edit: TextEdit,
-    /// The words when they are in one part of a decision, as they were picked: the host checks
-    /// them against its document when the question comes.
-    pub words: Option<PartRange>,
-    /// Why the question was not taken; the typed words stay, and words selected anew take the
-    /// place of these.
-    pub refused: Option<String>,
-    /// A question, unless the person said it is an instruction.
-    pub kind: MessageKind,
-}
-
-impl Composer {
-    /// It stands under its block, not at a selection.
-    pub fn under_block(&self) -> bool {
-        self.rect.is_none() && self.mark.is_none()
-    }
 }
 
 /// A refusal of the host, shown where the op was made.
@@ -149,6 +124,8 @@ pub struct Window {
     pub(crate) call_error: Option<String>,
     /// The preview of the tasks, where the host has one ([`Host::tasks`]).
     pub(crate) tasks: Option<Tasks>,
+    /// The person's other devices, where the host lets them in ([`Host::sharing`]).
+    pub(crate) share: Option<Share>,
     /// Code, diagrams and images, where the host has them ([`Host::code_media`]).
     pub(crate) media: Media,
     /// The threads beside their words, where the host wants them ([`Host::threads_beside`]).
@@ -202,6 +179,7 @@ impl Window {
             panel: None,
             call_error: None,
             tasks,
+            share: host.sharing().map(Share::of),
             media: Media::of(&host),
             host: Box::new(host),
             parts: Rc::new(NoParts),
@@ -307,7 +285,8 @@ impl Window {
         let parts = self.parts();
         let theirs = parts.poll(self, moved, tx);
         let made = self.poll_media(tx);
-        moved || picked || (ticked && waits) || called || theirs || kept || made
+        let shared = self.poll_share(ticked, tx);
+        moved || picked || (ticked && waits) || called || theirs || kept || made || shared
     }
 
     /// A new snapshot; the composer's words are found again in the new text.

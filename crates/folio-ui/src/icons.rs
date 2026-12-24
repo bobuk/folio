@@ -31,6 +31,13 @@ pub static SEARCH: Icon = Icon {
     body: r#"<path d="M7 2.5a4.5 4.5 0 1 0 0 9a4.5 4.5 0 1 0 0-9M10.3 10.3L13.5 13.5" stroke="currentColor" stroke-width="1.55" fill="none" stroke-linecap="round" stroke-linejoin="round"/>"#,
 };
 
+/// The document on another device.
+pub static SHARE: Icon = Icon {
+    name: "folio-share",
+    view: 16.0,
+    body: r#"<path d="M9.5 12.5H2.8a.8.8 0 0 1-.8-.8V4.3a.8.8 0 0 1 .8-.8h9.4a.8.8 0 0 1 .8.8v.7M5.5 14.5h4M10.8 7h2.4a.8.8 0 0 1 .8.8v5.4a.8.8 0 0 1-.8.8h-2.4a.8.8 0 0 1-.8-.8V7.8a.8.8 0 0 1 .8-.8z" stroke="currentColor" stroke-width="1.55" fill="none" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+
 /// The keys of the window.
 pub static HELP: Icon = Icon {
     name: "folio-help",

@@ -376,7 +376,7 @@ pub fn working_as(me: &Me, file: &DocFile, block: &str, event: u64, said: &Said,
         return Ok(());
     }
     if said.complete {
-        return complete(&held, file, (&doc, &log), block, event, now);
+        return complete(&held, (&doc, &log), block, event, now);
     }
     status::update(&held, |s| {
         let old = s.progress(block, event).cloned();
@@ -411,14 +411,7 @@ pub fn working_as(me: &Me, file: &DocFile, block: &str, event: u64, said: &Said,
 
 /// Takes the choice off the causes of every block it marked; a block with no other cause is
 /// not to be rewritten any more.
-fn complete(
-    held: &Lock,
-    file: &DocFile,
-    (doc, log): (&Document, &[Event]),
-    block: &str,
-    event: u64,
-    now: i64,
-) -> Result<()> {
+fn complete(held: &Lock, (doc, log): (&Document, &[Event]), block: &str, event: u64, now: i64) -> Result<()> {
     let s = status::read(held.paths());
     let mut settled = Vec::new();
     let mut kept = Vec::new();
@@ -442,7 +435,7 @@ fn complete(
             decision: block.to_string(),
             blocks: settled,
         });
-        apply_locked(held, file, op, &Because::default(), now)?;
+        apply_locked(held, op, &Because::default(), now)?;
     }
     status::update(held, |s| {
         s.rewrites.extend(kept);

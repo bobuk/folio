@@ -29,7 +29,7 @@ pub fn revert(file: &DocFile, r: &Revert, seen: &Preview, now: i64) -> Result<Ap
     if !seen.still(&preview) {
         return Err(Stopped::Moved(Box::new(preview)));
     }
-    apply_locked(&held, file, op, &Because::default(), now).map_err(refused)
+    apply_locked(&held, op, &Because::default(), now).map_err(refused)
 }
 
 /// An op of the person that may be taken back, before it is done.

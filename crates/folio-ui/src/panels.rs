@@ -13,6 +13,7 @@ use crate::look::{Look, field};
 use crate::navigation::{Can, Entry, WIDE};
 use crate::places::{Target, block_of, place_key};
 use crate::search;
+use crate::share;
 use crate::win::Window;
 
 /// The room around a panel over the text.
@@ -70,6 +71,7 @@ pub(crate) fn tools(s: &Window, look: Look) -> (Option<El>, Vec<El>) {
             .build(look.k);
         right.push(control(next, look).key("nav-next"));
     }
+    right.extend(share::button(s, look));
     if can.search {
         let words = format!("{} ⌘F", look.tr("search"));
         right.push(sign(

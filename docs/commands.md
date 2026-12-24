@@ -33,6 +33,11 @@
 | `folio review FILE [--no-window] [--resume C] [--context F]` | The window, and events as JSON lines until Done; the last line is the result. `--resume` starts with the unfinished choices and open instructions. It ends at Done; the window stays with the tasks |
 | `folio working FILE --to MSG [--note N]` | The agent works on a question or an instruction; the window shows it |
 | `folio working FILE --block ID --event N [--rewrite BLOCK]... [--complete] [--note TEXT]` | The agent saw a choice, rewrites blocks for it, or finished with it |
+| `folio share address [ADDRESS]` | The service that your devices and this computer meet at |
+| `folio share on FILE`, `folio share off FILE\|--all` | Lets devices be let in to the document, or ends the access of all of them |
+| `folio share invite FILE [--json]`, `folio share cancel ID` | A code for one device, as a QR code and as text; makes it void |
+| `folio share devices [--json]`, `folio share revoke DEVICE` | Who was let in; takes all access from one |
+| `folio share status [--json]`, `folio share stop` | The service, the helper and the shared documents; ends all of it |
 | `folio skill` | The agent skill (`skills/folio/SKILL.md`, built in) |
 | `folio agent install\|uninstall claude\|codex [--global] [--json]` | Puts the skill where the agent reads it, or removes it |
 | `folio agent bind FILE claude\|codex\|other --access read\|edit [--conversation ID] [--program PATH] [--directory DIR] [--name N] [--deny RULE]... [--pass-env NAME]...` | The agent says how folio can call it back to this document |
@@ -502,6 +507,34 @@ prints what the window shows. It starts no command and changes neither the docum
 
 A document that is not done has no tasks: exit 4, and `{"error":{"code":"unfinished","message":…,"readiness":…}}`
 says what holds it. A build with no window prints the JSON too.
+
+## Documents on your other devices
+
+```sh
+folio share address relay.example.org    # a blindrelay service; once for all documents
+folio share on plan.md                   # starts the helper
+folio share invite plan.md               # a QR code and the same code as text
+folio share status
+```
+
+- Off until you turn it on: with nothing shared folio starts no process and makes no connection.
+- ADDRESS is a host name, `wss://HOST`, or `ws://…` for a trial on one computer. With no ADDRESS the
+  command prints the one in use. A new one voids the open invitations.
+- `invite` gives a code for one device and this document, for five minutes. Whoever has the code can
+  use it. `--json`: `{"id", "code", "expires"}`. `cancel ID` voids it.
+- `devices` lists all that were let in, also those with no access any more: the id, the state, when,
+  and the name each device gave itself. DEVICE is the id.
+- `revoke`, `off` and `stop` take the access at once and wait up to five seconds until open sessions
+  are over. A document that is shared again needs new invitations.
+- `stop` ends the access to all documents and then the helper, and nothing starts it again by itself.
+- `status` says `stopped`, `starting`, `connecting`, `connected` or `connection lost, trying again`.
+  `--json` has `address`, `helper`, `pid`, `link_since`, `breaks`, `problem`, `documents` (with
+  their `invitations` and `devices`) and `devices`.
+- Exit 3: no address yet, no such invitation or device. Exit 4: the document is not shared, or an agent you
+  called asks.
+
+The window has the same behind the button in its bar, «Access from other devices». What a device can do, what the service
+sees and what is kept: [relay.md](relay.md).
 
 ## What was typed and not sent
 

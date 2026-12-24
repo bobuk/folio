@@ -93,6 +93,10 @@ impl Home {
         self
     }
 
+    pub(super) fn dir(&self) -> &Path {
+        &self.dir
+    }
+
     /// The folder of folio's own files.
     pub fn state(&self) -> &Path {
         &self.state

@@ -275,6 +275,7 @@ hash of the full path with its extension; `record.json` there names the document
 | `history` | the earlier versions of the blocks |
 | `tasks.json` | what the person did with the tasks of the finished document |
 | `tasks.lock` | empty: held while a window creates tasks |
+| `actions/` | what your other devices did here, with the answers, so nothing is done twice ([relay.md](relay.md#lost-answers-and-recovery)) |
 | `conflict-<time>.md` | folio's version of words that changed in the file too |
 | `divergent-<time>/` | what an older folio wrote apart from these: events, versions, unsent words, changes or tasks |
 

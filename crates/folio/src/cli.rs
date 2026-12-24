@@ -412,11 +412,62 @@ pub enum Command {
         #[command(subcommand)]
         action: AgentAction,
     },
+    /// Open documents to your own devices through a blindrelay service (docs/relay.md). Off until
+    /// you turn it on for a document; the window has the same controls.
+    Share {
+        #[command(subcommand)]
+        action: ShareAction,
+    },
     /// Print the completions of a shell (bash, zsh, fish, elvish, powershell).
     Completions {
         #[arg(value_enum)]
         shell: clap_complete::Shell,
     },
+}
+
+#[derive(Subcommand, Debug)]
+pub enum ShareAction {
+    /// Print the address of the service, or set it: a host name, `wss://HOST`, or `ws://…` for a
+    /// trial on this computer. A new address voids the open invitations.
+    Address { address: Option<String> },
+    /// Allow devices to be let in to the document. The first one starts the helper, a process
+    /// that keeps one connection out to the service after the window closes.
+    On { file: PathBuf },
+    /// Print a code that lets one device in to this document, as a QR code and as text. It works
+    /// once, within five minutes.
+    Invite {
+        file: PathBuf,
+        /// `{"id", "code", "expires"}`, with no picture.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Make an open invitation void, by its id.
+    Cancel { invitation: String },
+    /// Every device that was let in: whether it is connected, and what it may open.
+    Devices {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Take all access from a device and end its sessions, by its id.
+    Revoke { device: String },
+    /// End the access of every device to the document, and its invitations.
+    Off {
+        #[arg(required_unless_present = "all")]
+        file: Option<PathBuf>,
+        /// To every document; the helper ends.
+        #[arg(long, conflicts_with = "file")]
+        all: bool,
+    },
+    /// The service, the helper and its connection, the shared documents.
+    Status {
+        #[arg(long)]
+        json: bool,
+    },
+    /// End all access, then the helper. It does not start again by itself.
+    Stop,
+    /// The helper itself; folio starts it.
+    #[command(hide = true)]
+    Helper,
 }
 
 #[derive(Subcommand, Debug)]

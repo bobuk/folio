@@ -17,15 +17,27 @@ authors = ["Grigory Bakunov"]
 repository = "https://github.com/bobuk/folio"
 
 [workspace.dependencies]
+# The relay, its device keys and its encryption (docs/relay.md); the npm client of the tests is of
+# the same revision (crates/folio/tests/relay_client).
+blindrelay = { git = "https://github.com/bobuk/blindrelay", rev = "388b4d51cfd17c7e0e28437bbd7e51f2c1a15c58" }
 folio-core = { path = "crates/folio-core", version = "0.1.0" }
 clap = { version = "4.6.10", features = ["derive"] }
 folio-cm = { path = "crates/folio-cm" }
 folio-ui = { path = "crates/folio-ui" }
 folio-look = { path = "crates/folio-look" }
+getrandom = "0.4.3"
 insta = { version = "1.49.0", features = ["json"] }
 jiff = "0.2.46"
+# With `quote` and `syn`: a test reads the code of folio-core.
+proc-macro2 = "1.0.107"
 proptest = "1.12.0"
+qrcodegen = "1.8.0"
 pulldown-cmark = { version = "0.13.6", default-features = false }
+quote = "1.0.47"
+# Reads the QR codes in the tests.
+rqrr = { version = "0.11.0", default-features = false }
+# blindrelay speaks TLS through rustls but names no crypto provider: folio brings one.
+rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 rstest = "0.29.0"
 # Pinned to the rev CM.app uses (CM's workspace Cargo.toml).
 rune = { git = "https://github.com/anomalyco/rune", rev = "8cde66d57930264490b291a00c7b5e5819ae954d" }
@@ -34,6 +46,8 @@ serde-saphyr = { version = "2.2.0", default-features = false, features = ["deser
 serde_json = { version = "1.0.154", features = ["preserve_order"] }
 sha2 = "0.11.2"
 similar = "2.7.0"
+syn = { version = "3.0.10", features = ["full", "visit-mut"] }
 tempfile = "3.27.0"
 thiserror = "2.0.21"
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "sync", "time"] }
 toml = "1.0.0"

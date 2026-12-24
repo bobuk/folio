@@ -5,6 +5,7 @@ pub mod list;
 pub mod ops;
 pub mod parts;
 pub mod queue;
+pub mod share;
 pub mod tasks;
 pub mod view;
 
@@ -109,6 +110,7 @@ pub fn run(cli: &Cli) -> Result<i32> {
             Ok(0)
         }
         Command::Agent { action } => agent(action),
+        Command::Share { action } => share::run(action),
         Command::Completions { shell } => {
             clap_complete::generate(*shell, &mut Cli::command(), "folio", &mut std::io::stdout());
             Ok(0)

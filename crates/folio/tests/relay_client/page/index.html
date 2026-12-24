@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>folio: the page of the relay tests</title>
+<form id="enter">
+  <label>Code <textarea id="code" required></textarea></label>
+  <button>Pair</button>
+</form>
+<h1 id="title"></h1>
+<div id="text"></div>
+<form id="ask" hidden>
+  <label>Question <input id="question" required></label>
+  <button>Ask</button>
+</form>
+<ul id="messages"></ul>
+<p id="state" role="status"></p>
+<script type="module" src="/client.js"></script>

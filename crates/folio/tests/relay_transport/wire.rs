@@ -1,0 +1,172 @@
+//! A watch in front of the service: it passes everything on and keeps it, so a test can look at
+//! what the service was sent and what it sent.
+
+use std::io::{Read, Write};
+use std::net::{Shutdown, TcpListener, TcpStream};
+use std::sync::{Arc, Mutex};
+
+const LETTERS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+/// One way of one connection, as it was sent.
+type Bytes = Arc<Mutex<Vec<u8>>>;
+
+pub struct Wire {
+    pub port: u16,
+    ways: Arc<Mutex<Vec<Bytes>>>,
+}
+
+impl Wire {
+    /// Listens on a port of its own and passes on to `port`.
+    pub fn before(port: u16) -> Wire {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let wire = Wire {
+            port: listener.local_addr().unwrap().port(),
+            ways: Arc::default(),
+        };
+        let ways = wire.ways.clone();
+        std::thread::spawn(move || {
+            for client in listener.incoming().map_while(Result::ok) {
+                let Ok(service) = TcpStream::connect(("127.0.0.1", port)) else {
+                    continue;
+                };
+                let back = (service.try_clone().unwrap(), client.try_clone().unwrap());
+                for (from, to) in [(client, service), back] {
+                    let kept = Bytes::default();
+                    ways.lock().unwrap().push(kept.clone());
+                    std::thread::spawn(move || pass(from, to, &kept));
+                }
+            }
+        });
+        wire
+    }
+
+    /// All that went by, as it was sent, and again with the frames of the WebSockets opened.
+    pub fn seen(&self) -> Seen {
+        let ways = self.ways.lock().unwrap();
+        let mut seen = Seen::default();
+        for way in ways.iter() {
+            seen.add(&way.lock().unwrap());
+        }
+        seen
+    }
+}
+
+fn pass(mut from: TcpStream, mut to: TcpStream, kept: &Bytes) {
+    let mut buffer = [0; 16 * 1024];
+    while let Ok(n @ 1..) = from.read(&mut buffer) {
+        // Kept first: what somebody has already got is always seen.
+        kept.lock().unwrap().extend_from_slice(&buffer[..n]);
+        if to.write_all(&buffer[..n]).is_err() {
+            break;
+        }
+    }
+    let _ = to.shutdown(Shutdown::Write);
+}
+
+#[derive(Default)]
+pub struct Seen {
+    pub bytes: Vec<u8>,
+    /// Frames with data.
+    pub frames: usize,
+}
+
+impl Seen {
+    pub fn add(&mut self, way: &[u8]) {
+        self.bytes.extend_from_slice(way);
+        self.bytes.push(b'\n');
+        let Some(end) = way.windows(4).position(|w| w == b"\r\n\r\n") else {
+            return;
+        };
+        let head = String::from_utf8_lossy(&way[..end]).to_lowercase();
+        if !head.contains("upgrade: websocket") {
+            return;
+        }
+        let mut rest = &way[end + 4..];
+        while let Some((frame, next)) = frame(rest) {
+            self.frames += usize::from(!frame.is_empty());
+            self.bytes.extend_from_slice(&frame);
+            rest = next;
+        }
+        self.bytes.push(b'\n');
+    }
+
+    /// Whether `what` is there: as it is, in hex, or in base64 beginning at any bit of it.
+    pub fn has(&self, what: &[u8]) -> bool {
+        assert!(what.len() >= 8, "too short to look for");
+        let hex: String = what.iter().map(|b| format!("{b:02x}")).collect();
+        let mut forms = vec![what.to_vec(), hex.to_uppercase().into_bytes(), hex.into_bytes()];
+        for before in 0..3 {
+            let code = base64(before, what);
+            forms.push(code.replace('+', "-").replace('/', "_").into_bytes());
+            forms.push(code.into_bytes());
+        }
+        forms.iter().any(|f| self.bytes.windows(f.len()).any(|w| w == f))
+    }
+}
+
+/// The payload of the first frame with its mask taken off, and what follows it. `None` when the
+/// frame did not go through whole.
+fn frame(b: &[u8]) -> Option<(Vec<u8>, &[u8])> {
+    let (head, b) = b.split_at_checked(2)?;
+    assert_eq!(head[0] & 0x70, 0, "a frame with an extension: the watch cannot open it");
+    let long = match head[1] & 0x7f {
+        126 => 2,
+        127 => 8,
+        _ => 0,
+    };
+    let (size, b) = b.split_at_checked(long)?;
+    let size = match long {
+        0 => (head[1] & 0x7f) as usize,
+        _ => size.iter().fold(0, |n, b| n << 8 | *b as usize),
+    };
+    let (mask, b) = b.split_at_checked(if head[1] & 0x80 != 0 { 4 } else { 0 })?;
+    let (load, b) = b.split_at_checked(size)?;
+    let open = |(i, byte): (usize, &u8)| byte ^ mask.get(i % 4).unwrap_or(&0);
+    Some((load.iter().enumerate().map(open).collect(), b))
+}
+
+/// The characters of base64 that `what` alone decides, when `before` other bytes stand before it.
+fn base64(before: usize, what: &[u8]) -> String {
+    let bits = [&vec![0; before], what].concat();
+    let six = |i: usize| {
+        let bit = |n: usize| bits.get(n / 8).map_or(0, |b| b >> (7 - n % 8) & 1) as usize;
+        (0..6).fold(0, |v, k| v << 1 | bit(i * 6 + k))
+    };
+    let whole = (before * 8).div_ceil(6)..bits.len() * 8 / 6;
+    whole.map(|i| LETTERS[six(i)] as char).collect()
+}
+
+/// Without this the other cases could pass with a watch that sees nothing.
+pub fn it_finds_what_is_open() {
+    let head = b"GET /v1/device/x HTTP/1.1\r\nUpgrade: websocket\r\n\r\n";
+    let masked = |text: &[u8]| {
+        let mask = [7, 99, 200, 31];
+        let load: Vec<u8> = text.iter().enumerate().map(|(i, b)| b ^ mask[i % 4]).collect();
+        [&[0x82, 0xfe], &(load.len() as u16).to_be_bytes()[..], &mask, &load].concat()
+    };
+    let long = "-".repeat(200);
+    let sent = |text: &str| {
+        let mut seen = Seen::default();
+        seen.add(
+            &[
+                &head[..],
+                &masked(long.as_bytes()),
+                &masked(format!("{text}{long}").as_bytes()),
+            ]
+            .concat(),
+        );
+        assert_eq!(seen.frames, 2);
+        seen
+    };
+    let word = b"sentinel-word";
+    assert!(sent("a sentinel-word here").has(word), "in a masked frame");
+    assert!(!sent("another word here").has(word));
+    assert!(sent("73656e74696e656c2d776f7264").has(word), "in hex");
+    // `printf 'sentinel-word' | base64`, then with `x` and `xy` before it.
+    for code in ["c2VudGluZWwtd29yZA==", "eHNlbnRpbmVsLXdvcmQ=", "eHlzZW50aW5lbC13b3Jk"] {
+        assert!(sent(code).has(word), "in base64: {code}");
+    }
+    let mut open = Seen::default();
+    open.add(b"GET /?q=sentinel-word HTTP/1.1\r\n\r\n");
+    assert!(open.has(word), "in a plain request");
+}

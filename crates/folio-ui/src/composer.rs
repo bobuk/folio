@@ -5,8 +5,11 @@
 //! ([`crate::anchor`]). A selection over several blocks only copies: a question is about one. Where
 //! the host takes instructions, ⌘⇧I or a button makes it one.
 
-use folio_core::{Anchor, Document, PartRange};
-use rune::{Align, Cx, El, ElementInfo, Key, KeyEvent, SelectionChange, Side, TextSelection, Tx, col, row, text};
+use folio_core::{Anchor, Document, MessageKind, PartRange};
+use rune::{
+    Align, Cx, El, ElementInfo, Key, KeyEvent, SelectionChange, Side, TextEdit, TextMark, TextSelection, Tx, col, row,
+    text,
+};
 use rune_kit::{Button, ButtonVariant};
 
 use crate::blocks::WORDS;
@@ -14,8 +17,35 @@ use crate::look::{Look, field, main_button};
 use crate::picked::{InText, Picked, in_parts, in_text, picked};
 use crate::texts;
 use crate::unfinished::{self, Place};
-use crate::win::{Composer, Window};
+use crate::win::Window;
 use crate::{instructions, reattach};
+
+/// A question being written: on some words of a block, or on the whole block.
+pub struct Composer {
+    pub block: String,
+    /// The words when it was opened; a reload finds them again in the new text.
+    pub anchor: Anchor,
+    /// The selected text as drawn, painted while the question is written.
+    pub mark: Option<TextMark>,
+    /// The selection's box; the composer stands under it. `None` with no `mark`: under the block.
+    pub rect: Option<[f32; 4]>,
+    pub edit: TextEdit,
+    /// The words when they are in one part of a decision, as they were picked: the host checks
+    /// them against its document when the question comes.
+    pub words: Option<PartRange>,
+    /// Why the question was not taken; the typed words stay, and words selected anew take the
+    /// place of these.
+    pub refused: Option<String>,
+    /// A question, unless the person said it is an instruction.
+    pub kind: MessageKind,
+}
+
+impl Composer {
+    /// It stands under its block, not at a selection.
+    pub fn under_block(&self) -> bool {
+        self.rect.is_none() && self.mark.is_none()
+    }
+}
 
 /// Before the view: keep the last selection box; with no selection, paint the quote being asked
 /// about in its place.

@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Your other devices can open a document: read it, ask, instruct, choose, accept, finish. They reach this computer
+  through a [blindrelay](https://github.com/bobuk/blindrelay) service that you name; it passes sealed messages on and
+  cannot read them. Off until you turn it on. `folio share address|on|invite|cancel|devices|revoke|off|status|stop`,
+  and the same in the window. Folio comes with no service and no page for the device.
+- An invitation is a QR code or its text, for one device and one document, for five minutes. A device sees only
+  the documents it was let in to; `revoke` and `off` end its open sessions at once.
+- While a document is shared one helper process keeps the connection, also with no window. It ends with the last
+  shared document; `folio share stop` ends all access and the helper. Nothing waits for the service.
+- Ordinary Markdown can be shared too: a device asks and chooses, and the text stays as it is.
+- An action of a device is done once, also when its answer was lost or folio was killed in the middle of it.
+- [docs/relay.md](docs/relay.md): the calls for a page or an app, what the service and the page can see, what is kept.
+- folio-ui: `Host::sharing` with `ShareDesk`, none by default: the window of such a host is as it was. folio: `relay`,
+  `host::share`, `host::actions`. New dependencies: `blindrelay` and `rustls` (with `aws-lc-rs`), `tokio`,
+  `qrcodegen`.
 - `folio open` and every other command take ordinary Markdown as it is, with no `folio fmt`. Folio never changes its
   text: questions, answers and choices are in `.folio/<file name>.annotations.json` beside it, made with the first
   thing said. Threads find their words again after an edit; ones that cannot say whether the words are gone or stand

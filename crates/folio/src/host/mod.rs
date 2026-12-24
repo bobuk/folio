@@ -11,6 +11,7 @@
 //! file. Where all these files are: [`store`]. Ordinary Markdown is a document too, and only what
 //! is said about it is written: [`annotations`].
 
+pub mod actions;
 pub mod annotations;
 pub mod binding;
 #[cfg(all(unix, feature = "window"))]
@@ -33,6 +34,7 @@ pub mod reader;
 pub mod revert;
 #[cfg(all(unix, feature = "window"))]
 pub mod runner;
+pub mod share;
 pub mod status;
 pub mod store;
 pub mod tasks;
@@ -78,6 +80,9 @@ pub enum HostError {
     Core(#[from] folio_core::Error),
     #[error(transparent)]
     Unwritable(#[from] Unwritable),
+    /// A file beside the document that this folio cannot read and never writes over.
+    #[error("{0}")]
+    Unknown(String),
     #[error("{what} changed in the file too: the file's version stays, yours is in {}; redo on the new text", .kept.display())]
     Clash { what: String, kept: PathBuf },
     /// The event is not the person's current choice any more; the message names the current one.
@@ -103,7 +108,8 @@ impl HostError {
             HostError::NotFolio(_) => 6,
             HostError::Check(..) => 7,
             HostError::Unfinished { .. } => 4,
-            HostError::Done(_) | HostError::Unwritable(_) | HostError::Refused(_) | HostError::Taken(_) => 4,
+            HostError::Done(_) | HostError::Unwritable(_) | HostError::Unknown(_) => 4,
+            HostError::Refused(_) | HostError::Taken(_) => 4,
             HostError::Core(e) => e.exit_code().code(),
             HostError::Clash { .. } | HostError::Superseded(_) => 5,
             HostError::Usage(_) => 2,
@@ -256,13 +262,13 @@ pub fn apply_as(me: &Me, file: &DocFile, op: Op, now: i64) -> Result<Applied> {
 pub fn apply_because(me: &Me, file: &DocFile, op: Op, why: &Because, now: i64) -> Result<Applied> {
     let held = store::lock(file, now)?;
     owner::check(me, held.paths(), &read(file)?.doc, &op)?;
-    apply_locked(&held, file, op, why, now)
+    apply_locked(&held, op, why, now)
 }
 
 /// [`apply_because`] for a caller that holds the lock.
-fn apply_locked(held: &store::Lock, file: &DocFile, op: Op, why: &Because, now: i64) -> Result<Applied> {
+fn apply_locked(held: &store::Lock, op: Op, why: &Because, now: i64) -> Result<Applied> {
     let paths = held.paths();
-    let disk = writable(file, read(file)?)?;
+    let disk = writable(held.doc(), read(&paths.file)?)?;
     if disk.ordinary() {
         return annotations::apply(held, &disk, op, why, now);
     }
@@ -532,7 +538,7 @@ pub fn option_index(doc: &Document, block: &str, option: &str) -> Result<usize> 
 
 /// One of folio's own files that this folio cannot read is never written over.
 fn unknown(path: &Path, why: &str) -> HostError {
-    HostError::Refused(format!(
+    HostError::Unknown(format!(
         "{} is not a file this folio can read ({why}); it stays as it is, move it away to go on",
         path.display()
     ))

@@ -22,7 +22,9 @@ you change first.
   pending, events since, working: lock, base, three-way merge, event log, status; `home.rs`:
   where folio's own files are; `catalog.rs`: the list; `annotations.rs`: what is said about ordinary
   Markdown; `copy.rs`: a clean copy in a new file; `migration.rs`: the files of 0.1.0;
-  `host/tasks/` keeps and creates the tasks, the only place that starts `cm` and `gh`);
+  `host/tasks/` keeps and creates the tasks, the only place that starts `cm` and `gh`; `share.rs`: which
+  device may open what, and the helper process; `actions.rs`: an op that is done once);
+  `relay/`: what a paired device may call (docs/relay.md), the only place with a network;
   `window.rs` and `list_window.rs` are `folio_ui::Host` over it (feature `window`, on by
   default); `commands/` the
   CLI; `agent.rs` the agent skill (`skills/folio/SKILL.md` at the root, built in) and where

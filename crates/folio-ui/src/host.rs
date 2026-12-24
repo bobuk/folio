@@ -17,6 +17,7 @@ use folio_look::Saved;
 use crate::call::{Call, CallError, Calling};
 use crate::look::Look;
 use crate::media::image::ImageFiles;
+use crate::share::ShareDesk;
 use crate::tasks::TaskDesk;
 use crate::unfinished::{Place, Unfinished};
 
@@ -295,6 +296,12 @@ pub trait Host: 'static {
     /// preview after Done, and a review's window stays for it. Asked once, when the window opens.
     /// `None`: the host makes tasks its own way (CM), or none, and the window is as it was.
     fn tasks(&self) -> Option<Arc<dyn TaskDesk>> {
+        None
+    }
+    /// Lets the person open the document from their other devices. The window then has a button for
+    /// it in its bar. Asked once, when the window opens. `None`: the host has no such thing, and the
+    /// window is as it was.
+    fn sharing(&self) -> Option<Arc<dyn ShareDesk>> {
         None
     }
     /// The host keeps the versions of the blocks and takes an action of the person back. The window

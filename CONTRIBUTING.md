@@ -44,7 +44,10 @@ maintainer works: send an ordinary pull request.
   for t in light dark; do
     cargo run -p folio --example snapshot -- docs/example.md --size 900x960 --theme $t --snap docs/window-$t.png
   done
+  cargo run -p folio --example snapshot -- docs/example.md --share --size 900x860 --theme light --snap docs/share.png
   ```
+- The test `relay_transport` builds blindrelay's server and installs its npm client, so it needs Node 22 or
+  newer with `npm`, and the network the first time.
 - A new language for the window is a new table in `crates/folio-ui/src/texts/`.
 
 Contributions are under the [MIT licence](LICENSE), as the project is.

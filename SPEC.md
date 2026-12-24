@@ -48,7 +48,10 @@ person can open a standalone file in a plain editor and lose nothing at the agen
   A host may keep a text that is not folio's to write (`Host::text_edits`, `checklists`, `make_decision`,
   `lost_choices`; §3.1) and save clean copies (`Host::clean_copy`, `save_clean_copy`; §9.1): by default the text
   is edited in the window as ever, and none of these parts is there.
-- `folio`: the binary: CLI and the window, the file host, the list of documents, the question queue (§5).
+  A host may let the person's other devices in to its document (`Host::sharing`, a `ShareDesk`; §10): by
+  default there is none, and the window shows nothing of it.
+- `folio`: the binary: CLI and the window, the file host, the list of documents, the question queue (§5),
+  and the computer's end of a document on another device (§10).
 
 CM keeps its own: `RequestId`, the TicketPlan, Tickets and Runs, SQLite history, auto-accept with undo,
 the Analyst's rights. CM stores `CmDraft { document, request, plan, lifecycle }` and its op log in one
@@ -295,9 +298,10 @@ its errors and is never read as ordinary text. `check` still says that ordinary 
   - `catalog.json` and `catalog.lock`: the list of documents (below);
   - `documents/<key>/` for each document, the key being a hash of its normalized full path with the
     extension: `lock`, `base`, `events`, `status.json`, `unfinished.json` (§7), `changes.json` and `history`
-    (below), `tasks.json` and `tasks.lock` (§9), `conflict-<time>.md`, and `record.json` (which document it is,
+    (below), `tasks.json` and `tasks.lock` (§9), `actions/` (§10), `conflict-<time>.md`, and `record.json` (which document it is,
     and which files are in use);
   - `calls/<key>/` for a document with an agent the person can call (§5.1): what may be started, and its runs;
+  - `share/`: who may open what from another device, and the helper (§10);
   - `running/<pid>`: locked by each running folio of this version.
 - **What is said about ordinary Markdown** (§3.1) is in `.folio/<file name with its extension>.annotations.json`
   beside the file: the threads, the decisions the person agreed to, the state, and what finds the sections again.
@@ -894,3 +898,52 @@ do not know folio. One pure function makes it for both formats and for both ways
   annotations stay as they are, whatever happens.
 - The window asks for the file with the system's dialog. The host gives the folder and a free name to start with
   (`plan.clean.md`) and writes the copy. A cancelled dialog writes nothing; a failure says why.
+
+## 10. A document on another device
+
+The person opens one of their documents on a phone or another computer: reads it, asks, chooses, finishes. The
+document stays here. The device calls folio through a blindrelay service, which passes sealed messages on.
+[docs/relay.md](docs/relay.md) has the calls, the files, what each side can see, and what the library lacks.
+
+**Whose what is.** The protocol, the pairing, the device keys and the encryption are the library blindrelay's, of
+one exact revision; folio has no copy of them and runs no relay. The rights are `host::share`, the calls
+`relay`, the document the file host. folio-core knows nothing of a network, and a test reads its code and its
+dependencies for that.
+
+**Off until asked.** With nothing shared there is no process, no key and no connection. The person names the
+service; folio knows none. Only the person shares: an agent they called is refused (§5.1).
+
+**One document, one right.** A shared document has a random id, which is all a device ever says of it.
+
+- An invitation is for one document and one device, for five minutes. It is found again by its id, never by the
+  order of the pairings or by a name, and is used up by the first pairing in one write of the access file.
+- The right belongs to the proved key of the device. Names and kinds are words to show.
+- The right is asked at every call, and again inside of a change under the document's lock; a waiting call asks
+  while it waits. An id that is unknown, of another document or not shared any more gets one and the same answer.
+- `revoke` takes all of a device, `off` one document from everybody, `stop` everything. The right goes first, in
+  the file; then the sessions end. What was turned off comes back only with a new id and new invitations.
+
+**The helper** is one process for one person, started by the first shared document, whoever asks and however many at
+once: a lock it holds while it lives says that it is there. It connects out, listens on nothing, serves all shared
+documents and stays when the window closes. It ends itself when nothing is shared. `stop` takes the rights
+before it ends the process, so nothing starts it again. No window, command or agent waits for the service.
+
+**What a device may do** is a closed list (`relay::calls::Act`): each is an act of the person that the window
+has, and becomes the same op. It names no author. What only an agent does, words not sent, tasks, the call of an
+agent, paths and folio's own files have no name there. An op goes through the same lock, preconditions, merge,
+readiness and events, so the file, the queue and `wait` do not tell a device from the window.
+
+**Ordinary Markdown** (§3.1) is shared like any other document, and a device writes no more of it than the window:
+only what is said about it, in the annotations beside it. Acts on its text are refused, and the snapshot says so
+beforehand (`text_edits`). To make a list a decision is done on the computer alone.
+
+**No action twice.** The device gives each action an id. The op is made on copies, and one write, the manifest in
+`actions/stage`, makes it done together with its events and its answer; the files are put in their places after it.
+Whoever takes the document's lock next finishes what was broken off. The same id with the same request gets the
+first answer and changes nothing; with another request it is refused. An edit by hand that came between is
+merged as in §4 and never lost. For ordinary Markdown the annotations are the file that changes; an edit of the
+text in between is no matter, and other annotations put in their place stay. A document's state is always asked apart: a saved answer tells what came of the
+action then, not what the document is now.
+
+**Following** is a call that waits for a version other than the one the device has, and brings the whole state. A
+device that was away needs no list of what it missed.

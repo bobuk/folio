@@ -47,6 +47,7 @@ mod places;
 mod reattach;
 pub mod sample;
 mod search;
+pub mod share;
 mod signs;
 pub mod status;
 pub mod suggest;
@@ -76,6 +77,7 @@ pub use media::image::{ImageFile, ImageFiles, local as local_image};
 pub use media::schedule::{Job, Jobs, Limits, Threads};
 pub use media::{MediaWork, Reason};
 pub use parts::{NoParts, Parts, block_key, scroll_to};
+pub use share::{Device, Helper, Invitation, Invited, ShareAct, ShareDesk, ShareError, Sharing};
 pub use tasks::{TaskDesk, TaskWork};
 pub use texts::Lang;
 pub use unfinished::{Place, Unfinished};
@@ -121,7 +123,8 @@ pub fn spec() -> AppSpec<Window> {
 
 /// The host's keys first ([`Parts::on_key`]); then those of a question at a selection
 /// ([`composer::on_key`]) and the panels'; ⌘W closes, ⌘D is Done (only when nothing holds it; else
-/// it leads to what does, where the host has that). Esc closes the question about calling the agent.
+/// it leads to what does, where the host has that). Esc closes the question about calling the agent, and the
+/// panel about other devices.
 pub fn on_key(s: &mut Window, ev: &KeyEvent, tx: &mut Tx) -> bool {
     s.changes.sight.act(tx);
     if s.parts().on_key(s, ev, tx) {
@@ -138,6 +141,11 @@ pub fn on_key(s: &mut Window, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let ours = tx.focused().is_none_or(|k| k.starts_with("call-"));
     if ev.key == Key::Escape && ours && s.panel.is_some() {
         s.close_call();
+        return true;
+    }
+    // From its field too: what is typed there is no words of the person.
+    let ours = tx.focused().is_none_or(|k| k.starts_with("share-"));
+    if ev.key == Key::Escape && ours && s.close_share() {
         return true;
     }
     if ev.is_command('w') {

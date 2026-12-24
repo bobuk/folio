@@ -37,6 +37,10 @@ jobs:
           sudo apt-get install -y --no-install-recommends libxkbcommon-dev libwayland-dev mesa-vulkan-drivers libvulkan1
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+      # the page of the relay tests runs in Node
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
       - run: sh ci/install_test.sh
       - run: cargo test --locked --workspace --no-fail-fast
       - name: folio without the window

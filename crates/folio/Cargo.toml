@@ -22,13 +22,18 @@ default = ["window"]
 window = ["dep:folio-ui", "dep:folio-look", "dep:notify", "dep:rune", "dep:sys-locale"]
 
 [dependencies]
+# The computer's end of a shared document; its relay (`server`) only in the tests.
+blindrelay.workspace = true
 clap.workspace = true
 clap_complete = "4.6.12"
 folio-core.workspace = true
+getrandom.workspace = true
 folio-ui = { workspace = true, optional = true }
 folio-look = { workspace = true, optional = true }
 notify = { version = "8.2.2", optional = true }
 jiff.workspace = true
+qrcodegen.workspace = true
+rustls.workspace = true
 # `native-file-dialog`: the system's dialog for a clean copy.
 rune = { workspace = true, optional = true, features = ["native-file-dialog"] }
 serde.workspace = true
@@ -38,15 +43,21 @@ sha2.workspace = true
 similar.workspace = true
 tempfile.workspace = true
 thiserror.workspace = true
+tokio.workspace = true
 toml.workspace = true
 
 [dev-dependencies]
+blindrelay = { workspace = true, features = ["server"] }
 folio-cm.workspace = true
 insta.workspace = true
+proc-macro2.workspace = true
 proptest.workspace = true
+quote.workspace = true
+rqrr.workspace = true
 rstest.workspace = true
 # `jpeg-encode`: the JPEG files of the tests.
 rune = { workspace = true, features = ["jpeg-encode"] }
+syn.workspace = true
 tempfile.workspace = true
 
 [[example]]

@@ -7,6 +7,7 @@
 //! it ([`changes`]) it keeps beside the event log.
 
 pub mod media;
+pub mod share;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -17,7 +18,8 @@ use folio_core::markdown::{Checklist, Include, LostChoice};
 use folio_core::{BlockChange, BlockHistory, Changes, Document, Error, MessageId, Op, Preview, Revert, Stopped};
 use folio_look::Saved;
 use folio_ui::{
-    AgentStatus, Applied, Host, ImageFiles, Notify, PickWork, Place, Rewriting, Snapshot, TaskDesk, Unfinished, Working,
+    AgentStatus, Applied, Host, ImageFiles, Notify, PickWork, Place, Rewriting, ShareDesk, Snapshot, TaskDesk,
+    Unfinished, Working,
 };
 #[cfg(unix)]
 use folio_ui::{Call, CallError, Calling};
@@ -28,6 +30,7 @@ use std::fs::File;
 #[cfg(unix)]
 use crate::host::call::Calls;
 pub use crate::host::files_root;
+use crate::host::share::Share;
 use crate::host::store::{self, Record, Store};
 use crate::host::tasks::desk::WindowDesk;
 use crate::host::unfinished::Shelf;
@@ -49,6 +52,8 @@ pub struct FileHost {
     prefs: Prefs,
     /// The tasks of the document; `None`: this window makes none.
     tasks: Option<WindowDesk>,
+    /// Access from other devices; `None`: this window has no controls for it.
+    share: Option<Share>,
     /// How to call the agent; `None`: this window does not.
     #[cfg(unix)]
     calls: Option<Calls>,
@@ -129,6 +134,7 @@ impl FileHost {
             watches: AtomicBool::new(false),
             prefs: Prefs::default(),
             tasks: None,
+            share: None,
             #[cfg(unix)]
             calls: None,
             #[cfg(unix)]
@@ -146,6 +152,12 @@ impl FileHost {
     /// The person may make tasks of the finished document in this window.
     pub fn with_tasks(mut self, desk: WindowDesk) -> FileHost {
         self.tasks = Some(desk);
+        self
+    }
+
+    /// The person may open the document from their other devices.
+    pub fn with_share(mut self, share: Share) -> FileHost {
+        self.share = Some(share);
         self
     }
 
@@ -299,6 +311,11 @@ impl Host for FileHost {
 
     fn threads_beside(&self) -> bool {
         true
+    }
+
+    fn sharing(&self) -> Option<Arc<dyn ShareDesk>> {
+        let share = self.share.clone()?;
+        Some(Arc::new(share::FileSharing::new(share, &self.file)))
     }
 
     fn document_path(&self) -> Option<PathBuf> {
