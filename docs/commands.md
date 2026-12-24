@@ -275,7 +275,7 @@ the way by hand: copy the request and send it in the agent's conversation.
 
 ### A program of your own
 
-`folio agent bind FILE other --program PATH` takes a program that speaks this protocol:
+`folio agent bind FILE other --name NAME --program PATH --access read` takes a program that speaks this protocol:
 
 1. folio starts `PATH folio-agent --protocol=1 --access=read --conversation=c-42` in the folder, or
    `--access=edit`, or `--new` in place of the conversation.

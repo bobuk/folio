@@ -90,6 +90,21 @@ impl Turn {
     }
 }
 
+/// A start whose program is gone, until the document says what came of it.
+struct Ended {
+    /// What waited when it started.
+    before: BTreeSet<String>,
+    /// The conversation began in this turn.
+    began: bool,
+    failure: Option<Failure>,
+    /// It was ended because nothing was left to do.
+    idle: bool,
+    at: i64,
+}
+
+/// What a test does in a look, after the document was read and before the program is looked at.
+pub type Between = Box<dyn FnMut() + Send>;
+
 /// The keeper of one run.
 pub struct Runner {
     calls: Calls,
@@ -98,6 +113,8 @@ pub struct Runner {
     run: RunRecord,
     reader: Reader,
     turn: Option<Turn>,
+    ended: Option<Ended>,
+    between: Option<Between>,
     /// Since when nothing waits and nothing happens.
     quiet: i64,
     /// Words [`Runner::listen`] took for the next look.
@@ -132,10 +149,18 @@ impl Runner {
             reader: Reader::stream(file, Some(cursor)).by(Me::of_run(id)),
             run,
             turn: None,
+            ended: None,
+            between: None,
             quiet: now,
             heard: Vec::new(),
             stop: Arc::default(),
         })
+    }
+
+    /// Only for tests: `f` runs in every look at the moment [`Between`] names.
+    pub fn with_between(mut self, f: Between) -> Runner {
+        self.between = Some(f);
+        self
     }
 
     pub fn phase(&self) -> Phase {
@@ -170,9 +195,17 @@ impl Runner {
         // An editor may be half through a save: the next look reads it.
         let doc = self.reader.poll(now).and_then(|_| read(&self.paths.file)).ok();
         let doc = doc.map(|p| p.doc);
+        if let Some(f) = &mut self.between {
+            f();
+        }
         let stopping = self.stop.load(Ordering::SeqCst) || self.asked_to_stop();
         if self.turn.is_some() {
             self.follow(now, doc.as_ref(), stopping)?;
+        } else if let Some(e) = self.ended.take() {
+            match stopping {
+                true => self.over(Phase::Stopped, None, now)?,
+                false => self.settle(e, doc.as_ref(), now)?,
+            }
         } else {
             self.watch(now, doc.as_ref(), stopping)?;
         }
@@ -370,7 +403,7 @@ impl Runner {
         }
         let ending = t.ending.is_some();
         if t.exited() {
-            return self.ended(now, doc);
+            return self.ended(now);
         }
         if ending {
             self.at(Phase::Stopping, now)?;
@@ -378,8 +411,8 @@ impl Runner {
         Ok(())
     }
 
-    /// The program ended: what came of it.
-    fn ended(&mut self, now: i64, doc: Option<&Document>) -> Result<()> {
+    /// The program ended, by itself or not.
+    fn ended(&mut self, now: i64) -> Result<()> {
         let Some(t) = &mut self.turn else { return Ok(()) };
         t.signal(Signal::KILL);
         let code = t.child.wait()?.code();
@@ -400,14 +433,36 @@ impl Runner {
             None if !t.started => Some(Failure::Limits),
             None => None,
         };
-        let todo = match doc {
-            Some(d) if d.done() => return self.over(Phase::Finished, None, now),
-            Some(d) => self.todo(d),
-            None => BTreeSet::new(),
+        let ended = Ended {
+            idle: matches!(t.ending, Some((_, Why::Idle))),
+            before: t.before,
+            began: t.began,
+            failure,
+            at: now,
         };
-        let moved = todo.len() < t.before.len() || todo.difference(&t.before).next().is_some();
-        if let Some(f) = failure {
-            if t.began && !moved {
+        // Its last words may have come after this look read the document.
+        let doc = read(&self.paths.file).ok().map(|p| p.doc);
+        self.settle(ended, doc.as_ref(), now)
+    }
+
+    /// What came of a program that ended, by a document read after its end. One that cannot be
+    /// read decides nothing: the next look tries again.
+    fn settle(&mut self, e: Ended, doc: Option<&Document>, now: i64) -> Result<()> {
+        let Some(doc) = doc else {
+            if now - e.at >= IDLE {
+                let why = e.failure.unwrap_or(Failure::Other(None));
+                return self.over(Phase::Failed, Some(why), now);
+            }
+            self.ended = Some(e);
+            return Ok(());
+        };
+        if doc.done() {
+            return self.over(Phase::Finished, None, now);
+        }
+        let todo = self.todo(doc);
+        let moved = todo.len() < e.before.len() || todo.difference(&e.before).next().is_some();
+        if let Some(f) = e.failure {
+            if e.began && !moved {
                 // It may never have been kept: the next call begins another one.
                 self.remember(None)?;
             }
@@ -417,7 +472,7 @@ impl Runner {
             return self.over(Phase::Failed, Some(Failure::Unanswered), now);
         }
         // What came meanwhile starts it again at the next look.
-        self.quiet = if t.agent_idle() { self.quiet } else { now };
+        self.quiet = if e.idle { self.quiet } else { now };
         self.at(Phase::Watching, now)
     }
 
@@ -440,13 +495,6 @@ impl Runner {
         self.run.phase = phase;
         self.run.at = now;
         Ok(call::write(&self.place, &self.run)?)
-    }
-}
-
-impl Turn {
-    /// It was ended because nothing was left to do.
-    fn agent_idle(&self) -> bool {
-        matches!(self.ending, Some((_, Why::Idle)))
     }
 }
 

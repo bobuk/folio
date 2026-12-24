@@ -311,7 +311,7 @@ impl World {
             r.poll(self.now()).unwrap();
             if there(r) {
                 if !r.phase().lives() {
-                    self.held.lock().unwrap().clear();
+                    self.release();
                 }
                 return r.phase();
             }
@@ -320,10 +320,18 @@ impl World {
         panic!("the run stays {:?}", r.phase());
     }
 
+    /// The end of the run's process. The lock is let go by name: a program that another test starts at
+    /// this moment has a copy of the open file until its exec, and would keep it.
+    pub fn release(&self) {
+        for (_, lock) in self.held.lock().unwrap().drain(..) {
+            lock.unlock().unwrap();
+        }
+    }
+
     /// The process of the run is gone without a word.
     pub fn crash(&self, r: Runner) {
         drop(r);
-        self.held.lock().unwrap().clear();
+        self.release();
     }
 
     pub fn status(&self) -> Status {

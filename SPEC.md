@@ -409,7 +409,8 @@ and Linux; `docs/commands.md` has the commands, the call protocol, the limits of
 - **Nothing is lost.** The queue is the document: a run that was stopped, failed or cut off leaves what waits
   waiting and what is written written, and the next call goes on from there. Only the agent's word acknowledges
   (§5), also here.
-- An agent that ends and leaves everything as it was is a failure, so folio never starts it in a circle.
+- An agent that ends and leaves everything as it was is a failure, so folio never starts it in a circle. What it
+  left is read from the document after its end; one that cannot be read then is read again at the next look.
 
 ## 6. CM
 

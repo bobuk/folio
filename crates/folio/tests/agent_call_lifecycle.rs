@@ -8,18 +8,19 @@ mod common;
 use std::fs::File;
 use std::io::{BufRead, BufReader, Read};
 use std::process::{Command, Stdio};
-use std::sync::Barrier;
 use std::sync::atomic::Ordering;
+use std::sync::{Arc, Barrier};
 
 use common::calls::*;
 use folio::host::binding::Kind;
 use folio::host::call::{Phase, Reason};
 use folio::host::owner::Me;
-use folio::host::runner::{GRACE, IDLE, LEAVES, STALLED};
+use folio::host::runner::{GRACE, IDLE, LEAVES, Runner, STALLED};
 use folio::host::{self, HostError, Reader};
 use folio::window::FileHost;
 use folio_ui::{Call, CallError, Host, Offer, Run, Unfit};
 use rstest::rstest;
+use rustix::process::{Pid, WaitId, WaitIdOptions, waitid};
 
 const TAKES: &str = "claude \"$@\"; answer_all";
 /// Says that it is ready, and goes on when the test lets it.
@@ -35,7 +36,7 @@ fn waiting(behaviour: &str) -> World {
 }
 
 /// As [`waiting`], with an agent that is at work until [`go`].
-fn at_work(then: &str) -> (World, folio::host::runner::Runner) {
+fn at_work(then: &str) -> (World, Runner) {
     let w = waiting("");
     w.pipe("claude", "ready");
     w.pipe("claude", "go");
@@ -349,6 +350,110 @@ fn after_done_nothing_is_started_and_the_work_begun_may_end() {
     w.done();
     assert_eq!(w.to_end(&mut w.runner()), Phase::Finished);
     assert_eq!(w.starts("claude"), 0, "Done came before the start");
+}
+
+/// An agent at work in a conversation it began. In the next look, after the document was read, it
+/// does `then` and exits, and `after` happens; only then the look goes on to the program.
+fn ends_in_a_look(then: &str, after: impl FnOnce(&World) + Send + 'static) -> (Arc<World>, Runner) {
+    let w = world();
+    let program = w.fake("claude", "");
+    w.pipe("claude", "ready");
+    w.pipe("claude", "go");
+    w.behave("claude", &format!("echo $$ > \"$rec/pid\"; {WAITS}; {then}"));
+    let mut asked = w.asked(Kind::Claude, program);
+    asked.conversation = None;
+    w.try_bind(&asked).unwrap();
+    w.ask("Why?");
+    w.later(200);
+    w.call_with(true, true).unwrap();
+    let mut r = w.runner();
+    w.until(&mut r, |r| r.phase() == Phase::Working);
+    ready(&w);
+    let w = Arc::new(w);
+    let (world, mut once) = (w.clone(), Some(after));
+    let r = r.with_between(Box::new(move || {
+        let Some(after) = once.take() else { return };
+        go(&world);
+        let pid = world.recorded("claude", "pid").trim().parse().unwrap();
+        let ended = WaitIdOptions::EXITED | WaitIdOptions::NOWAIT;
+        waitid(WaitId::Pid(Pid::from_raw(pid).unwrap()), ended).unwrap();
+        after(&world);
+    }));
+    (w, r)
+}
+
+#[test]
+fn an_answer_written_right_before_the_exit_counts() {
+    let (w, mut r) = ends_in_a_look("answer_all", |_| {});
+    r.poll(w.now()).unwrap();
+    assert_eq!(w.answers(1), ["Answer 1."], "all of it came in one look");
+    assert_eq!((r.phase(), w.record().unwrap().failure), (Phase::Watching, None));
+    assert_eq!(w.to_end(&mut r), Phase::Finished);
+    assert_eq!(w.starts("claude"), 1);
+}
+
+#[test]
+fn a_program_that_fails_right_after_its_answer_keeps_its_conversation() {
+    let (w, mut r) = ends_in_a_look("answer_all; exit 3", |_| {});
+    r.poll(w.now()).unwrap();
+    let run = w.record().unwrap();
+    assert_eq!((run.failure, run.code), (Some(Reason::Other), Some(3)));
+    assert_eq!(w.binding().conversation.as_deref(), Some(NEW));
+}
+
+#[test]
+fn done_pressed_right_before_the_exit_finishes_the_run() {
+    let (w, mut r) = ends_in_a_look("exit 3", World::done);
+    r.poll(w.now()).unwrap();
+    assert_eq!((r.phase(), w.record().unwrap().failure), (Phase::Finished, None));
+}
+
+#[test]
+fn an_exit_with_no_answer_is_unanswered_at_once() {
+    let (w, mut r) = ends_in_a_look("exit 0", |_| {});
+    r.poll(w.now()).unwrap();
+    assert_eq!(r.phase(), Phase::Failed);
+    assert_eq!(w.record().unwrap().failure, Some(Reason::Unanswered));
+}
+
+/// An editor is half through a save when the program ends.
+#[rstest]
+#[case::answered("answer_all", Phase::Finished, None, true)]
+#[case::answered_and_failed("answer_all; exit 3", Phase::Failed, Some(Reason::Other), true)]
+#[case::unanswered("exit 0", Phase::Failed, Some(Reason::Unanswered), true)]
+#[case::failed("exit 3", Phase::Failed, Some(Reason::Other), false)]
+fn a_document_that_cannot_be_read_at_the_exit_decides_once_it_can(
+    #[case] then: &str,
+    #[case] phase: Phase,
+    #[case] failure: Option<Reason>,
+    #[case] keeps: bool,
+) {
+    let (w, mut r) = ends_in_a_look(then, |w| {
+        std::fs::rename(&w.file, w.root.join("whole.md")).unwrap();
+        std::fs::write(&w.file, "").unwrap();
+    });
+    for _ in 0..3 {
+        r.poll(w.now()).unwrap();
+        assert_eq!(r.phase(), Phase::Working, "nothing is known yet");
+        assert_eq!(w.binding().conversation.as_deref(), Some(NEW));
+    }
+    std::fs::rename(w.root.join("whole.md"), &w.file).unwrap();
+    assert_eq!(w.to_end(&mut r), phase);
+    assert_eq!(w.record().unwrap().failure, failure);
+    assert_eq!(w.binding().conversation.is_some(), keeps);
+    assert_eq!(w.starts("claude"), 1, "it is not started again for the same work");
+}
+
+#[test]
+fn a_document_that_stays_unreadable_ends_the_run_and_keeps_the_conversation() {
+    let (w, mut r) = ends_in_a_look("exit 0", |w| std::fs::write(&w.file, "").unwrap());
+    r.poll(w.now()).unwrap();
+    r.poll(w.later(IDLE - 1)).unwrap();
+    assert_eq!(r.phase(), Phase::Working);
+    r.poll(w.later(1)).unwrap();
+    assert_eq!(r.phase(), Phase::Failed);
+    assert_eq!(w.record().unwrap().failure, Some(Reason::Other));
+    assert_eq!(w.binding().conversation.as_deref(), Some(NEW));
 }
 
 const NO_CREDENTIAL: &str = r#"echo '{"type":"result","is_error":true,"api_error":"no_credential"}'; exit 1"#;

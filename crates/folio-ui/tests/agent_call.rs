@@ -2,6 +2,8 @@
 //! starts, the run and its end, in three languages; and a host that knows nothing of calls. The
 //! clock is the test's own.
 
+#[path = "agent_call/changed.rs"]
+mod changed;
 mod common;
 
 use std::cell::Cell;
@@ -381,17 +383,6 @@ fn a_new_conversation_is_a_question_of_its_own(#[case] agreed: bool) {
     let c = w.host.calls().remove(0);
     assert!(c.new_conversation);
     assert_eq!(c.agrees, !agreed);
-}
-
-#[test]
-fn conditions_that_changed_meanwhile_are_shown_again() {
-    let mut w = silent(Some(ready(true, true)), Lang::En);
-    w.host.answer_calls(Err(CallError::Changed));
-    // The window has not drawn the change yet.
-    w.host.set_calling(Some(ready(true, true)));
-    w.call();
-    assert!(w.has("call-panel"), "it asks and does not start by itself");
-    assert_eq!(w.host.calls().len(), 1);
 }
 
 #[rstest]

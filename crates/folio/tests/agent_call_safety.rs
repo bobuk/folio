@@ -406,7 +406,7 @@ fn only_a_run_the_window_called_can_be_kept() {
     assert!(folio::host::runner::Runner::new(calls.clone(), &w.file, "r1", T).is_err());
     w.call().unwrap();
     let id = w.record().unwrap().id;
-    w.held.lock().unwrap().clear();
+    w.release();
     assert!(
         folio::host::runner::Runner::new(calls, &w.file, &id, T).is_err(),
         "nobody holds its lock"

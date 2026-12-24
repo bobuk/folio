@@ -153,6 +153,22 @@ pub(crate) enum Panel {
     Unfit(Unfit),
 }
 
+impl Panel {
+    /// What the person has to read or allow before `offer` can start.
+    fn of(offer: Offer) -> Panel {
+        match offer {
+            Offer::Unknown => Panel::Unknown,
+            Offer::Unfit(why) => Panel::Unfit(why),
+            Offer::Ready {
+                terms,
+                agreed: true,
+                conversation: false,
+            } => Panel::New { terms, agrees: false },
+            Offer::Ready { terms, .. } => Panel::Terms(terms),
+        }
+    }
+}
+
 impl Window {
     /// The host's word about calling now; `None` when it calls nobody.
     pub fn calling(&self) -> Option<&Calling> {
@@ -176,18 +192,12 @@ impl Window {
             return;
         }
         match self.calling.as_ref().map(|c| c.offer.clone()) {
-            Some(Offer::Unknown) => self.panel = Some(Panel::Unknown),
-            Some(Offer::Unfit(why)) => self.panel = Some(Panel::Unfit(why)),
-            Some(Offer::Ready {
-                terms, agreed: false, ..
-            }) => self.panel = Some(Panel::Terms(terms)),
             Some(Offer::Ready {
                 terms,
-                conversation: false,
-                ..
-            }) => self.panel = Some(Panel::New { terms, agrees: false }),
-            Some(Offer::Ready { terms, .. }) => self.start_call(terms, false, false),
-            None => {}
+                agreed: true,
+                conversation: true,
+            }) => self.start_call(terms, false, false),
+            offer => self.panel = offer.map(Panel::of),
         }
     }
 
@@ -231,15 +241,8 @@ impl Window {
         self.reload();
         match out {
             Ok(()) | Err(CallError::Answering) => {}
-            // Asks again with what is true now.
-            Err(CallError::Changed) => {
-                if let Some(Offer::Ready { terms, agreed, .. }) = self.calling.as_ref().map(|c| c.offer.clone()) {
-                    self.panel = Some(match agreed {
-                        true => Panel::New { terms, agrees: false },
-                        false => Panel::Terms(terms),
-                    });
-                }
-            }
+            // Asks again with what is true now, also when it could start at once.
+            Err(CallError::Changed) => self.panel = self.calling.as_ref().map(|c| Panel::of(c.offer.clone())),
             Err(CallError::Unfit(why)) => self.panel = Some(Panel::Unfit(why)),
             Err(CallError::Failed(f)) => {
                 if let Some(c) = &mut self.calling {

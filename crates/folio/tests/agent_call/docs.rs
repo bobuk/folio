@@ -22,13 +22,28 @@ fn binds(text: &str) -> Vec<String> {
         .collect()
 }
 
+/// The `folio agent bind` commands inside the text, also one that goes on in the next line. What
+/// only names the arguments (`[--name N]`) is no example.
+fn inline_binds(text: &str) -> Vec<String> {
+    let prose: String = text.split("```").step_by(2).collect();
+    prose
+        .split('`')
+        .skip(1)
+        .step_by(2)
+        .map(|c| c.split_whitespace().collect::<Vec<_>>().join(" "))
+        .filter(|c| c.starts_with("folio agent bind ") && !c.contains('['))
+        .collect()
+}
+
 #[test]
 fn every_bind_example_parses_and_names_each_agent() {
     let mut agents = Vec::new();
     for (name, least) in [("docs/commands.md", 3), ("skills/folio/SKILL.md", 2)] {
-        let found = binds(&file(name));
+        let text = file(name);
+        let (found, inline) = (binds(&text), inline_binds(&text));
         assert!(found.len() >= least, "{name}: {found:?}");
-        for line in found {
+        assert!(!inline.is_empty(), "{name}: no example in the text");
+        for line in found.into_iter().chain(inline) {
             let args: Vec<String> = line
                 .split_whitespace()
                 .map(|a| a.trim_matches(['"', '\'']).to_string())
@@ -40,6 +55,10 @@ fn every_bind_example_parses_and_names_each_agent() {
             else {
                 panic!("{line}")
             };
+            assert!(
+                b.agent != Kind::Other || b.name.is_some(),
+                "{name}: `{line}` is refused: it has no --name"
+            );
             agents.push(b.agent);
         }
     }

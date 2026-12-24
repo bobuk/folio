@@ -122,8 +122,8 @@ folio agent bind plan.md codex --conversation "$CODEX_THREAD_ID" --access edit
   `--deny "Read(private/**)"` for each limit of this session that is not in its settings.
 - Never guess the id or take the latest one. When the variable is empty and you do not know the id, leave
   `--conversation` out: the person is asked to begin a new one.
-- Another agent: `folio agent bind plan.md other --program PATH --access read`, only for a program that
-  speaks folio's call protocol (docs/commands.md).
+- Another agent: `folio agent bind plan.md other --name NAME --program PATH --access read`, only for a
+  program that speaks folio's call protocol (docs/commands.md).
 - When it is refused, tell the person why in the chat and go on: they can copy the request by hand.
 - The person allows the start themselves in the window. Never bind another agent or a wider right to
   get around a refusal.

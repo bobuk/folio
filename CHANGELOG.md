@@ -56,6 +56,11 @@
   The binding and the consent are the user's own files, outside of the document.
 - The window shows the run and stops it. Closing the window lets the answer finish. The run ends when
   nothing waits, or after two idle minutes with a window open. Each way to fail says what to do.
+- When a call finds that the conditions or the conversation changed meanwhile, the window shows what is true now:
+  the new conditions, a new conversation, or why nothing can be started. It no longer asks for a new
+  conversation again and again when one is known.
+- A called agent that answers and exits at once is not reported as failed: what came of it is read from the
+  document after its end, and a document that is half saved at that moment is read again.
 - While a called agent answers, `wait`, `review` and the writes of another agent are refused (exit 4);
   `review` ends with a last line `taken`. Copying the request by hand is as it was.
 - folio-ui: `Host::calling`, `call_agent`, `stop_agent` with `Calling`, `Call`, `CallError`; by default a
