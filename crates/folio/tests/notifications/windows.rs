@@ -2,6 +2,7 @@
 
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use folio::host::{self, DocFile};
 use folio::notifications::registry::{Posted, Registry, count};
@@ -163,6 +164,50 @@ fn a_press_goes_to_the_window_that_sent_it() {
     assert!(opened.router(&other).press(&press(&id)));
     assert!(twin.pressed().is_some());
     assert!(opened.all().is_empty());
+}
+
+/// Counts how many times the desk wakes its window.
+fn wakes(desk: &WindowNotifications) -> Arc<AtomicUsize> {
+    let count = Arc::new(AtomicUsize::new(0));
+    let more = count.clone();
+    desk.watch(Arc::new(move || {
+        more.fetch_add(1, Ordering::SeqCst);
+    }));
+    count
+}
+
+#[test]
+fn a_second_press_right_after_the_first_wakes_the_window_again() {
+    let s = sandbox();
+    let doc = plan(&s, "a.md");
+    let system = System::default();
+    let d = desk(&doc, &system, &Opened::default());
+    let first = notify(&d, &system, "decision:store");
+    let second = notify(&d, &system, "edit:goal");
+    // All but the press is known before: nothing else may wake the window.
+    d.look();
+    let woken = wakes(&d);
+    system.press(&first);
+    assert!(woken.swap(0, Ordering::SeqCst) > 0);
+    assert_eq!(d.pressed().unwrap(), ["decision:store".parse().unwrap()]);
+    system.press(&second);
+    assert!(woken.load(Ordering::SeqCst) > 0, "the second press woke nobody");
+    assert_eq!(d.pressed().unwrap(), ["edit:goal".parse().unwrap()]);
+    assert_eq!(d.pressed(), None, "a press leads once");
+}
+
+#[test]
+fn a_look_that_finds_nothing_new_does_not_wake_the_window() {
+    let s = sandbox();
+    let doc = plan(&s, "a.md");
+    let system = System::default();
+    let d = desk(&doc, &system, &Opened::default());
+    notify(&d, &system, "edit:goal");
+    d.look();
+    let woken = wakes(&d);
+    d.look();
+    d.look();
+    assert_eq!(woken.load(Ordering::SeqCst), 0);
 }
 
 #[test]

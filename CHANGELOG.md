@@ -6,6 +6,7 @@
   the window is not in front of you. The bell in the bar: All, Only when needed (the default), Nothing. A press leads to
   the place, also when the window was closed on macOS. They say how many, never what
   ([docs/commands.md](docs/commands.md#notifications)).
+- A second press on a notification of the same open document, right after the first, leads to its place too.
 - The number on folio's icon: waiting decisions and answers you did not read, in all open documents.
 - On macOS a window now runs from `folio.app`, which folio makes in its own folder: the system notifies for nothing
   else. On Linux the number and the icon need a desktop entry and a dock that shows them.

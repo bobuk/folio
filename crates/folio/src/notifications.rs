@@ -259,10 +259,12 @@ impl WindowNotifications {
     }
 
     /// Looks at the files of the others, and tells the window when something there is new. A window
-    /// that is watched does this by itself.
+    /// that is watched does this by itself. A press that waits is told every time: it may be another
+    /// one than the last look saw, and it is over when the window takes it.
     pub fn look(&self) {
         let now = self.0.outside();
-        if std::mem::replace(&mut *held(&self.0.outside), now) != now {
+        let before = std::mem::replace(&mut *held(&self.0.outside), now);
+        if now.pressed || before != now {
             self.0.tell();
         }
     }
