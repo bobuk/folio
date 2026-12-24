@@ -326,6 +326,47 @@ fn a_version_that_could_not_be_saved_is_told_apart_from_an_edit_past_folio() {
     assert_eq!(n.told("goal")[2], (Writer::Person, Cause::Late, "Two.".into()));
 }
 
+#[rstest]
+#[case::the_first_words(false, &["By hand."])]
+#[case::words_of_folio(true, &["By hand."])]
+#[case::after_two_edits(true, &["By hand.", "By hand again."])]
+#[case::the_first_words_after_two_edits(false, &["By hand.", "By hand again."])]
+fn old_words_put_back_past_folio_are_an_edit_past_folio(#[case] edited: bool, #[case] found: &[&str]) {
+    let n = notes();
+    // folio wrote the file, so there is a base also where this block has no version yet.
+    n.edit("risks", "A lost folder.", 10);
+    if edited {
+        n.revise("goal", "One.", 11);
+    }
+    let old = n.body("goal");
+    let mut now = old.clone();
+    for words in found {
+        n.by_hand(&now, words);
+        now = words.to_string();
+        assert_eq!(n.told("goal").last().unwrap().2, now);
+    }
+    n.by_hand(&now, &old);
+    let told = n.told("goal");
+    assert_eq!(told.last(), Some(&(Writer::Unknown, Cause::Found, old)));
+    assert!(told.iter().all(|(_, c, _)| *c != Cause::Late), "{told:?}");
+    assert_eq!(n.told("goal"), told, "looking again adds nothing");
+}
+
+#[test]
+fn a_version_lost_after_an_edit_past_folio_is_still_a_late_one() {
+    let n = notes();
+    n.edit("goal", "One.", 10);
+    n.by_hand("One.", "By hand.");
+    assert_eq!(n.told("goal").len(), 3);
+    let kept = std::fs::read(n.paths().history()).unwrap();
+    std::fs::remove_file(n.paths().history()).unwrap();
+    std::fs::create_dir(n.paths().history()).unwrap();
+    assert!(n.edit("goal", "Two.", 20).unsaved.is_some());
+    std::fs::remove_dir(n.paths().history()).unwrap();
+    put(&n, kept);
+    assert_eq!(n.told("goal")[3], (Writer::Person, Cause::Late, "Two.".into()));
+}
+
 #[test]
 fn a_lost_history_starts_again_with_the_next_change() {
     let n = notes();

@@ -4,7 +4,8 @@
 //! when the block changed meanwhile the person gets the new comparison and presses again.
 
 use folio_core::{
-    BlockHistory, Cause, Error, Passage, Preview, Reason, Revert, Stopped, SuggestionStatus, Version, Writer,
+    BlockHistory, Cause, Error, MessageKind, Passage, Preview, Reason, Revert, Stopped, SuggestionStatus, Version,
+    Writer,
 };
 use rune::{Cursor, El, ScrollSpec, Tx, col, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize};
@@ -301,7 +302,11 @@ fn version(s: &Window, h: &Open, v: &Version, look: Look) -> El {
         let first = there.and_then(|t| t.messages.first());
         if let Some(m) = first {
             let to = Target::Thread(thread.clone());
-            let words = look.tf("why_instruction", &[("what", m.text.trim())]);
+            let key = match m.kind {
+                Some(MessageKind::Instruction) => "why_instruction",
+                _ => "why_thread",
+            };
+            let words = look.tf(key, &[("what", m.text.trim())]);
             let line = link(words, to, look).key(format!("version-thread-{id}"));
             c = c.child(col().w_full().px(space.inline).child(line));
         }

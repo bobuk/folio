@@ -240,6 +240,7 @@ pub(super) const UK: &[(&str, &str)] = &[
     ("compare_reason", "Причина"),
     ("why_decision", "Рішення {what}: {choice}"),
     ("why_decision_gone", "Рішення, якого вже немає в документі: {choice}"),
+    ("why_thread", "Гілка: {what}"),
     ("why_instruction", "Ваша інструкція: {what}"),
     ("why_instruction_gone", "Інструкція, якої вже немає в документі"),
     ("row_changed", "змінено агентом"),

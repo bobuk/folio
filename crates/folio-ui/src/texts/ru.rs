@@ -243,6 +243,7 @@ pub(super) const RU: &[(&str, &str)] = &[
         "why_decision_gone",
         "Решение, которого больше нет в документе: {choice}",
     ),
+    ("why_thread", "Ветка: {what}"),
     ("why_instruction", "Ваша инструкция: {what}"),
     ("why_instruction_gone", "Инструкция, которой больше нет в документе"),
     ("row_changed", "изменено агентом"),

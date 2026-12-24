@@ -1,7 +1,7 @@
 //! Taking back an action of the person: only what it changed, and never over a later change.
 
-use folio::host::revert;
-use folio_core::{Author, Cause, Kind, Op, Policy, Revert, Stopped, SuggestionStatus, Writer};
+use folio::host::{EventKind, revert};
+use folio_core::{ActionKind, Author, Cause, Kind, Op, Policy, Revert, Stopped, SuggestionStatus, Writer};
 use rstest::rstest;
 
 use crate::common::notes::*;
@@ -232,6 +232,27 @@ fn undone_choices_take_back_only_their_own_rewrites() {
     assert_eq!(n.marked(), ["steps"], "the other choice still asks for it");
     n.undo(sync, 13).unwrap();
     assert!(n.marked().is_empty());
+}
+
+#[test]
+fn an_undone_closure_asks_for_no_rewrite_and_leaves_the_marks() {
+    let n = notes();
+    let picked = n.pick("store", 1, 10);
+    assert_eq!(picked.events[0].rewrite, ["steps", "risks"]);
+    let t = n.ask("store", None, 11);
+    let closed = n.person(Kind::CloseThread { thread: t.clone() }, 12).action.unwrap();
+    let causes = || folio::host::status::read(&n.paths()).rewrites;
+    let before = (n.marked(), causes());
+    let done = n.undo(closed, 13).unwrap();
+    let [e] = &done.events[..] else {
+        panic!("{:?}", done.events)
+    };
+    assert_eq!((e.event, e.action), (EventKind::Undo, Some(ActionKind::Close)));
+    assert_eq!((e.block.as_deref(), e.thread.as_ref()), (Some("store"), Some(&t)));
+    assert!(e.rewrite.is_empty(), "{:?}", e.rewrite);
+    assert_eq!(n.log().last(), Some(e), "the agent reads the same");
+    assert_eq!(before.0, ["steps", "risks"]);
+    assert_eq!((n.marked(), causes()), before);
 }
 
 #[test]

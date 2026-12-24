@@ -284,8 +284,16 @@ impl Log {
         Some(saved(&b.id, at, b.author.into(), Cause::First, Passage::of(b)))
     }
 
+    /// `block` says again what it said before the edits past folio that its history ends with. To
+    /// find an edit does not change the base, so the base alone cannot tell this from folio's write.
+    fn put_back(&self, block: &str, words: &Passage) -> bool {
+        let mut known = self.of(block).rev().skip_while(|s| s.cause == Cause::Found);
+        known.next().is_some_and(|s| s.says(words))
+    }
+
     /// Keeps the versions `doc`, the file as it is, has past this log: found now. Where folio
-    /// wrote the file last (`base`) the words are folio's, else nobody said who wrote them.
+    /// wrote the file last (`base`) the words are folio's, unless an edit past folio was only taken
+    /// back ([`Log::put_back`]); else nobody said who wrote them.
     pub fn sync(&mut self, paths: &Paths, base: Option<&Document>, doc: &Document, now: i64) -> Result<()> {
         let mut new = Vec::new();
         for b in &doc.blocks {
@@ -294,7 +302,9 @@ impl Log {
             let ours = was.is_some_and(|w| Passage::of(w).reads_as(&words));
             match self.of(&b.id).next_back() {
                 Some(last) if last.says(&words) => {}
-                Some(_) if ours => new.push(saved(&b.id, now, b.author.into(), Cause::Late, words)),
+                Some(_) if ours && !self.put_back(&b.id, &words) => {
+                    new.push(saved(&b.id, now, b.author.into(), Cause::Late, words))
+                }
                 Some(_) => new.push(saved(&b.id, now, Writer::Unknown, Cause::Found, words)),
                 None if ours => {}
                 None => {

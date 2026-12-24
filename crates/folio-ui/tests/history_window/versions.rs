@@ -1,7 +1,8 @@
 //! The list of versions under a block, the comparison and the restore.
 
-use folio_core::{ActionKind, Choice, Kind, Reason, Revert};
+use folio_core::{ActionKind, Choice, Kind, MessageKind, Reason, Revert};
 use folio_ui::{Host, Lang, texts};
+use rstest::rstest;
 
 use super::*;
 
@@ -163,8 +164,10 @@ fn a_restored_decision_says_that_it_waits_and_what_follows_it() {
     assert!(doc.block("steps").unwrap().rewrite);
 }
 
-#[test]
-fn the_cause_leads_to_the_decision_and_to_the_thread() {
+#[rstest]
+#[case::question(MessageKind::Question, "why_thread")]
+#[case::instruction(MessageKind::Instruction, "why_instruction")]
+fn the_cause_leads_to_the_decision_and_to_the_thread(#[case] kind: MessageKind, #[case] says: &'static str) {
     let h = host();
     let t = tid(1);
     h.apply(folio_core::Op::person(Kind::Ask {
@@ -172,7 +175,7 @@ fn the_cause_leads_to_the_decision_and_to_the_thread() {
         block: "steps".into(),
         range: None,
         text: "Which reader?".into(),
-        kind: Default::default(),
+        kind,
     }))
     .unwrap();
     let mut chosen = version(2, Writer::Agent, Cause::Written, said("Keep files."));
@@ -197,7 +200,8 @@ fn the_cause_leads_to_the_decision_and_to_the_thread() {
     w.press("version-why-0-2");
     let at = w.focused().unwrap();
     assert!(at.contains("store"), "{at}");
-    assert!(w.words("version-thread-1").contains("Which reader?"));
+    let want = text_of(says).replace("{what}", "Which reader?");
+    assert_eq!(w.words("version-thread-1").trim(), want);
     w.press("version-thread-1");
     let at = w.focused().unwrap();
     assert!(at.contains("t0001"), "{at}");
@@ -263,5 +267,7 @@ fn the_words_are_in_the_language_of_the_person() {
     for (lang, want) in [(Lang::Ru, "История"), (Lang::En, "History"), (Lang::Uk, "Історія")] {
         assert_eq!(texts::t(lang, "history"), want);
         assert_ne!(texts::t(lang, "cause_found"), "cause_found");
+        assert_ne!(texts::t(lang, "why_thread"), "why_thread");
+        assert_ne!(texts::t(lang, "why_thread"), texts::t(lang, "why_instruction"));
     }
 }

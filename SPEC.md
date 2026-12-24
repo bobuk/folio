@@ -292,7 +292,8 @@ a> Потому что так им можно пользоваться и вне
     op, a repeat, one that changes no words, a failed write and the side of a clash that went to the conflict file
     leave nothing.
   - An edit past folio is found by the next op or the next look at the history. Its writer is unknown and its time
-    is when it was found; the cause says both. Looking again adds nothing.
+    is when it was found; the cause says both. Looking again adds nothing. The old words put back past folio are
+    found in the same way.
   - It is written after the document, under the same lock. When it cannot be, the op stands, the command warns and
     the window says so; the next op or look saves the words that are there then, as saved late.
   - **At most 10 MiB** for one document (`host::history::MOST`), all of the file counted. The oldest versions go,
@@ -346,8 +347,8 @@ pending too, in an open or a closed thread, until a report, a withdrawal or Done
   (none for a confirmation that changes nothing). Nothing is collected or held back.
 - **`restore` and `undo`** are one event each, with nothing beside them. Both have `action` (`restore`; of an undo
   the action it takes back: `pick`, `own`, `edit`, `restore`, `close` or `accept`), the `block` or the `thread`,
-  `block_text` and `version` as they are after it, and `rewrite`. An undo names the event of its action in
-  `undoes`; a restore, and the undo of one, the saved version in `entry`.
+  `block_text` and `version` as they are after it, and `rewrite` (none of a `close`). An undo names
+  the event of its action in `undoes`; a restore, and the undo of one, the saved version in `entry`.
 - A reader with a cursor gets every event after it, also one that is void by then: it has `superseded`, the id
   of the event that took its place. With no cursor, and after a restart, only the current ones come. `superseded` and
   `again` are said when an event is printed and are not in the log.

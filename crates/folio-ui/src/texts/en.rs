@@ -252,6 +252,7 @@ pub(super) const EN: &[(&str, &str)] = &[
         "why_decision_gone",
         "A decision that is no longer in the document: {choice}",
     ),
+    ("why_thread", "Thread: {what}"),
     ("why_instruction", "Your instruction: {what}"),
     (
         "why_instruction_gone",

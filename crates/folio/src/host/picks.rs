@@ -266,7 +266,9 @@ impl Effect {
         };
         for e in found.iter_mut() {
             let block = e.block.clone().unwrap_or_default();
-            if e.decides() || e.event == EventKind::Undo {
+            // A thread that opens again changes no words and no choice.
+            let changes = e.event == EventKind::Undo && e.action != Some(ActionKind::Close);
+            if e.decides() || changes {
                 e.rewrite = needs(after, &s, &block);
             }
             if e.decides() {
@@ -292,7 +294,7 @@ impl Effect {
             }
         }
         match &self.back {
-            Some(Back::Undo { action, free }) => {
+            Some(Back::Undo { action, free }) if action.kind != ActionKind::Close => {
                 let on = |b: &&Block| marks && b.rewrite && b.depends_on.contains(&action.block);
                 for b in after.blocks.iter().filter(on) {
                     let mut why = before.block(&b.id).map(|o| causes(o, s, log)).unwrap_or_default();
