@@ -62,7 +62,7 @@ fn the_limits_in_the_docs_are_the_ones_in_the_code() {
             "{name} is not {value}"
         );
     }
-    let table = text.split("| Limit | Value |").nth(1).unwrap();
+    let table = text.split("| Limit | Value | What it means |").nth(1).unwrap();
     let written = table.lines().skip(2).take_while(|l| l.starts_with('|')).count();
     assert_eq!(written, rows.len(), "a limit the code does not have");
 }

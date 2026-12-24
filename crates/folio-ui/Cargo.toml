@@ -12,12 +12,19 @@ publish = false
 [dependencies]
 folio-core.workspace = true
 folio-look.workspace = true
+# Diagrams, laid out and drawn as SVG in this process: no browser, no JavaScript, no files.
+mermaid-rs-renderer = { version = "0.3.1", default-features = false }
 pulldown-cmark.workspace = true
 # Rune, pinned to the rev CM.app uses (CM's workspace Cargo.toml).
-rune.workspace = true
+# `svg-text`: the labels of a diagram, in the fonts folio gives (never the system's).
+rune = { workspace = true, features = ["svg-text"] }
+# The lexers of the code. Not rune-kit's `syntax`: that colours the code of every host.
+rune-highlights = { git = "https://github.com/anomalyco/rune", rev = "8cde66d57930264490b291a00c7b5e5819ae954d" }
 rune-kit = { git = "https://github.com/anomalyco/rune", rev = "8cde66d57930264490b291a00c7b5e5819ae954d", default-features = false, features = ["markdown"] }
 rune-theme-opencode = { git = "https://github.com/anomalyco/rune", rev = "8cde66d57930264490b291a00c7b5e5819ae954d" }
 similar = "2.7.0"
+# Whether the font of the diagrams has the letters of a label.
+ttf-parser = "0.25.1"
 
 [dev-dependencies]
 insta.workspace = true

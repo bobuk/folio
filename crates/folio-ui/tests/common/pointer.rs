@@ -5,7 +5,7 @@ use super::Win;
 /// Pointer work on words: they are found as drawn, then pressed where they are.
 impl Win {
     /// The point in the window where byte `at` of the drawn text at `path` is.
-    fn spot(&self, path: &str, rect: [f32; 4], at: usize) -> (f32, f32) {
+    pub fn spot(&self, path: &str, rect: [f32; 4], at: usize) -> (f32, f32) {
         let [x, y, w, h] = rect;
         let mut py = y + 5.0;
         while py < y + h {
@@ -21,7 +21,7 @@ impl Win {
     }
 
     /// The `n`th drawn text of the part keyed `part` with `words` in it: path, box, its words.
-    fn drawn(&self, part: &str, words: &str, n: usize) -> (String, [f32; 4], String) {
+    pub fn drawn(&self, part: &str, words: &str, n: usize) -> (String, [f32; 4], String) {
         let of = |e: &rune::ElementInfo| e.path.split('/').any(|p| p == part);
         let els = self.rt.elements();
         let texts = els.iter().filter(|e| of(e));

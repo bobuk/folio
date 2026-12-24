@@ -43,7 +43,8 @@ folio-cm.workspace = true
 insta.workspace = true
 proptest.workspace = true
 rstest.workspace = true
-rune.workspace = true
+# `jpeg-encode`: the JPEG files of the tests.
+rune = { workspace = true, features = ["jpeg-encode"] }
 tempfile.workspace = true
 
 [target."cfg(unix)".dependencies]

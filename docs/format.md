@@ -49,9 +49,9 @@ q> How many is that?
   number), `- own: …` the person's own answer, the text after the list the reason.
 - The question, an option's text, the own answer and the reason are Markdown and may have many
   lines. What is indented under an option or `own:` is its text: nested lists, paragraphs after a
-  blank line, tables, code. A nested task item is no option. Blank lines between
-  the options are fine. The list ends at `- own:`: keep that line when the reason starts with a task
-  item, or the item may be read as an option. The braces of an option stand at the
+  blank line, tables, [code, diagrams and images](#code-diagrams-and-images). A nested task item is no
+  option. Blank lines between the options are fine. The list ends at `- own:`: keep that line when the
+  reason starts with a task item, or the item may be read as an option. The braces of an option stand at the
   end of its first line.
 - A question on words of a decision names their part in its first id line: `part=question`,
   `option_label`, `option_text`, `own` or `reason`; `ctx` and `at` count in that part. The two parts
@@ -117,6 +117,80 @@ block of the section `.what`, or one with no section and the id `steps` or `step
 - `depends_on` with a step block puts these tasks after those; with a decision it adds the answer to them.
   Nothing else makes a dependency.
 - `url: https://…` in the front matter is the address of the document for others; the tasks link to it.
+
+## Code, diagrams and images
+
+Plain Markdown in the text of a block, and in the question, an option's label and text, the own answer
+and the reason of a decision. The window shows them; folio writes nothing about how they look into the file.
+
+````markdown
+## Sync {#sync}
+
+```rust
+fn newest(a: Note, b: Note) -> Note {
+    if a.at > b.at { a } else { b }
+}
+```
+
+```mermaid
+flowchart LR
+  A[Phone] --> B{Newer?}
+  B -->|yes| C[Keep it]
+  B -->|no| D[Take the other]
+```
+
+```mermaid
+sequenceDiagram
+  participant P as Phone
+  participant S as Server
+  P->>S: My notes
+  S-->>P: Newer ones
+```
+
+```mermaid
+stateDiagram-v2
+  [*] --> Draft
+  Draft --> Saved: write
+  Saved --> [*]
+```
+
+![The first screen](images/first%20screen.png)
+````
+
+- **Code** has the colours of the theme in these languages, by the word after the fence: `rust`, `python`,
+  `javascript`, `typescript`, `go`, `json`, `yaml`, `toml`, `sql` and `sh` (also `rs`, `py`, `js`, `jsx`,
+  `ts`, `tsx`, `golang`, `yml`, `bash`, `zsh`, `shell`). Code in another language, or in none, is plain.
+  A long line scrolls inside the box. «Copy» takes the code as the file has it, without the fence.
+- **Diagrams** are `mermaid` fences with `flowchart` or `graph`, `sequenceDiagram` or `stateDiagram-v2`.
+  folio draws them itself, in the colours of the theme (colours in the source do not count), and runs
+  nothing from them. Any other kind, a diagram with a mistake and one that is too large show their source
+  with the reason. «Copy source» is there in each case.
+- **Images** are files: PNG, JPEG, WebP, GIF (its first frame) and SVG. A path starts at the folder of the
+  document, and the file must be in the project: the nearest folder up with `.git` or `.jj`, else the
+  document's folder; links and `..` are followed first. An address on the network (`https://…`,
+  `//server/…`), one with another scheme (`data:`, `file:`) and a file outside the project are not opened;
+  the window says why and leaves a link. What an SVG refers to is not loaded. A press opens the image
+  large; Esc or «Close» goes back.
+- A question on a piece of code quotes the characters picked. «Ask» on a diagram quotes its whole fence,
+  «Ask» on an image its whole reference, `![The first screen](images/first%20screen.png)`. These are quotes
+  as any other: they move with the text and say when they are gone or doubled.
+
+What is larger is not coloured, drawn or shown:
+
+| Limit | Value |
+|---|---|
+| code with colours | 128 KiB in one block |
+| source of a diagram | 16 KiB |
+| boxes or participants of a diagram | 120 |
+| arrows and notes of a diagram | 240 |
+| image file | 20 MiB |
+| side of an image | 16384 pixels |
+| pixels of an image | 50 million |
+
+The window makes them beside its own work, what is on the page first, then what is up to 600 points above or
+below it. At most 3 are made at once and 48 wait; 256 results and 128 MiB of them are kept. A picture is
+kept with at most 4096 pixels a side and 12 million pixels, and made larger from the file or the source
+when it opens.
 
 ## Where a thread's words are found
 

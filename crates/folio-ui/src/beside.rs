@@ -13,7 +13,6 @@ use std::collections::BTreeSet;
 
 use folio_core::{Anchor, Block, Content, Document, Found, PartKind, Thread, ThreadId};
 use rune::{Cx, El, HighlightLayoutQuery, Tx, col, el, row};
-use rune_kit::markdown::Highlight;
 use rune_kit::{Button, ButtonVariant, ControlSize};
 
 use crate::edit::Writes;
@@ -40,6 +39,8 @@ pub(crate) struct Beside {
     words: BTreeSet<ThreadId>,
     /// The key of the drawn words the pointer is in, with a question or not.
     over: Option<String>,
+    /// The threads that quote the diagram or the image under the pointer.
+    picture: BTreeSet<ThreadId>,
     /// Counts the moves of the pointer over words: an answer about an older one is late.
     moves: u64,
     /// The thread the person anchors again.
@@ -69,6 +70,7 @@ impl Beside {
         let open = |t: &ThreadId| d.thread(t).is_some_and(|t| !t.closed());
         self.card.take_if(|t| !open(t));
         self.words.retain(open);
+        self.picture.retain(open);
         self.moving.take_if(|m| !m.stands(d));
     }
 }
@@ -137,15 +139,8 @@ pub(crate) fn quotes<'a>(s: &'a Window, b: &Block, at: Option<&Drawn>) -> Vec<(&
 }
 
 /// The key of a quote on the page.
-fn quote_key(t: &ThreadId) -> String {
+pub(crate) fn quote_key(t: &ThreadId) -> String {
     format!("quote-{t}")
-}
-
-/// How the quote of an open thread is painted.
-pub(crate) fn mark(s: &Window, t: &ThreadId, look: Look) -> Highlight {
-    let alpha = if s.beside.lit(t) { 0.3 } else { 0.12 };
-    let mark = Highlight::new().bg(look.accent.alpha(alpha)).radius(3.0);
-    if s.beside.on { mark.key(quote_key(t)) } else { mark }
 }
 
 /// The words `e`, drawn under `key`, show the cards of these threads while the pointer is on them.
@@ -166,7 +161,8 @@ pub(crate) fn follow(s: &Window, e: El, key: &str, ids: Vec<ThreadId>) -> El {
                 found.is_some_and(|h| all.window_lines(h).into_iter().any(on))
             };
             let hits = ids.into_iter().enumerate().filter(|(i, _)| hit(*i));
-            let words: BTreeSet<ThreadId> = hits.map(|(_, t)| t).collect();
+            let words = hits.map(|(_, t)| t).chain(s.beside.picture.iter().cloned());
+            let words: BTreeSet<ThreadId> = words.collect();
             // The pointer may have moved on, or left the words, since then.
             let late = s.beside.moves != now || s.beside.over.as_ref() != Some(&key);
             if late || s.beside.words == words {
@@ -182,6 +178,22 @@ pub(crate) fn follow(s: &Window, e: El, key: &str, ids: Vec<ThreadId>) -> El {
             return s.beside.words.clear();
         }
         tx.live_only();
+    })
+}
+
+/// `e` is a diagram or an image these threads quote: it has no words, so the whole of it shows
+/// their cards.
+pub(crate) fn follow_picture(e: El, ids: Vec<ThreadId>) -> El {
+    if ids.is_empty() {
+        return e;
+    }
+    e.on_hover_change(move |s: &mut Window, over, _: &mut Tx| {
+        s.beside.words.retain(|t| !ids.contains(t));
+        s.beside.picture.clear();
+        if over {
+            s.beside.picture.extend(ids.iter().cloned());
+            s.beside.words.extend(ids.iter().cloned());
+        }
     })
 }
 
@@ -222,6 +234,14 @@ pub(crate) fn track(s: &Window, cx: &mut Cx<Window>, look: Look) {
     let room = cx.layout_size("column").map_or_else(guess, |[w, _]| w);
     let least = look.page.text.body.size * 34.0 + look.page.space.page + lane(look);
     s.beside.lane.set((room >= least).then(|| lane(look)));
+}
+
+/// The width of the text in a column `w` points wide.
+pub(crate) fn text_width(s: &Window, w: f32, look: Look) -> f32 {
+    let space = &look.page.space;
+    let cards = s.beside.lane.get().filter(|_| s.beside.on);
+    let taken = cards.map_or(0.0, |lane| space.page + lane);
+    (w - taken).min(space.column_width)
 }
 
 /// The text column with the cards on its right, each at the first line of its quote and under

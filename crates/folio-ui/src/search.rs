@@ -380,6 +380,13 @@ impl Window {
         let mine = s.hits.iter().enumerate().filter(|(_, h)| &h.field == field);
         mine.map(|(i, h)| (h.ranges.clone(), s.active == Some(i))).collect()
     }
+
+    /// The match the person is on, when it is in `field`.
+    pub(crate) fn hit_in(&self, field: &Field) -> Option<Range<usize>> {
+        let hits = self.hits_in(field);
+        let (r, _) = hits.iter().find(|(_, on)| *on)?;
+        Some(r.first()?.start..r.last()?.end)
+    }
 }
 
 /// Highlights of Markdown, by the bytes of its source.

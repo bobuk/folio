@@ -25,6 +25,7 @@ use crate::edit::Editor;
 use crate::host::{Host, Notify, Snapshot};
 use crate::links::Link;
 use crate::look::{Look, LookChoice};
+use crate::media::Media;
 use crate::navigation::{Can, Nav};
 use crate::parts::{NoParts, Parts};
 use crate::status::{self, Line};
@@ -145,6 +146,8 @@ pub struct Window {
     pub(crate) call_error: Option<String>,
     /// The preview of the tasks, where the host has one ([`Host::tasks`]).
     pub(crate) tasks: Option<Tasks>,
+    /// Code, diagrams and images, where the host has them ([`Host::code_media`]).
+    pub(crate) media: Media,
     /// The threads beside their words, where the host wants them ([`Host::threads_beside`]).
     pub(crate) beside: Beside,
 }
@@ -184,6 +187,7 @@ impl Window {
             panel: None,
             call_error: None,
             tasks,
+            media: Media::of(&host),
             host: Box::new(host),
             parts: Rc::new(NoParts),
             options,
@@ -250,6 +254,7 @@ impl Window {
             t.watch(tell.clone());
         }
         self.host.watch(tell);
+        self.media.wake_with(waker.clone());
         self.parts.start(waker);
     }
 
@@ -286,7 +291,8 @@ impl Window {
         self.poll_sight(moved, tx);
         let parts = self.parts();
         let theirs = parts.poll(self, moved, tx);
-        moved || picked || (ticked && waits) || called || theirs || kept
+        let made = self.poll_media(tx);
+        moved || picked || (ticked && waits) || called || theirs || kept || made
     }
 
     /// A new snapshot; the composer's words are found again in the new text.
@@ -317,6 +323,7 @@ impl Window {
                 c.anchor = a;
             }
         }
+        self.media.look_again();
         self.read_kept();
         self.reload_nav(&old.document, &was, old_lang);
     }
@@ -388,11 +395,16 @@ impl Window {
 
     /// Opens the composer on the whole block.
     pub fn ask_block(&mut self, block: &str, tx: &mut Tx) {
+        self.ask_under_block(Place::Ask(Anchor::whole(block)), tx);
+    }
+
+    /// Opens the composer under the block of `place`, for a question on a whole thing of it.
+    pub(crate) fn ask_under_block(&mut self, place: Place, tx: &mut Tx) {
         if self.asking() && !self.kept.on {
             return;
         }
         self.close_ask();
-        self.open_ask(Place::Ask(Anchor::whole(block)), None, None);
+        self.open_ask(place, None, None);
         tx.focus("ask-field", false);
         // It opens under the block, maybe below what the window shows.
         tx.scroll_into_view("ask-inline");

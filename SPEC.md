@@ -40,7 +40,9 @@ person can open a standalone file in a plain editor and lose nothing at the agen
   default it does not, and a block is new while its `seen` is false. A host may
   call the agent of the document (`Host::calling`, `call_agent`, `stop_agent`; §5.1): the defaults call
   nobody, and the window of such a host, CM's too, has no part of it. A host may make tasks of a finished
-  document (`Host::tasks`, a `TaskDesk`; §9): by default there is none, and the window is as it was.
+  document (`Host::tasks`, a `TaskDesk`; §9): by default there is none, and the window is as it was. A host
+  may turn on code, diagrams and images (`Host::code_media`) and give the image files of its document
+  (`Host::image_files`, an `ImageFiles`; §7): by default neither, and the window is as it was, to the pixel.
 - `folio`: the binary: CLI and the window, the file host, the question queue (§5).
 
 CM keeps its own: `RequestId`, the TicketPlan, Tickets and Runs, SQLite history, auto-accept with undo,
@@ -466,6 +468,40 @@ and Linux; `docs/commands.md` has the commands, the call protocol, the limits of
   - What was typed and not sent (below) is kept with the part and the option as they were seen, so it opens
     again on the same part. The search finds the words of a part as they are drawn, without the marks.
   - Long words break; a wide table or code scrolls inside its own box.
+- **Code, diagrams and images** (`Host::code_media` and `Host::image_files`, off by default, on in the file
+  host): in the text of a block, the preamble and the parts of a decision alike (`folio_ui::media`). What the
+  person may write and every limit are in docs/format.md; `folio_ui::limits` has the numbers.
+  - Code: colours by lexers in the program, as kinds of words; the colours come from the theme at each
+    drawing. The box scrolls sideways. Its Copy says so for a moment, and gives the source, `\r\n` too.
+  - Diagrams: `mermaid-rs-renderer` lays them out and Rune paints its SVG, in the palette of the theme and
+    in folio's own font: no script, no browser, no file, no network. One that cannot be drawn is its source with
+    the reason. A label with letters the font lacks is such a one, so nothing is drawn wrong.
+  - Images: the window hands the address to `ImageFiles` on another thread. The file host follows it part by
+    part from the document's folder, links too, inside `Host::files_root`, and stops at the first part outside
+    before it asks the disk anything about it. An address of the network or with a scheme never gets that far.
+    An SVG gets nothing it refers to. An image that is not shown says why and stays a link, which opens only
+    by a press.
+  - A press on a diagram or an image opens it over the window: the wheel, a pinch and the buttons make it larger,
+    Esc takes the size back and then closes, «Закрыть» closes; the page is where it was.
+  - Asking: words picked in code are quoted from the very characters picked, also when the same words stand there
+    twice. «Спросить» on a diagram quotes its fence, on an image its reference. In a decision they go as
+    `AskPart` with the part and the option, and choose nothing. The anchor, the queue and the file know
+    nothing new.
+  - With threads beside their words a card stands at the top of the diagram or the image it quotes, in a narrow page
+    right after it. The pointer on the picture lights its cards; the pointer on a card makes the border of the
+    picture stronger. A diagram or an image the agent changed carries the mark of the change at its top, and one
+    open over the window covers the page: nothing under it counts as read.
+  - The work (`media::schedule`): the page shows with its words and a place for each picture at once; colours,
+    diagrams, files and pictures are made on other threads, never on the window's. First the open picture, then
+    what is on the page from its top, then what is within 600 pt of it, the nearest first. A new order drops
+    what waited. The limits: 3 jobs at once, 48 that wait, 256 results, 128 MiB; the result used longest ago
+    goes first. A result of an older source, file, theme or width is not shown over a newer one.
+  - It is made again only when what it depends on changed: code with its source; a diagram with its source, the
+    theme and the width (in steps of 64 pixels); an image with its address, the width and its file, whose stamp is
+    asked for every 2 seconds while it is near the page.
+  - What is done shows when the page stood still for 0.15 s: scrolling is never interrupted. The first words
+    on the page stay where they are when a picture above them takes more room; at the very top of the page the
+    picture comes into view. A place keeps the size its picture had. The selection and what is typed stay.
 - **Kinds** (only where `Host::instructions` says true; by default false, and the window is as before):
   «Вопрос ⌘⇧I» under a new message and beside a reply changes the kind of what is being written; under each
   sent message of the person stand its kind and state, the button of the other kind, and the agent's

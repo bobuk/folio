@@ -16,7 +16,8 @@ you change first.
   saved look and where its prefs are), moved from CM.app so both draw the same; a CM rule of the
   look changes in both.
 - `crates/folio-ui`: the Rune window; it talks to a `Host` and reads no files. It draws with
-  `folio-look` and follows the look its host gives.
+  `folio-look` and follows the look its host gives. `media/`: code, diagrams and images, made on other
+  threads; the host opens the image files (`crates/folio/src/window/media.rs`).
 - `crates/folio`: the binary. `host/` is the file host as plain functions (load, apply,
   pending, events since, working: lock, base, three-way merge, event log, status; `host/tasks/`
   keeps and creates the tasks, the only place that starts `cm` and `gh`); `window.rs` is `folio_ui::Host` over it (feature `window`, on by default); `commands/` the

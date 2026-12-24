@@ -23,22 +23,32 @@ pub(crate) struct Piece {
 }
 
 impl Piece {
-    pub fn key(&self) -> String {
-        format!("{PIECE}{}-{}", self.range.start, self.range.end)
+    /// What of the bytes `r` of the whole text is in this piece, by its own bytes.
+    pub fn inside(&self, r: &Range<usize>) -> Option<Range<usize>> {
+        let (start, end) = (r.start.max(self.range.start), r.end.min(self.range.end));
+        (start < end).then(|| start - self.range.start..end - self.range.start)
     }
 
     /// The highlights of the whole text that are in this piece, by its own bytes.
     pub fn marks(&self, all: &Marks) -> Marks {
-        let inside = |r: &Range<usize>| {
-            let (start, end) = (r.start.max(self.range.start), r.end.min(self.range.end));
-            (start < end).then(|| start - self.range.start..end - self.range.start)
-        };
         let one = |(ranges, mark): &(Vec<Range<usize>>, Highlight)| {
-            let mine: Vec<_> = ranges.iter().filter_map(inside).collect();
+            let mine: Vec<_> = ranges.iter().filter_map(|r| self.inside(r)).collect();
             (!mine.is_empty()).then(|| (mine, mark.clone()))
         };
         all.iter().filter_map(one).collect()
     }
+}
+
+/// The key of the piece `range` of a block's words; no other element of the page has it.
+pub(crate) fn key(block: &str, range: &Range<usize>) -> String {
+    format!("{PIECE}{}-{}-{block}", range.start, range.end)
+}
+
+/// The bytes a key of a piece names.
+fn of_key(key: &str) -> Option<Range<usize>> {
+    let mut parts = key.strip_prefix(PIECE)?.splitn(3, '-');
+    let (start, end, _) = (parts.next()?, parts.next()?, parts.next()?);
+    Some(start.parse().ok()?..end.parse().ok()?)
 }
 
 /// `src` cut after the paragraph each of `ends` is in (the byte where a quote ends), in order.
@@ -115,7 +125,7 @@ pub(crate) fn split(src: &str, ends: &[usize]) -> Vec<Piece> {
     out
 }
 
-/// Where a drawn text of a block's words is, by its path `md-<block>[/at-<bytes>]/b0/…`: the
+/// Where a drawn text of a block's words is, by its path `md-<block>[/at-<bytes>-<block>]/b0/…`: the
 /// block, its piece, and the rest of the path.
 pub(crate) fn of_path(path: &str) -> Option<(&str, Option<Range<usize>>, &str)> {
     let mut at = 0;
@@ -126,10 +136,8 @@ pub(crate) fn of_path(path: &str) -> Option<(&str, Option<Range<usize>>, &str)> 
     // The keys of a column between them have no name.
     let mut rest_at = rest;
     while let Some((head, tail)) = rest_at.split_once('/') {
-        if let Some((a, b)) = head.strip_prefix(PIECE).and_then(|p| p.split_once('-'))
-            && let (Ok(a), Ok(b)) = (a.parse(), b.parse())
-        {
-            return Some((block, Some(a..b), tail));
+        if let Some(range) = of_key(head) {
+            return Some((block, Some(range), tail));
         }
         if !head.starts_with('#') {
             break;
@@ -193,7 +201,8 @@ mod tests {
     #[test]
     fn a_path_names_the_block_and_the_piece() {
         assert_eq!(of_path("#0/doc/md-my-goal/b0/#1"), Some(("my-goal", None, "b0/#1")));
-        assert_eq!(of_path("doc/md-goal/at-5-20/b0"), Some(("goal", Some(5..20), "b0")));
+        let path = format!("doc/md-my-goal/{}/b0", key("my-goal", &(5..20)));
+        assert_eq!(of_path(&path), Some(("my-goal", Some(5..20), "b0")));
         assert_eq!(of_path("doc/part-question-x-goal/b0"), None);
     }
 

@@ -5,12 +5,11 @@
 use std::ops::Range;
 
 use folio_core::{BlockChange, Body, Choice, Document, PartKind, Passage, Question, pair_options};
-use rune::{Color, ElementInfo};
-use rune_kit::markdown::Highlight;
+use rune::ElementInfo;
 
 use super::compare;
 use crate::picked::Drawn;
-use crate::search::Marks;
+use crate::signs::{Sign, Signs};
 use crate::win::Window;
 
 /// The key of a mark on changed words: `changed-<n>-<block>`.
@@ -114,20 +113,19 @@ impl Places {
 }
 
 impl Window {
-    /// The marks nobody sees on the changed words of a block, or of a part of its decision.
-    pub(crate) fn changed_words(&self, block: &str, at: Option<&Drawn>) -> Marks {
+    /// The changed words of a block, or of a part of its decision; their marks nobody sees.
+    pub(crate) fn changed_words(&self, block: &str, at: Option<&Drawn>) -> Signs {
         let field = at.map(|d| (d.kind, d.option));
         let Some(u) = self.changes.unread(block) else {
-            return Vec::new();
+            return Signs::new();
         };
         let mut n = 0;
-        let mut out = Marks::new();
+        let mut out = Signs::new();
         for (f, ranges) in &u.places.words {
             for r in ranges {
                 n += 1;
                 if *f == field {
-                    let mark = Highlight::new().bg(Color::TRANSPARENT);
-                    out.push((vec![r.clone()], mark.key(format!("{CHANGED}{n}-{block}"))));
+                    out.push((r.clone(), Sign::Changed(format!("{CHANGED}{n}-{block}"))));
                 }
             }
         }

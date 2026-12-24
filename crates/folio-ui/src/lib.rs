@@ -31,6 +31,7 @@ mod leaves;
 pub mod links;
 pub mod look;
 mod marks;
+mod media;
 mod navigation;
 mod panels;
 mod parts;
@@ -41,6 +42,7 @@ mod places;
 mod reattach;
 pub mod sample;
 mod search;
+mod signs;
 pub mod status;
 pub mod suggest;
 pub mod tasks;
@@ -59,12 +61,29 @@ pub use folio_look::{MainButton, Mode, Page, Saved, Spacing, Surface, Texts, The
 pub use host::{AgentStatus, Host, MemoryHost, Notify, PickWork, Rewriting, Snapshot, Working};
 pub use links::{FileRef, Link};
 pub use look::{Look, LookChoice};
+pub use media::image::{ImageFile, ImageFiles, local as local_image};
+pub use media::schedule::{Job, Jobs, Limits, Threads};
+pub use media::{MediaWork, Reason};
 pub use parts::{NoParts, Parts, block_key, scroll_to};
 pub use tasks::{TaskDesk, TaskWork};
 pub use texts::Lang;
 pub use unfinished::{Place, Unfinished};
 pub use view::holds;
 pub use win::{Composer, Options, Shown, Window};
+
+/// How much code, how large a diagram or an image is drawn, and how much is made and kept at once
+/// (docs/format.md has these numbers).
+pub mod limits {
+    pub use crate::media::code::MAX_BYTES as CODE_BYTES;
+    pub use crate::media::image::{
+        MAX_FILE as IMAGE_BYTES, MAX_PIXELS as KEPT_PIXELS, MAX_SIDE as KEPT_SIDE, MAX_SOURCE_PIXELS as IMAGE_PIXELS,
+        MAX_SOURCE_SIDE as IMAGE_SIDE,
+    };
+    pub use crate::media::mermaid::{
+        MAX_BYTES as DIAGRAM_BYTES, MAX_EDGES as DIAGRAM_ARROWS, MAX_NODES as DIAGRAM_BOXES,
+    };
+    pub use crate::media::{LIMITS as WORK, MARGIN as NEAR};
+}
 
 /// folio's icon: a PNG, 512 × 512, clear around its rounded square.
 pub const ICON: &[u8] = include_bytes!("../assets/icon.png");

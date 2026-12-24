@@ -8,13 +8,15 @@ use std::ops::Range;
 
 use folio_core::{Author, Block, Content, Resolution, Thread, byte_range};
 use rune::{Color, El, Tx, col, el, row, text};
-use rune_kit::markdown::Highlight;
 use rune_kit::{Badge, BadgeVariant, Button, ButtonVariant, ControlSize, Markdown, MarkdownStyle};
 
 use crate::edit::{self, Writes};
 use crate::look::Look;
+use crate::media::{self, Spot, Words};
 use crate::navigation::place;
-use crate::search::{self, Field, Marks};
+use crate::pieces::Piece;
+use crate::search::{self, Field};
+use crate::signs::Sign;
 use crate::win::Window;
 use crate::{agent, beside, changes, composer, decision, pick, pieces, threads, unfinished};
 
@@ -139,46 +141,61 @@ fn mark(changed: bool, fresh: bool, look: Look) -> Option<String> {
 /// written on it strongly. In a narrow page the cards of its threads stand between its paragraphs.
 fn words(s: &Window, b: &Block, t: &str, color: Color, look: Look) -> El {
     let quotes = beside::quotes(s, b, None);
-    let mut marks = s.changed_words(&b.id, None);
-    let paint = |(th, r): &(&Thread, _)| (vec![byte_range(t, Range::clone(r))], beside::mark(s, &th.id, look));
-    marks.extend(quotes.iter().map(paint));
+    let mut signs = s.changed_words(&b.id, None);
+    let quote = |(th, r): &(&Thread, Range<usize>)| (byte_range(t, r.clone()), Sign::Quote(th.id.clone()));
+    signs.extend(quotes.iter().map(quote));
     let written = s.composer.as_ref().filter(|c| c.block == b.id);
     let written = written.and_then(|c| match b.resolve(&c.anchor) {
         Resolution::Resolved { start, end } => Some(start..end),
         _ => None,
     });
     let moved = s.beside.moving.as_ref().and_then(|m| m.in_text(b));
-    for r in written.into_iter().chain(moved.map(|r| r.start..r.end)) {
-        let paint = Highlight::new().bg(look.accent.alpha(0.3)).radius(3.0);
-        marks.push((vec![byte_range(t, r)], paint));
-    }
-    marks.extend(search::marks(s, &Field::Body(b.id.clone())));
-    let draw = |src: String, marks: Marks, key: String| {
+    let written = written.into_iter().chain(moved.map(|r| r.start..r.end));
+    signs.extend(written.map(|r| (byte_range(t, r), Sign::Written)));
+    let field = Field::Body(b.id.clone());
+    let marks = search::marks(s, &field);
+    let hit = s.hit_in(&field);
+    let draw = |piece: Option<&Piece>, key: String| {
         let style = MarkdownStyle::from_kit(look.k)
             .body_font(look.page.text.body)
             .text(color);
-        let md = Markdown::new(src).selectable(true).style(style).highlights(marks);
-        let md = crate::links::wire(md, look.accent)
-            .build(look.k)
-            .key(key.clone())
-            .w_full()
-            // Markdown makes a group of its own; without it a selection goes on over the blocks of
-            // the page, whose group is the document's.
-            .selection_group(false);
+        let src = piece.map_or(t, |p| &p.src);
+        let inside = |r: &Range<usize>| piece.map_or(Some(r.clone()), |p| p.inside(r));
+        let words = Words {
+            spot: Spot::Block(b.id.clone(), piece.map(|p| p.range.clone())),
+            src,
+            signs: signs
+                .iter()
+                .filter_map(|(r, s)| Some((inside(r)?, s.clone())))
+                .collect(),
+            marks: piece.map_or_else(|| marks.clone(), |p| p.marks(&marks)),
+            hit: hit.as_ref().and_then(inside),
+            color,
+        };
+        let md = Markdown::new(src.to_owned()).selectable(true).style(style);
+        let md = media::draw(s, md, words, look, |md| {
+            crate::links::wire(md, look.accent)
+                .build(look.k)
+                .key(key.clone())
+                .w_full()
+                // Markdown makes a group of its own; without it a selection goes on over the blocks
+                // of the page, whose group is the document's.
+                .selection_group(false)
+        });
         let ids = quotes.iter().map(|(t, _)| t.id.clone()).collect();
         editable(beside::follow(s, md, &key, ids), &b.id, look)
     };
     let key = format!("{WORDS}{}", b.id);
     let cards = beside::between(s, b);
     if cards.is_empty() {
-        return draw(t.to_owned(), marks, key);
+        return draw(None, key);
     }
     let ends: Vec<usize> = cards.iter().map(|(_, end)| byte_range(t, 0..*end).end).collect();
     let mut c = col().key(key).w_full().gap(look.page.space.block);
     for p in pieces::split(t, &ends) {
         let after = p.after.iter().map(|&i| cards[i].0).collect();
         c = c
-            .child(draw(p.src.clone(), p.marks(&marks), p.key()))
+            .child(draw(Some(&p), pieces::key(&b.id, &p.range)))
             .children(beside::cards(s, after, look));
     }
     c

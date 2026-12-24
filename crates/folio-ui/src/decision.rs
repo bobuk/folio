@@ -5,16 +5,17 @@
 
 use folio_core::{Block, ContentVersion, Decision, Kind, PartKind, byte_range};
 use rune::{El, TextSelection, Tx, col, el, row, text};
-use rune_kit::markdown::Highlight;
 use rune_kit::{Button, ButtonVariant, ControlSize, Markdown, MarkdownStyle};
 
 use crate::beside;
 use crate::edit::{self, Writes};
 use crate::look::Look;
+use crate::media::{self, Spot, Words};
 use crate::navigation::place;
 use crate::pick::{CHECK, check, row_box, standing};
 use crate::picked::Drawn;
-use crate::search::{self, Field, Marks, nth};
+use crate::search::{self, Field, nth};
+use crate::signs::{Sign, Signs};
 use crate::win::Window;
 
 /// A choice by a click that may still be the first of two.
@@ -236,15 +237,25 @@ fn part(s: &Window, b: &Block, dec: &Decision, kind: PartKind, option: Option<us
         .selectable(true)
         .scroll_wide(true)
         .wrap_anywhere(true)
-        .style(style)
-        .highlights(marks(s, b, dec, &at, src, look));
+        .style(style);
+    let field = field(&at, dec);
+    let words = Words {
+        spot: Spot::Part(at.clone()),
+        src,
+        signs: signs(s, b, &at, src),
+        marks: field.as_ref().map(|f| search::marks(s, f)).unwrap_or_default(),
+        hit: field.as_ref().and_then(|f| s.hit_in(f)),
+        color: look.k.c.text_base,
+    };
     // Its words are in the page's one selection, not in one of their own: a drag into another
     // part takes words of both, so the window can say that it is no question.
-    let md = crate::links::wire(md, look.accent)
-        .build(look.k)
-        .selection_group(false)
-        .key(at.key())
-        .w_full();
+    let md = media::draw(s, md, words, look, |md| {
+        crate::links::wire(md, look.accent)
+            .build(look.k)
+            .selection_group(false)
+            .key(at.key())
+            .w_full()
+    });
     let ids = beside::quotes(s, b, Some(&at)).into_iter().map(|(t, _)| t.id.clone());
     beside::follow(s, md, &at.key(), ids.collect())
 }
@@ -265,12 +276,12 @@ fn field(at: &Drawn, dec: &Decision) -> Option<Field> {
     })
 }
 
-/// The painted quotes of a part, and what the search found in it: the quotes of its open threads lightly, the one of the question
-/// being written strongly. A thread with no part is on the answer's words, so it shows there.
-fn marks(s: &Window, b: &Block, dec: &Decision, at: &Drawn, src: &str, look: Look) -> Marks {
+/// The quotes of a part's open threads, the one of the question being written, and its changed
+/// words. A thread with no part is on the answer's words, so it shows there.
+fn signs(s: &Window, b: &Block, at: &Drawn, src: &str) -> Signs {
     let mut out = s.changed_words(&b.id, Some(at));
     let threads = beside::quotes(s, b, Some(at)).into_iter();
-    out.extend(threads.map(|(t, r)| (vec![byte_range(src, r)], beside::mark(s, &t.id, look))));
+    out.extend(threads.map(|(t, r)| (byte_range(src, r), Sign::Quote(t.id.clone()))));
     let written = s.composer.as_ref().filter(|c| c.block == b.id);
     let written = written.and_then(|c| c.words.as_ref());
     let moved = s.beside.moving.as_ref().and_then(|m| m.in_part(b));
@@ -278,10 +289,8 @@ fn marks(s: &Window, b: &Block, dec: &Decision, at: &Drawn, src: &str, look: Loo
         if let Ok((option, a)) = words.find(b)
             && (words.part, option) == (at.kind, at.option)
         {
-            let paint = Highlight::new().bg(look.accent.alpha(0.3)).radius(3.0);
-            out.push((vec![byte_range(src, a.start..a.end)], paint));
+            out.push((byte_range(src, a.start..a.end), Sign::Written));
         }
     }
-    out.extend(field(at, dec).iter().flat_map(|f| search::marks(s, f)));
     out
 }

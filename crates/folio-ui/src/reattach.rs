@@ -9,6 +9,7 @@ use folio_core::{
 use rune::{Align, El, ElementInfo, Side, TextSelection, Tx, col, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize};
 
+use crate::composer::drawn_at;
 use crate::look::{Look, main_button};
 use crate::picked::{self, InText, Picked};
 use crate::win::Window;
@@ -140,7 +141,7 @@ pub(crate) fn take(sel: &TextSelection, tx: &mut Tx) {
 
 /// The words of a selection; `None`: it is not over the text of the document.
 fn chosen(s: &Window, sel: &TextSelection, els: &[ElementInfo]) -> Option<Result<Chosen, &'static str>> {
-    let text = |path: &str| els.iter().find(|e| e.path == path).and_then(|e| e.text.as_deref());
+    let text = |path: &str| drawn_at(els, path);
     let d = &s.snap.document;
     let anchor = |b: &str, words: &Words| {
         let block = d.block(b)?;

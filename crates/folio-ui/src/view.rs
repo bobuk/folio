@@ -6,6 +6,7 @@ use rune::{Cx, El, ScrollSpec, Tx, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, Markdown, MarkdownStyle};
 
 use crate::look::{Look, main_button};
+use crate::media::{self, Spot, Words};
 use crate::navigation::place;
 use crate::places::{self, section_key};
 use crate::search::{self, Field};
@@ -27,6 +28,10 @@ pub fn root(s: &Window, cx: &mut Cx<Window>) -> El {
         let root = rune_kit::root(window, parts.overlay(s, look));
         s.changes.sight.away(cx.window_focused());
         return watched(s, root);
+    }
+    if s.media.on {
+        let column = cx.layout_size("column").map(|[w, _]| beside::text_width(s, w, look));
+        s.media.begin(look, column, cx.env().scale);
     }
     // CM's Draft window: the text on the left, up to the look's width.
     let space = &look.page.space;
@@ -53,7 +58,11 @@ pub fn root(s: &Window, cx: &mut Cx<Window>) -> El {
         .fill(k.c.bg_base)
         .scroll(ScrollSpec::default())
         .child(text_row);
-    if s.nav.can.any() || s.changes.on {
+    if s.media.on {
+        s.media.ask();
+        // A picture above the text the person reads comes or changes its height: the text stays.
+        page = page.scroll_anchor().on_scroll_offset_state(Window::page_moved);
+    } else if s.nav.can.any() || s.changes.on {
         page = page.on_scroll_offset_state(Window::scrolled);
     }
     if s.nav.can.any() {
@@ -83,9 +92,9 @@ pub fn root(s: &Window, cx: &mut Cx<Window>) -> El {
     .into_iter()
     .collect();
     layer.extend(panels::over(s, &entries, look, cx.window_size()));
-    let over = parts.overlay(s, look);
-    let covered = over.is_some() || s.nav.help.is_some() || s.nav.over.borrow().is_some();
-    layer.extend(over);
+    let over = [parts.overlay(s, look), media::overlay(s, cx, look)];
+    let covered = over.iter().any(Option::is_some) || s.nav.help.is_some() || s.nav.over.borrow().is_some();
+    layer.extend(over.into_iter().flatten());
     let root = rune_kit::root(window, layer);
     s.changes.sight.draw(cx.window_focused(), covered);
     watched(s, root)
@@ -156,17 +165,19 @@ fn head(s: &Window, look: Look) -> El {
         let style = MarkdownStyle::from_kit(k)
             .body_font(look.page.text.body)
             .text(k.c.text_base);
-        h = h.child(
-            crate::links::wire(
-                Markdown::new(d.preamble.clone())
-                    .style(style)
-                    .highlights(search::marks(s, &Field::Preamble)),
-                look.accent,
-            )
-            .build(k)
-            .key("preamble")
-            .w_full(),
-        );
+        let md = Markdown::new(d.preamble.clone()).style(style);
+        let words = Words {
+            spot: Spot::Preamble,
+            src: &d.preamble,
+            signs: Vec::new(),
+            marks: search::marks(s, &Field::Preamble),
+            hit: s.hit_in(&Field::Preamble),
+            color: k.c.text_base,
+        };
+        h = h.child(media::draw(s, md, words, look, |md| {
+            let md = crate::links::wire(md, look.accent);
+            md.build(k).key("preamble").w_full()
+        }));
     }
     let n = s.unlooked();
     if n > 0 {
@@ -276,12 +287,18 @@ fn document(s: &Window, look: Look) -> El {
 
 /// The words of what holds Done, block by block.
 pub fn holds(d: &Document, r: &Readiness, look: Look) -> Vec<String> {
-    holds_as(d, r, look, |_| "holds_rewriting")
+    holds_as(d, r, false, look, |_| "holds_rewriting")
 }
 
 /// [`holds`], with the key of the words for a block that must be rewritten.
-fn holds_as(d: &Document, r: &Readiness, look: Look, rewrite: impl Fn(&str) -> &'static str) -> Vec<String> {
-    let name = |id: &str| agent::name(d, id);
+fn holds_as(
+    d: &Document,
+    r: &Readiness,
+    short: bool,
+    look: Look,
+    rewrite: impl Fn(&str) -> &'static str,
+) -> Vec<String> {
+    let name = |id: &str| agent::name(d, id, short);
     let mut out = Vec::new();
     if r.empty {
         out.push(look.tr("holds_empty"));
@@ -301,7 +318,7 @@ fn holds_as(d: &Document, r: &Readiness, look: Look, rewrite: impl Fn(&str) -> &
         let what = if quote.is_empty() {
             t.to_string()
         } else {
-            format!("«{quote}»")
+            format!("«{}»", if short { agent::brief(&quote) } else { quote })
         };
         out.push(look.tf("holds_thread", &[("what", &what)]));
     }
@@ -341,7 +358,7 @@ fn footer(s: &Window, look: Look) -> El {
             .child(action);
     }
     let now = status::rewriting(&s.snap.agent, s.now);
-    let list = holds_as(d, &s.snap.readiness, look, |id| {
+    let list = holds_as(d, &s.snap.readiness, s.media.on, look, |id| {
         if s.path().is_none() || now.contains(id) {
             "holds_rewriting"
         } else {

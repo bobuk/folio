@@ -1,0 +1,115 @@
+---
+source: crates/folio-ui/tests/media_host/minimal.rs
+expression: "drawn(&opened(Mode::Dark))"
+---
+kit-root #00000000 - -  
+#0 #00000000 - -  
+#0/bar #121716ff #2e3433ff -  
+#0/bar/#0 #00000000 - -  
+#0/page #121716ff - -  
+#0/page/#0 #00000000 - -  
+#0/page/#0/column #00000000 - -  
+#0/page/#0/column/head #00000000 - -  
+#0/page/#0/column/head/#0 #00000000 - #e9eeebff 14/21/500 "Без названия"
+#0/page/#0/column/head/preamble #00000000 - -  
+#0/page/#0/column/head/preamble/b0 #00000000 - #e9eeebff 14/21/400 "Before all: \u{2066}\u{202f}\u{202f}\u{2066}x\u{2069}\u{202f}\u{202f}\u{2069}."
+#0/page/#0/column/head/preamble/b1 #00000000 - -  
+#0/page/#0/column/head/preamble/b1/#0 #1b201fff #e9eeeb14 -  
+#0/page/#0/column/head/preamble/b1/#0/#0 #00000000 - #e9eeebff 13/20/400 "a = 1"
+#0/page/#0/column/doc #00000000 - -  
+#0/page/#0/column/doc/block-b0 #00000000 #00000000 -  
+#0/page/#0/column/doc/block-b0/top-b0 #00000000 - -  
+#0/page/#0/column/doc/block-b0/top-b0/#0 #00000000 - -  
+#0/page/#0/column/doc/block-b0/top-b0/#0/md-b0 #00000000 - -  
+#0/page/#0/column/doc/block-b0/top-b0/#0/md-b0/b0 #00000000 - #e9eeebff 14/21/400 "Look:"
+#0/page/#0/column/doc/block-b0/top-b0/#0/md-b0/b1 #00000000 - -  
+#0/page/#0/column/doc/block-b0/top-b0/#0/md-b0/b1/#0 #1b201fff #e9eeeb14 -  
+#0/page/#0/column/doc/block-b0/top-b0/#0/md-b0/b1/#0/#0 #00000000 - #e9eeebff 13/20/400 "fn main() {\n    let long = \"a line that is much longer than the column of the page, so it has to go somewhere\";\n}"
+#0/page/#0/column/doc/block-b0/top-b0/ask-b0 #00000000 - -  
+#0/page/#0/column/doc/block-b0/top-b0/ask-b0/label #00000000 - #e9eeebff 11/12/500 "Спросить"
+#0/page/#0/column/doc/block-b1 #00000000 #00000000 -  
+#0/page/#0/column/doc/block-b1/top-b1 #00000000 - -  
+#0/page/#0/column/doc/block-b1/top-b1/#0 #00000000 - -  
+#0/page/#0/column/doc/block-b1/top-b1/#0/md-b1 #00000000 - -  
+#0/page/#0/column/doc/block-b1/top-b1/#0/md-b1/b0 #1b201fff #e9eeeb14 -  
+#0/page/#0/column/doc/block-b1/top-b1/#0/md-b1/b0/#0 #00000000 - #e9eeebff 13/20/400 "plain"
+#0/page/#0/column/doc/block-b1/top-b1/#0/md-b1/b1 #1b201fff #e9eeeb14 -  
+#0/page/#0/column/doc/block-b1/top-b1/#0/md-b1/b1/#0 #00000000 - #e9eeebff 13/20/400 "indented"
+#0/page/#0/column/doc/block-b1/top-b1/ask-b1 #00000000 - -  
+#0/page/#0/column/doc/block-b1/top-b1/ask-b1/label #00000000 - #e9eeebff 11/12/500 "Спросить"
+#0/page/#0/column/doc/block-b2 #00000000 #00000000 -  
+#0/page/#0/column/doc/block-b2/top-b2 #00000000 - -  
+#0/page/#0/column/doc/block-b2/top-b2/#0 #00000000 - -  
+#0/page/#0/column/doc/block-b2/top-b2/#0/md-b2 #00000000 - -  
+#0/page/#0/column/doc/block-b2/top-b2/#0/md-b2/b0 #00000000 - -  
+#0/page/#0/column/doc/block-b2/top-b2/#0/md-b2/b0/#0 #1b201fff #e9eeeb14 -  
+#0/page/#0/column/doc/block-b2/top-b2/#0/md-b2/b0/#0/#0 #00000000 - #e9eeebff 13/20/400 "flowchart TD\n  A[One] --> B[Two]"
+#0/page/#0/column/doc/block-b2/top-b2/ask-b2 #00000000 - -  
+#0/page/#0/column/doc/block-b2/top-b2/ask-b2/label #00000000 - #e9eeebff 11/12/500 "Спросить"
+#0/page/#0/column/doc/block-b3 #00000000 #00000000 -  
+#0/page/#0/column/doc/block-b3/top-b3 #00000000 - -  
+#0/page/#0/column/doc/block-b3/top-b3/#0 #00000000 - -  
+#0/page/#0/column/doc/block-b3/top-b3/#0/md-b3 #00000000 - -  
+#0/page/#0/column/doc/block-b3/top-b3/#0/md-b3/b0 #00000000 - -  
+#0/page/#0/column/doc/block-b3/top-b3/#0/md-b3/b0/#0 #1b201fff #e9eeeb14 -  
+#0/page/#0/column/doc/block-b3/top-b3/#0/md-b3/b0/#0/#0 #00000000 - #e9eeebff 13/20/400 "no diagram"
+#0/page/#0/column/doc/block-b3/top-b3/ask-b3 #00000000 - -  
+#0/page/#0/column/doc/block-b3/top-b3/ask-b3/label #00000000 - #e9eeebff 11/12/500 "Спросить"
+#0/page/#0/column/doc/block-b4 #00000000 #00000000 -  
+#0/page/#0/column/doc/block-b4/top-b4 #00000000 - -  
+#0/page/#0/column/doc/block-b4/top-b4/#0 #00000000 - -  
+#0/page/#0/column/doc/block-b4/top-b4/#0/md-b4 #00000000 - -  
+#0/page/#0/column/doc/block-b4/top-b4/#0/md-b4/b0 #00000000 - #e9eeebff 14/21/400 "Words"
+#0/page/#0/column/doc/block-b4/top-b4/#0/md-b4/b1 #00000000 - -  
+#0/page/#0/column/doc/block-b4/top-b4/#0/md-b4/b1/#0 #00000000 - -  
+#0/page/#0/column/doc/block-b4/top-b4/#0/md-b4/b1/#1 #00000000 - #e9eeebff 14/21/400 "A picture"
+#0/page/#0/column/doc/block-b4/top-b4/#0/md-b4/b2 #00000000 - #e9eeebff 14/21/400 " and"
+#0/page/#0/column/doc/block-b4/top-b4/#0/md-b4/b3 #00000000 - -  
+#0/page/#0/column/doc/block-b4/top-b4/#0/md-b4/b4 #00000000 - #e9eeebff 14/21/400 "."
+#0/page/#0/column/doc/block-b4/top-b4/ask-b4 #00000000 - -  
+#0/page/#0/column/doc/block-b4/top-b4/ask-b4/label #00000000 - #e9eeebff 11/12/500 "Спросить"
+#0/page/#0/column/doc/block-b5 #00000000 #00000000 -  
+#0/page/#0/column/doc/block-b5/top-b5 #00000000 - -  
+#0/page/#0/column/doc/block-b5/top-b5/#0 #00000000 - -  
+#0/page/#0/column/doc/block-b5/top-b5/#0/md-b5 #00000000 - -  
+#0/page/#0/column/doc/block-b5/top-b5/#0/md-b5/b0 #1b201fff #e9eeeb14 -  
+#0/page/#0/column/doc/block-b5/top-b5/#0/md-b5/b0/l0 #312b29ff - -  
+#0/page/#0/column/doc/block-b5/top-b5/#0/md-b5/b0/l0/#0 #00000000 - #e9eeebff 13/20/400 "-old"
+#0/page/#0/column/doc/block-b5/top-b5/#0/md-b5/b0/l1 #233029ff - -  
+#0/page/#0/column/doc/block-b5/top-b5/#0/md-b5/b0/l1/#0 #00000000 - #e9eeebff 13/20/400 "+new"
+#0/page/#0/column/doc/block-b5/top-b5/ask-b5 #00000000 - -  
+#0/page/#0/column/doc/block-b5/top-b5/ask-b5/label #00000000 - #e9eeebff 11/12/500 "Спросить"
+#0/page/#0/column/doc/block-d #00000000 #00000000 -  
+#0/page/#0/column/doc/block-d/top-d #00000000 - -  
+#0/page/#0/column/doc/block-d/top-d/#0 #00000000 - -  
+#0/page/#0/column/doc/block-d/top-d/#0/decision-d #00000000 - -  
+#0/page/#0/column/doc/block-d/top-d/#0/decision-d/#0 #00000000 - #e9eeebff 11/12/500 "Which?\n\n```json\n{\"a\": 1}\n```"
+#0/page/#0/column/doc/block-d/top-d/#0/decision-d/#1 #00000000 - -  
+#0/page/#0/column/doc/block-d/top-d/#0/decision-d/#1/waits-d #ff8a5c24 #ff8a5cff -  
+#0/page/#0/column/doc/block-d/top-d/#0/decision-d/#1/waits-d/#0 #00000000 - #ff8a5cff  
+#0/page/#0/column/doc/block-d/top-d/#0/decision-d/#1/waits-d/#1 #00000000 - #e9eeebff 11/12/500 "Ждёт тебя"
+#0/page/#0/column/doc/block-d/top-d/#0/decision-d/options-d #1b201fff - -  
+#0/page/#0/column/doc/block-d/top-d/#0/decision-d/options-d/opt-d-0 #00000000 - -  
+#0/page/#0/column/doc/block-d/top-d/#0/decision-d/options-d/opt-d-0/#0 #00000000 - -  
+#0/page/#0/column/doc/block-d/top-d/#0/decision-d/options-d/opt-d-0/#0/#0 #00000000 - -  
+#0/page/#0/column/doc/block-d/top-d/#0/decision-d/options-d/opt-d-0/#0/#1 #00000000 - #e9eeebff 11/12/500 "`a`"
+#0/page/#0/column/doc/block-d/top-d/#0/decision-d/options-d/opt-d-0/#0/rec-d-0 #00000000 - #3fc0b2ff 12/18/400 "рекомендую"
+#0/page/#0/column/doc/block-d/top-d/#0/decision-d/options-d/opt-d-0/#1 #00000000 - #a4abaaff 12/18/400 "```sh\nls\n```"
+#0/page/#0/column/doc/block-d/top-d/#0/decision-d/options-d/opt-d-1 #00000000 - -  
+#0/page/#0/column/doc/block-d/top-d/#0/decision-d/options-d/opt-d-1/#0 #00000000 - -  
+#0/page/#0/column/doc/block-d/top-d/#0/decision-d/options-d/opt-d-1/#0/#0 #00000000 - -  
+#0/page/#0/column/doc/block-d/top-d/#0/decision-d/options-d/opt-d-1/#0/#1 #00000000 - #e9eeebff 11/12/500 "b"
+#0/page/#0/column/doc/block-d/top-d/#0/decision-d/options-d/opt-d-1/#1 #00000000 - #a4abaaff 12/18/400 "![B](b.png)"
+#0/page/#0/column/doc/block-d/top-d/#0/decision-d/options-d/own-d #00000000 - -  
+#0/page/#0/column/doc/block-d/top-d/#0/decision-d/options-d/own-d/#0 #00000000 - -  
+#0/page/#0/column/doc/block-d/top-d/#0/decision-d/options-d/own-d/#1 #00000000 - #a4abaaff 11/12/400 "Свой вариант…"
+#0/page/#0/column/doc/block-d/top-d/#0/decision-d/options-d/#3 #00000000 - #7c8281ff 12/18/400 "```mermaid\nflowchart TD\n  A --> B\n```"
+#0/page/#0/column/doc/block-d/top-d/ask-d #00000000 - -  
+#0/page/#0/column/doc/block-d/top-d/ask-d/label #00000000 - #e9eeebff 11/12/500 "Спросить"
+#0/footer #121716ff #2e3433ff -  
+#0/footer/holds #00000000 - -  
+#0/footer/holds/#0 #00000000 - #ff8a5cff 11/12/500 "Держит:"
+#0/footer/holds/hold-0 #00000000 - #a4abaaff 11/12/400 "ждёт решения: «Which?\n\n```json\n{\"a\": 1}\n```»"
+#0/footer/#1 #00000000 - -  
+#0/footer/done #1b201fff - -  
+#0/footer/done/label #00000000 - #e9eeebff 13/20/500 "Готово ⌘D"

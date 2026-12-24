@@ -1,7 +1,7 @@
 //! How the changes look: the sign on the margin of a block, the row in the place of a removed one,
 //! and the comparison under it. The comparison is only words: an old option in it is not a control.
 
-use folio_core::{ChangeKind, Choice, Document, Reason};
+use folio_core::{ChangeKind, Choice, Reason};
 use rune::{Color, El, Icon, Span, TextHighlight, TextStyle, Tx, col, row, text};
 use rune_kit::{Badge, BadgeVariant, Button, ButtonVariant, ControlSize};
 
@@ -216,7 +216,7 @@ fn label(key: &str, look: Look) -> El {
 
 /// Why, as the agent said it; one whose source is still in the document leads there.
 fn reason(s: &Window, r: &Reason, key: String, look: Look) -> El {
-    let (words, to) = said(&s.snap.document, r, look);
+    let (words, to) = said(s, r, look);
     let line = text(words).font(look.page.text.small).wrap();
     let Some(to) = to else {
         return line.color(look.k.c.text_base).key(key);
@@ -228,7 +228,8 @@ fn reason(s: &Window, r: &Reason, key: String, look: Look) -> El {
     control(line, look).key(key)
 }
 
-fn said(d: &Document, r: &Reason, look: Look) -> (String, Option<Target>) {
+fn said(s: &Window, r: &Reason, look: Look) -> (String, Option<Target>) {
+    let d = &s.snap.document;
     match r {
         Reason::Text(t) => (t.clone(), None),
         Reason::Decision { block, choice, .. } => {
@@ -236,7 +237,7 @@ fn said(d: &Document, r: &Reason, look: Look) -> (String, Option<Target>) {
             if d.block(block).is_none_or(|b| b.content.decision().is_none()) {
                 return (look.tf("why_decision_gone", &[("choice", what)]), None);
             }
-            let name = agent::name(d, block);
+            let name = agent::name(d, block, s.media.on);
             let words = look.tf("why_decision", &[("what", &name), ("choice", what)]);
             (words, Some(Target::Decision(block.clone())))
         }

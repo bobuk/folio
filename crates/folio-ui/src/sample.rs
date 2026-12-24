@@ -2,6 +2,8 @@
 //! person, a thread with an answer, a thread with a suggestion, and a question still waiting.
 //! Built by ops, as an agent and a person would.
 
+pub mod media;
+
 use folio_core::{
     Attrs, Author, CharRange, Content, Decision, DecisionOption, Document, Kind, MessageKind, NewBlock, Op, Policy,
     Section, ThreadId, Tldr, WaitReason, apply,

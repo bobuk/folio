@@ -3,8 +3,11 @@
 //! conflicts) and tells the window after its own writes. It gives the window CM.app's look
 //! from CM's prefs file (read only) and watches that file too, so the window restyles when the
 //! person picks another theme in CM's Settings. A `path:line` in the words opens from the
-//! project the file is in ([`files_root`]). What the person typed and did not send it keeps in
-//! `.folio/` ([`Shelf`]), and what the agent changed since they read it ([`changes`]).
+//! project the file is in ([`files_root`]), and only images of that project show ([`media`]).
+//! What the person typed and did not send it keeps in `.folio/` ([`Shelf`]), and what the agent
+//! changed since they read it ([`changes`]).
+
+pub mod media;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -15,7 +18,9 @@ use std::time::SystemTime;
 
 use folio_core::{BlockChange, Changes, Document, Error, MessageId, Op};
 use folio_look::Saved;
-use folio_ui::{AgentStatus, Host, Notify, PickWork, Place, Rewriting, Snapshot, TaskDesk, Unfinished, Working};
+use folio_ui::{
+    AgentStatus, Host, ImageFiles, Notify, PickWork, Place, Rewriting, Snapshot, TaskDesk, Unfinished, Working,
+};
 #[cfg(unix)]
 use folio_ui::{Call, CallError, Calling};
 use notify::{RecursiveMode, Watcher};
@@ -207,6 +212,14 @@ impl Host for FileHost {
 
     fn decision_parts(&self) -> bool {
         true
+    }
+
+    fn code_media(&self) -> bool {
+        true
+    }
+
+    fn image_files(&self) -> Option<Arc<dyn ImageFiles>> {
+        Some(Arc::new(media::ProjectImages::of(&self.paths.file)))
     }
 
     fn threads_beside(&self) -> bool {

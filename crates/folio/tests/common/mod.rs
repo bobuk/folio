@@ -3,6 +3,8 @@
 
 #[cfg(all(unix, feature = "window"))]
 pub mod calls;
+#[cfg(feature = "window")]
+pub mod window;
 
 use std::io::Write;
 use std::path::Path;

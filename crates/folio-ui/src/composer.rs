@@ -81,8 +81,9 @@ pub fn take_selection(s: &mut Window, c: &SelectionChange, tx: &mut Tx) {
         tx.read_elements(move |s: &mut Window, els, _| take_part(s, &sel, els));
         return;
     }
-    if s.beside.between() {
-        // The paragraphs stand apart between the cards: each one says where it is in the block.
+    if s.beside.between() || s.media.on {
+        // The paragraphs stand apart between the cards: each one says where it is in the block. In
+        // code one line stands many times: the whole of the drawn text says which one it is.
         let sel = sel.clone();
         tx.read_elements(move |s: &mut Window, els, _| take_text(s, &sel, els));
         return;
@@ -129,10 +130,14 @@ pub fn take_selection(s: &mut Window, c: &SelectionChange, tx: &mut Tx) {
     s.ask_at(Place::Ask(anchor), Some(first.mark()), s.last_rect.get());
 }
 
+/// The whole of the text drawn at `path`.
+pub(crate) fn drawn_at<'a>(els: &'a [ElementInfo], path: &str) -> Option<&'a str> {
+    els.iter().find(|e| e.path == path).and_then(|e| e.text.as_deref())
+}
+
 /// A selection in the words of a block that may be drawn in pieces.
 fn take_text(s: &mut Window, sel: &TextSelection, els: &[ElementInfo]) {
-    let text = |path: &str| els.iter().find(|e| e.path == path).and_then(|e| e.text.as_deref());
-    let (block, range) = match in_text(sel, &s.snap.document, text) {
+    let (block, range) = match in_text(sel, &s.snap.document, |path| drawn_at(els, path)) {
         InText::Nothing => return,
         InText::Blocks => return close_untouched(s),
         InText::Words { block, range } => (block, range),
@@ -153,8 +158,7 @@ fn take_text(s: &mut Window, sel: &TextSelection, els: &[ElementInfo]) {
 /// A selection with words of a decision's parts: a question when they are of one part, else what
 /// to do instead.
 fn take_part(s: &mut Window, sel: &TextSelection, els: &[ElementInfo]) {
-    let text = |path: &str| els.iter().find(|e| e.path == path).and_then(|e| e.text.as_deref());
-    let key = match picked(sel, &s.snap.document, text) {
+    let key = match picked(sel, &s.snap.document, |path| drawn_at(els, path)) {
         Picked::NoPart => return,
         Picked::Blocks => return close_untouched(s),
         Picked::Across => "one_part",

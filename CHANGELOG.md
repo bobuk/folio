@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- The window shows code in the colours of the theme (Rust, Python, JavaScript, TypeScript, Go, JSON, YAML, TOML,
+  SQL, shell), draws Mermaid flowcharts, sequence and state diagrams, and shows the images of the project (PNG,
+  JPEG, WebP, the first frame of a GIF, SVG), in blocks and in every part of a decision. Nothing runs and
+  nothing is loaded from the network; an image outside the project is not opened. What cannot be shown says why, and
+  its source or link stays.
+- «Copy» on code and diagrams takes the exact source. A diagram or an image opens over the window by a press.
+- Words picked in code can be asked about from the very place they were picked at, and «Ask» on a diagram or an
+  image quotes all of it. The file, the anchors and the queue are as they were; nothing about the drawing is written.
+- They are made beside the window's own work, what is on the page first, within limits
+  ([docs/format.md](docs/format.md#code-diagrams-and-images)); the text the person reads does not move.
+- Where they are on, a question with code in it is one line in the list of what holds Done.
+- folio-ui: `Host::code_media` and `Host::image_files` with `ImageFiles`, `ImageFile` and `Reason`, off by default: the
+  window of such a host is as it was. `limits`, `Window::{with_media_jobs, media_work}` with `Jobs` and `MediaWork`,
+  `MemoryHost::{with_code_media, with_images}`. folio: `window::media::ProjectImages`. The example
+  `folio_code_media` opens or measures a document of 1000 blocks.
 - A thread stays with its words. folio finds them again after a paragraph moved, the markup or the spaces changed,
   some words changed, or the text went to another block. Where several places fit, or none does, it does
   not guess: the thread stays at its block with its quote and the reason, and the person chooses the place in the

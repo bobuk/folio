@@ -12,18 +12,37 @@ use crate::status::{self, Line, Step};
 use crate::texts;
 use crate::win::Window;
 
-/// A block as the person knows it: its heading, its question, else its id.
-pub fn name(d: &Document, id: &str) -> String {
+/// A block as the person knows it: its heading, its question, else its id. `short`: where code and
+/// diagrams are drawn, only the first line of a question with them ([`brief`]).
+pub fn name(d: &Document, id: &str, short: bool) -> String {
     let named = d.block(id).and_then(|b| {
-        b.heading
-            .clone()
-            .or_else(|| b.content.decision().map(|dec| dec.question.clone()))
+        b.heading.clone().or_else(|| {
+            b.content.decision().map(|dec| {
+                if short {
+                    brief(&dec.question)
+                } else {
+                    dec.question.clone()
+                }
+            })
+        })
     });
     named.map_or_else(|| id.to_owned(), |n| format!("«{n}»"))
 }
 
-fn names(d: &Document, blocks: &[String]) -> String {
-    blocks.iter().map(|b| name(d, b)).collect::<Vec<_>>().join(", ")
+/// `words` for a list: of code, of a diagram and of anything longer than three lines only the
+/// first line, or the list would push the page out of the window.
+pub fn brief(words: &str) -> String {
+    let fence = |l: &&str| l.starts_with("```") || l.starts_with("~~~");
+    let lines = || words.lines().map(str::trim).filter(|l| !l.is_empty());
+    if lines().count() <= 3 && !lines().any(|l| fence(&l)) {
+        return words.to_owned();
+    }
+    let first = lines().find(|l| !fence(l)).unwrap_or_default();
+    format!("{first} …")
+}
+
+fn names(d: &Document, blocks: &[String], short: bool) -> String {
+    blocks.iter().map(|b| name(d, b, short)).collect::<Vec<_>>().join(", ")
 }
 
 /// `words · more`, or the words alone.
@@ -35,14 +54,14 @@ fn with(words: String, more: &str) -> String {
     }
 }
 
-fn line_words(d: &Document, l: &Line, look: Look) -> String {
+fn line_words(d: &Document, l: &Line, short: bool, look: Look) -> String {
     let count = |key, n: &usize| look.tf(key, &[("n", &n.to_string())]);
     match l {
         Line::Connecting => look.tr("agent_connecting"),
         Line::Listening => look.tr("agent_listening"),
         Line::Awaiting(n) => count("agent_awaiting", n),
         Line::Working { note, blocks } if blocks.is_empty() => with(look.tr("agent_working"), note),
-        Line::Working { note, blocks } => with(look.tf("agent_rewriting", &[("what", &names(d, blocks))]), note),
+        Line::Working { note, blocks } => with(look.tf("agent_rewriting", &[("what", &names(d, blocks, short))]), note),
         Line::Busy(n) => count("agent_busy", n),
         Line::Silent(n) => count("agent_silent", n),
         Line::Stopped => look.tr("agent_stopped"),
@@ -58,9 +77,9 @@ pub fn line(s: &Window, look: Look) -> Option<El> {
     // The agent folio started speaks for itself, also after Done, until it ends.
     let calls = run.is_none() && l.as_ref().is_some_and(|l| l.needs_person());
     let words = match (run, &l) {
-        (Some(call::Run::Working), Some(l @ Line::Working { .. })) => line_words(&s.snap.document, l, look),
+        (Some(call::Run::Working), Some(l @ Line::Working { .. })) => line_words(&s.snap.document, l, s.media.on, look),
         (Some(r), _) => call::run_words(r, look),
-        (None, Some(l)) => line_words(&s.snap.document, l, look),
+        (None, Some(l)) => line_words(&s.snap.document, l, s.media.on, look),
         (None, None) => return None,
     };
     let why = calls.then(|| call::failure_words(s, look)).flatten();
@@ -111,7 +130,7 @@ pub fn step(s: &Window, b: &Block, dec: &Decision, look: Look) -> Option<El> {
     let words = match status::step(p, s.now) {
         Step::Waiting => look.tr("pick_waiting"),
         Step::Seen(note) => with(look.tr("pick_seen"), &note),
-        Step::Rewriting(blocks) => look.tf("pick_rewriting", &[("what", &names(d, &blocks))]),
+        Step::Rewriting(blocks) => look.tf("pick_rewriting", &[("what", &names(d, &blocks, s.media.on))]),
         Step::Complete => look.tr("pick_complete"),
     };
     Some(
