@@ -281,7 +281,7 @@ pub(crate) fn over(s: &Window, entries: &[Entry], look: Look, (w, h): (f32, f32)
             left,
             wide,
             head("help", "help-close"),
-            keys(commands(s.nav.can, s.instructions()), look),
+            keys(commands(s.nav.can, s.instructions(), s.can_go_back), look),
         ));
     }
     out
@@ -296,7 +296,7 @@ fn closer(key: &str, look: Look) -> El {
 }
 
 /// The keys of the window, as far as the host has them, with the key of their words.
-fn commands(can: Can, instructions: bool) -> Vec<(&'static str, &'static str)> {
+fn commands(can: Can, instructions: bool, undo: bool) -> Vec<(&'static str, &'static str)> {
     let done = if can.attention { "key_done" } else { "key_done_only" };
     let all = [
         (can.outline, "⇧⌘O", "key_outline"),
@@ -305,6 +305,7 @@ fn commands(can: Can, instructions: bool) -> Vec<(&'static str, &'static str)> {
         (can.attention, "⇧⌘J", "next_help"),
         (true, "⌘Enter", "key_send"),
         (instructions, "⌘⇧I", "kind_help"),
+        (undo, "⌘Z", "key_undo"),
         (true, "⌘D", done),
         (true, "⌘W", "key_close"),
         (true, "Esc", "key_escape"),

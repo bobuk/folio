@@ -84,8 +84,9 @@ Monitor: folio review plan.md --no-window --json
 ```
 
 It prints one JSON line per event (`question`, `reply`, `instruction`, `kind_changed`,
-`withdrawn`, `pick`, `accepted`, `rejected`, `closed`, `edited`, `done`); the last line is the result. Each event has an `id`; the highest
-id you saw is your cursor. When the Monitor ends before `done`, start it again at once from
+`withdrawn`, `pick`, `accepted`, `rejected`, `closed`, `edited`, `restore`, `undo`, `done`); the last line is
+the result. Each event has an `id`; the highest id you saw is your cursor. One with `superseded` is void: a later
+event took its place, so do nothing for it. When the Monitor ends before `done`, start it again at once from
 that cursor:
 
 ```
@@ -236,12 +237,32 @@ folio working plan.md --block store --event 7 --complete         # always, also 
 - After a restart, or when you are asked to go on: read the events again (section 2) and take
   every choice, question and instruction that comes, those with `"again": true` too.
 
+### When the person restores or undoes
+
+`restore`: the person put back an earlier version of `block`. `undo`: they took back what they did in event
+`undoes`; `action` says what it was (`pick`, `own`, `edit`, `restore`, `close`, `accept`). In this order:
+
+1. Stop the work you do for the event in `undoes`, and for the words that are gone. A command for it is
+   refused (exit 5).
+2. Read the document as it is now: `folio show plan.md --json`. What you remember, and any version you
+   noted, is old. `block_text` and `version` in the event are the block after it.
+3. On a decision it is a choice like a `pick`: acknowledge it, rewrite, and complete it with the `id` of this
+   event, as above. Take the answer from the document, not from an earlier event.
+4. Look at the blocks in `rewrite`, and at those with `depends_on` that you wrote for the old words. Rewrite
+   only what does not fit any more. An `undo` leaves your own later edits where they are.
+
+- The words now are what the person wants. Never put back the text they undid or restored over, not with
+  `revise`, not with a new `suggest`. When you think it was right, say so in an answer when they ask.
+- `undo` of `accept`: the suggestion waits for the person again, or is stale. Do not send it again by yourself.
+- `undo` of `close`: the thread is open again. Answer what waits in it.
+
 ## 6. Never
 
 - Never decide a decision that waits for the person (`waits=...`).
 - Never press Done (`folio done`): only the person finishes.
 - Never write `q>` for the person, never close their questions, and never take back their
   instructions.
+- Never bring back by yourself a text or a choice the person undid or replaced with an earlier version.
 - Never bind a document you did not open, and never with more rights than you have now.
 - Never create the tasks of the document yourself and never ask folio to: the person does it in
   the window (section 7).

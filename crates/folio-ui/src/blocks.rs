@@ -18,7 +18,7 @@ use crate::pieces::Piece;
 use crate::search::{self, Field};
 use crate::signs::Sign;
 use crate::win::Window;
-use crate::{agent, beside, changes, composer, decision, pick, pieces, threads, unfinished};
+use crate::{agent, beside, changes, composer, decision, history, pick, pieces, threads, unfinished};
 
 /// The key of a block's words; a selection's path starts with it.
 pub const WORDS: &str = "md-";
@@ -59,6 +59,10 @@ pub fn block(s: &Window, b: &Block, look: Look) -> El {
         .on_press(move |s: &mut Window, tx: &mut Tx| s.ask_block(&id, tx))
         .build(k)
         .key(format!("ask-{}", b.id));
+    let ask = match history::button(s, &b.id, look) {
+        Some(versions) => row().items_center().child(versions).child(ask),
+        None => ask,
+    };
     let content = match &b.content {
         Content::Text { text } => match s.editor_on(&b.id, Writes::Text) {
             Some(e) => edit::editor(s, e, Some(text.clone()), look),
@@ -105,6 +109,7 @@ pub fn block(s: &Window, b: &Block, look: Look) -> El {
         }
     }
     c = c.children(sign).child(head).children(changes::panel(s, &b.id, look));
+    c = c.children(history::panel(s, &b.id, look));
     if let Some(p) = s.parts().under_block(s, b, look) {
         c = c.child(p);
     }

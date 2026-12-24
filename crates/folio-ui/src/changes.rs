@@ -24,7 +24,7 @@ use compare::Comparison;
 use places::Places;
 use sight::Sight;
 
-pub(crate) use view::{edge, gone, mark, next_button, panel, row_words, sign, trouble};
+pub(crate) use view::{edge, gone, label, mark, next_button, panel, parts, reason, row_words, sign, trouble};
 
 /// A change the page shows as not read.
 struct Unread {

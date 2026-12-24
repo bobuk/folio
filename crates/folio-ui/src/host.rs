@@ -8,7 +8,9 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use folio_core::{BlockChange, Changes, Document, Error, MessageId, Op, Readiness};
+use folio_core::{
+    Action, BlockChange, BlockHistory, Changes, Document, Error, MessageId, Op, Preview, Readiness, Revert, Stopped,
+};
 use folio_look::Saved;
 
 use crate::call::{Call, CallError, Calling};
@@ -84,6 +86,33 @@ pub struct Snapshot {
     /// Where the host kept a clashing version (SPEC §4), in words the person can follow: a path
     /// or a name. The window shows it on top.
     pub conflict: Option<String>,
+}
+
+/// What an op of the person did.
+#[derive(Clone, Debug)]
+pub struct Applied {
+    pub changes: Changes,
+    /// How to take it back; `None`: it cannot be, or it changed nothing.
+    pub action: Option<Action>,
+    /// The document is written, but the history of its blocks is not, for this reason.
+    pub unsaved: Option<String>,
+}
+
+impl From<Changes> for Applied {
+    fn from(changes: Changes) -> Applied {
+        Applied {
+            changes,
+            action: None,
+            unsaved: None,
+        }
+    }
+}
+
+fn no_history() -> Stopped {
+    Stopped::Refused(Error::Refused {
+        rule: "history",
+        message: "this host keeps no history".into(),
+    })
 }
 
 /// The keeper of one document. The window calls `snapshot` at start and after every notify,
@@ -221,5 +250,38 @@ pub trait Host: 'static {
     /// `None`: the host makes tasks its own way (CM), or none, and the window is as it was.
     fn tasks(&self) -> Option<Arc<dyn TaskDesk>> {
         None
+    }
+    /// The host keeps the versions of the blocks and takes an action of the person back. The window
+    /// then has the history of each block, and ⌘Z undoes what the person did in this window.
+    /// `false`: it has neither, and ⌘Z stays the host's. Asked once, when the window opens.
+    fn history(&self) -> bool {
+        false
+    }
+    /// The saved versions of `block`, the newest first. The window asks when the person opens them,
+    /// and after every change while they are open.
+    fn block_history(&self, block: &str) -> BlockHistory {
+        let _ = block;
+        BlockHistory::default()
+    }
+    /// [`Host::apply`], with what the window needs to take the op back.
+    fn act(&self, op: Op) -> Result<Applied, Error> {
+        self.apply(op).map(Applied::from)
+    }
+    /// What `r` would do to the document as it is now, and what the agent did about the action
+    /// since. It changes nothing.
+    fn preview(&self, r: &Revert) -> Result<Preview, Stopped> {
+        let _ = r;
+        Err(no_history())
+    }
+    /// Does `r`, when it still would do what the person saw in `seen` ([`Preview::still`]); else it
+    /// changes nothing and says what it would do now.
+    fn revert(&self, r: &Revert, seen: &Preview) -> Result<Applied, Stopped> {
+        let _ = (r, seen);
+        Err(no_history())
+    }
+    /// The person's clock at `at` (seconds since the epoch): seconds to add to UTC.
+    fn utc_offset(&self, at: i64) -> i32 {
+        let _ = at;
+        0
     }
 }

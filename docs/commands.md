@@ -81,6 +81,7 @@ folio ask plan.md store --part reason --range 0..5 "Why?"
 | ⇧⌘J | Goes to the next thing that waits for you: a decision, a new answer, a suggestion |
 | ⌘Enter | Sends a question or a reply, saves your own text |
 | ⌘⇧I | Makes the message being written, or the selected one, an instruction and back |
+| ⌘Z | Takes back the last thing you did in this window ([below](#versions-restore-and-undo)); in a text field, your typing |
 | ⌘D | Done; while something holds it, goes to the first thing that does |
 | ⌘W | Closes the window |
 | Esc | Closes the top panel or field; stops choosing the place of a thread |
@@ -122,10 +123,54 @@ folio remove plan.md old --base <version> --reason-decision store --reason-choic
   is made all the same, and the command says on stderr that the window will not mark it.
 - No command prints the changes, and reading them changes nothing the agent sees.
 
+## Versions, restore and undo
+
+These are in the window; no command does them. folio keeps the versions of each block in `.folio/`
+([format.md](format.md#the-history-of-the-blocks)), 10 MiB at most for one document. When it cannot, the
+change is made all the same, and the command says so on stderr.
+
+- «History» on a block lists its versions, the newest first: when, who and why. A press on one compares it
+  with the text now and writes nothing. An edit made outside folio has an unknown author, and its time is when
+  folio found it.
+- «Restore this version» puts back the heading and the text, of a decision also its options and answer, as a
+  new edit of yours. Threads, dependencies and other blocks stay. A decision whose words change waits for your
+  confirmation again.
+- ⌘Z takes back what you did in this window, one action after another: a choice, an own answer, an edit, a
+  restored version, a closed thread, an accepted suggestion. Not a sent message and not Done. There is no redo,
+  and a window opened again starts with nothing to undo.
+- When the agent has already reacted, the window shows the result and what stays of the agent's work, and asks. When
+  the same place was changed again later, nothing is undone, and the window compares the two texts.
+
+The agent gets one event for each, in `wait` and `review`:
+
+```json
+{"id": 9, "event": "undo", "at": 1767225600, "block": "store", "action": "pick", "undoes": 7,
+ "block_text": "In the database.", "version": "<version>", "rewrite": ["steps"]}
+{"id": 12, "event": "restore", "at": 1767225900, "block": "goal", "action": "restore", "entry": 4,
+ "block_text": "Keep every note in one place.", "version": "<version>"}
+```
+
+| Field | What it says |
+|---|---|
+| `action` | `restore`, or of an `undo` what was taken back: `pick`, `own`, `edit`, `restore`, `close`, `accept` |
+| `block`, `thread`, `suggestion` | what it is about; the last two of a closed thread and an accepted suggestion |
+| `block_text`, `version` | the block as it is after it: the base of the next `revise` |
+| `undoes` | of an `undo`: the id of the event of that action |
+| `entry` | of a `restore`, and of the undo of one: the saved version |
+| `rewrite` | the blocks that must be rewritten for it |
+| `superseded` | on any event that is void when it is printed: the id of the later one. Do nothing for it |
+
+- On a decision a `restore`, and the `undo` of a choice, an edit or a restore, is the current choice, like a `pick`: it
+  is acknowledged and completed (below), and comes again until it is.
+- With no `--since`, `wait` gives only the current ones. After a cursor every event comes, the void ones with
+  `superseded`.
+- Work on an event that is void is refused with exit 5 and the id of the newer one, and so is a text made on
+  the words from before.
+
 ## What the agent says about a choice
 
 Each choice of the person is a `pick` event with an `id`: another option, an own answer
-(`--own`), or the proposed option confirmed. `rewrite` in the event lists the blocks that must
+(`--own`), or the proposed option confirmed. A `restore` or an `undo` that changes the answer is one too. `rewrite` in the event lists the blocks that must
 follow it. Nothing but these calls tells the person that the agent saw it:
 
 ```sh
@@ -141,7 +186,7 @@ folio working plan.md --block store --event 7 --complete
 - `--complete` needs no edit: a block marked `rewrite` for this choice alone loses the mark;
   one that another choice or change still asks for keeps it.
 - Refused, with nothing written: an event or block that does not exist (exit 3), an event that
-  is not a pick of this decision or a block that does not depend on it (exit 4), an event the
+  is not a choice of this decision or a block that does not depend on it (exit 4), an event the
   person has since replaced by a newer choice (exit 5, names the newer one).
 - A repeat is safe; after `--complete` a late call changes nothing.
 

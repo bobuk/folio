@@ -235,8 +235,8 @@ same file gives the same answer everywhere:
 Next to `plan.md` folio keeps `.folio/plan.base` (its last write, for the three-way merge
 with a plain editor), `.folio/plan.events` (the event log), `.folio/plan.status.json` (what
 the agent does now), `.folio/plan.md.unfinished.json`, `.folio/plan.md.changes.json` and
-`.folio/plan.md.tasks.json` (all below) and conflict files; the lock is
-`plan.md.lock`. Nothing of the agent's status,
+`.folio/plan.md.tasks.json` (all below), `.folio/plan.history` (the earlier versions of the
+blocks, below) and conflict files; the lock is `plan.md.lock`. Nothing of the agent's status,
 and no words of the window, go into the Markdown. The status file has:
 
 | Key | What it says |
@@ -244,7 +244,8 @@ and no words of the window, go into the Markdown. The status file has:
 | `watcher` | a `wait` or `review` runs: `since`, the last heartbeat `at`, `stopped` after an orderly end |
 | `delivered` | the highest event id printed |
 | `acked`, `working` | questions and instructions the agent said it saw, and works on, by message id |
-| `picks` | choices, by decision: `event`, `acked`, `work` (`blocks`, `note`, `at`), `completed` |
+| `picks` | choices, by decision: `event` (its `pick`, or the `restore` or `undo` that changed the answer), `acked`, `work` (`blocks`, `note`, `at`), `completed` |
+| `past` | the same of the last earlier choices, a list: what the agent did about one still counts when a later one is undone |
 | `rewrites` | for a block marked `.rewrite`: the blocks whose change asked for it |
 | `active` | the agent's last call about one event or block |
 | `owner` | the last run of an agent the person called: `run`, `since`, `over` when it ended, `returned` when another agent has read the queue since. It gives no right to start anything ([commands.md](commands.md#calling-the-agent)) |
@@ -303,3 +304,40 @@ block. A block goes from the file when its change is read, or when it says again
 Only the window shows it, and no command prints it. The file may be deleted: then nothing is marked until
 the agent's next edit. As with the unfinished words, folio never writes over a file it cannot read, and
 `.folio/` should stay out of the repository. A document that has no such file starts with no changes.
+
+### The history of the blocks
+
+`.folio/plan.history` has the versions of each block that ever changed. **It holds earlier words of the
+document**, also those you took out: `.folio/` should stay out of the repository. Nothing of it is in the
+Markdown, and reading a change (above) takes nothing from it.
+
+The first line is `{"folio_history":1}`, the version of the file. Each other line is one whole version, the
+oldest first:
+
+```json
+{"id": 2, "block": "goal", "at": 1767225600, "by": "agent", "cause": "written",
+ "reasons": [{"text": "Shorter"}],
+ "words": {"heading": "Goal", "body": {"text": "One place for notes."}}}
+```
+
+| Key | What it says |
+|---|---|
+| `id` | the number of the version in this document; it only grows |
+| `block`, `at` | the block, and when the version was written, in seconds |
+| `by` | `person`, `agent`, `daemon`, or `unknown`: somebody changed the file past folio |
+| `cause` | `first` (the words before the first change), `written`, `edited`, `picked`, `accepted` (with `thread` and `suggestion`), `restored` (with `version`), `undone` (with `action` and `event`), `replaced` (the whole document), `found` (an edit past folio; `at` is when folio found it), `late` (folio wrote it and could save it only later) |
+| `reasons` | what the agent said, as in the changes above |
+| `words` | the heading and the text or the decision |
+| `digest` | instead of `words`, when one version is longer than the whole limit: it cannot be shown or restored |
+
+- The file is 10 MiB at most for one document. When a new version does not fit, the oldest ones go, each
+  whole; every version that stays can be shown and restored without the others. The limit is not of the event log
+  or the status.
+- A document with no such file has no versions yet: the first change of a block saves its words before the
+  change and after it. Opening an old document writes nothing into it.
+- Only what was written gets a version. A refused, repeated or failed op leaves none, and neither does the
+  text that went to a conflict file.
+- When the file cannot be written, the change of the document stands: the command says so on stderr, the window
+  under the document. Lines that do not read stay where they are, and the window says how many there are. folio
+  never writes over a file with another first line: move it away and folio starts a new one. The file may be
+  deleted; then the versions are gone.

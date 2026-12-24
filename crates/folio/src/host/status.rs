@@ -21,6 +21,8 @@ use folio_core::MessageId;
 pub const FRESH: i64 = 120;
 /// A running reader writes its heartbeat this often, in seconds.
 const BEAT: i64 = 10;
+/// How many records of earlier choices stay.
+const PAST: usize = 64;
 
 /// A running `wait` or `review`. It says that a program polls, not that the agent read.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -81,6 +83,10 @@ pub struct Status {
     pub working: BTreeMap<String, Working>,
     /// Choices, by decision block.
     pub picks: BTreeMap<String, Progress>,
+    /// What it did about choices that are not the current ones any more, the last [`PAST`] of
+    /// them: the person may still take one back.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub past: Vec<Progress>,
     /// Why each block marked `rewrite` is: the blocks whose change asked for it.
     pub rewrites: BTreeMap<String, BTreeSet<String>>,
     /// The agent's last call about one event or block (working, answer, suggest, revise).
@@ -98,6 +104,19 @@ impl Status {
     /// The agent's record of pick event `event` on decision `block`.
     pub fn progress(&self, block: &str, event: u64) -> Option<&Progress> {
         self.picks.get(block).filter(|p| p.event == event)
+    }
+
+    /// What the agent said about choice `event` of `block`, also when it is not the current one.
+    pub fn said_about(&self, block: &str, event: u64) -> Option<&Progress> {
+        let past = || self.past.iter().find(|p| p.event == event);
+        self.progress(block, event).or_else(past)
+    }
+
+    /// Decision `block` has a new current choice: nobody said anything about it yet.
+    pub fn choose_again(&mut self, block: &str) {
+        self.past.extend(self.picks.remove(block));
+        let old = self.past.len().saturating_sub(PAST);
+        self.past.drain(..old);
     }
 
     /// The person gave these messages another kind: what the agent said about them before is
@@ -141,7 +160,7 @@ pub fn update(_held: &Lock, paths: &Paths, change: impl FnOnce(&mut Status)) -> 
     if s == before {
         return Ok(());
     }
-    write_atomic(&paths.status(), &serde_json::to_string_pretty(&s).unwrap_or_default())
+    write_atomic(&paths.status(), serde_json::to_string_pretty(&s).unwrap_or_default())
 }
 
 /// A reader polls at `now`; `start` when it has just begun. Takes the lock only when a

@@ -13,6 +13,7 @@ pub mod binding;
 pub mod call;
 pub mod changes;
 pub mod events;
+pub mod history;
 #[cfg(all(unix, feature = "window"))]
 pub mod launch;
 pub mod limits;
@@ -20,6 +21,7 @@ pub mod merge;
 pub mod owner;
 pub mod picks;
 pub mod reader;
+pub mod revert;
 #[cfg(all(unix, feature = "window"))]
 pub mod runner;
 pub mod status;
@@ -34,7 +36,8 @@ use std::path::{Path, PathBuf};
 
 use folio_core::markdown::{Diagnostic, Parsed, Severity, Unwritable, canonical, parse};
 use folio_core::{
-    Author, Changes, ContentVersion, Document, InstructionState, Kind, MessageId, Op, Outcome, Policy, Readiness,
+    Action, Author, Changes, ContentVersion, Document, InstructionState, Kind, MessageId, Op, Outcome, Policy,
+    Readiness,
 };
 
 pub use changes::Because;
@@ -94,6 +97,19 @@ impl HostError {
             HostError::Clash { .. } | HostError::Superseded(_) => 5,
             HostError::Usage(_) => 2,
             HostError::Io(_) => 1,
+        }
+    }
+}
+
+impl HostError {
+    /// In the window's words: core errors as they are, the rest as refusals.
+    pub fn into_core(self) -> folio_core::Error {
+        match self {
+            HostError::Core(e) => e,
+            other => folio_core::Error::Refused {
+                rule: "file",
+                message: other.to_string(),
+            },
         }
     }
 }
@@ -196,6 +212,10 @@ pub struct Applied {
     pub lost: Vec<String>,
     /// Why the change is not kept for the person to see ([`changes`]); the file is written.
     pub untracked: Option<String>,
+    /// Why its versions are not in the history ([`history`]); the file is written.
+    pub unsaved: Option<String>,
+    /// How to take it back, when the person did it.
+    pub action: Option<Action>,
 }
 
 fn core(doc: &Document, op: Op) -> Result<Changes> {
@@ -228,6 +248,7 @@ pub fn apply_because(me: &Me, file: &Path, op: Op, why: &Because, now: i64) -> R
 fn apply_locked(held: &store::Lock, file: &Path, op: Op, why: &Because, now: i64) -> Result<Applied> {
     let paths = &Paths::of(file);
     let disk = writable(file, read(file)?)?;
+    let mut versions = history::look(paths, &disk.doc, now);
     // Words the person picked, or a suggestion they were shown, are checked in the file as it is
     // now: in an older version they may be there and in the file gone, or their option may have
     // no id there. So is a block to remove: by hand it may have got a thread, or another block that
@@ -239,14 +260,17 @@ fn apply_locked(held: &store::Lock, file: &Path, op: Op, why: &Because, now: i64
             | Kind::ReanchorPart { .. }
             | Kind::Accept { .. }
             | Kind::Remove { .. }
+            | Kind::Undo { .. }
     );
     let by = changes::By::of(&op, why.find(&disk.doc, op.by)?);
+    let cause = by.why(&disk.doc, &op);
     let base = std::fs::read_to_string(paths.base())
         .ok()
         .filter(|b| b != disk.source())
         .map(|b| parse(&b))
         .filter(|b| b.folio && !b.has_errors());
     let effect = picks::Effect::of(&disk.doc, &op);
+    let done = revert::Done::by(paths, &disk.doc, &op);
     let mut conflict = None;
     let mut lost = Vec::new();
     let ours = base
@@ -258,7 +282,7 @@ fn apply_locked(held: &store::Lock, file: &Path, op: Op, why: &Because, now: i64
             let m = merge::merge3(&b.doc, &disk.doc, &c.document);
             if !m.clashes.is_empty() || !m.lost.is_empty() {
                 let kept = paths.conflict(now);
-                store::write_atomic(&kept, &b.print(&c.document))?;
+                store::write_atomic(&kept, b.print(&c.document))?;
                 conflict = Some(kept);
             }
             lost = m.lost;
@@ -267,6 +291,9 @@ fn apply_locked(held: &store::Lock, file: &Path, op: Op, why: &Because, now: i64
                 let document = write_doc(paths, &disk, &m.doc)?;
                 // The clash is what the caller must hear, not a change that could not be kept.
                 let _ = changes::follow(held, paths, (&disk.doc, &document), &by);
+                if let Ok(log) = &mut versions {
+                    let _ = log.record(paths, (&disk.doc, &document), &cause, now);
+                }
                 effect.record(held, paths, (&disk.doc, &document), c.text_changed, now)?;
                 return Err(HostError::Clash {
                     what: what.clone(),
@@ -291,7 +318,13 @@ fn apply_locked(held: &store::Lock, file: &Path, op: Op, why: &Because, now: i64
     };
     let document = write_doc(paths, &disk, &doc)?;
     let followed = changes::follow(held, paths, (&disk.doc, &document), &by);
+    let saved = versions.and_then(|mut log| {
+        log.record(paths, (&disk.doc, &document), &cause, now)?;
+        Ok(log.last())
+    });
     let events = effect.record(held, paths, (&disk.doc, &document), changes.text_changed, now)?;
+    let last = *saved.as_ref().unwrap_or(&0);
+    let action = done.and_then(|d| d.action(&settled(&disk), &document, &events, last, now));
     Ok(Applied {
         document,
         changes,
@@ -299,6 +332,8 @@ fn apply_locked(held: &store::Lock, file: &Path, op: Op, why: &Because, now: i64
         conflict,
         lost,
         untracked: followed.err().map(|e| e.to_string()),
+        unsaved: saved.err().map(|e| e.to_string()),
+        action,
     })
 }
 
@@ -320,13 +355,35 @@ fn write_doc(paths: &Paths, disk: &Parsed, doc: &Document) -> Result<Document> {
 }
 
 /// Writes new text over the file under its lock (`folio fmt`, `folio new`), as the base too.
-pub fn replace(file: &Path, text: &str) -> Result<()> {
+/// Gives back why the versions of its blocks could not be kept, when they could not.
+pub fn replace(file: &Path, text: &str) -> Result<Option<String>> {
+    replace_at(file, text, now())
+}
+
+/// [`replace`] at `now`.
+pub fn replace_at(file: &Path, text: &str, now: i64) -> Result<Option<String>> {
     let paths = Paths::of(file);
     let held = store::lock(&paths)?;
-    let before = std::fs::read_to_string(&paths.file).ok().map(|t| parse(&t).doc);
+    let before = std::fs::read_to_string(&paths.file).ok().map(|t| parse(&t));
+    let sound = before.as_ref().filter(|p| p.folio && !p.has_errors()).map(|p| &p.doc);
+    let versions = match sound {
+        Some(doc) => history::look(&paths, doc, now),
+        None => history::Log::read(&paths),
+    };
     store::write_atomic(&paths.file, text)?;
     store::write_atomic(&paths.base(), text)?;
-    changes::replaced(&held, &paths, before.as_ref(), &parse(text).doc)
+    let after = parse(text).doc;
+    let blank = Document::default();
+    let saved = versions.and_then(|mut log| {
+        log.record(
+            &paths,
+            (sound.unwrap_or(&blank), &after),
+            &history::Why::replaced(),
+            now,
+        )
+    });
+    changes::replaced(&held, &paths, before.as_ref().map(|p| &p.doc), &after)?;
+    Ok(saved.err().map(|e| e.to_string()))
 }
 
 /// Every pending question and open instruction of the file.
@@ -341,7 +398,12 @@ pub fn reconcile(file: &Path, now: i64) -> Result<()> {
     let paths = Paths::of(file);
     let held = store::lock(&paths)?;
     // Under the lock: a writer that came between would look like an editor.
-    let doc = document(file)?;
+    let p = read(file)?;
+    if !p.has_errors() {
+        // The next write or look at the history says why when it cannot be.
+        let _ = history::look(&paths, &p.doc, now);
+    }
+    let doc = settled(&p);
     let log = events::read(&paths.events());
     let known = |m: &MessageId| log.iter().any(|e| e.message.as_ref() == Some(m));
     let mut add: Vec<Event> = events::pending(&doc)

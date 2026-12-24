@@ -22,6 +22,7 @@ use crate::call::{Calling, Panel};
 use crate::changes::{self, Changes};
 use crate::decision::Waiting;
 use crate::edit::Editor;
+use crate::history;
 use crate::host::{Host, Notify, Snapshot};
 use crate::links::Link;
 use crate::look::{Look, LookChoice};
@@ -31,6 +32,7 @@ use crate::parts::{NoParts, Parts};
 use crate::status::{self, Line};
 use crate::tasks::Tasks;
 use crate::texts::{self, Lang};
+use crate::undo::Undo;
 use crate::unfinished::{Kept, Place};
 
 /// How the window starts.
@@ -150,6 +152,12 @@ pub struct Window {
     pub(crate) media: Media,
     /// The threads beside their words, where the host wants them ([`Host::threads_beside`]).
     pub(crate) beside: Beside,
+    /// [`Host::history`], asked once.
+    pub(crate) can_go_back: bool,
+    /// The open history of a block.
+    pub(crate) history: Option<history::Open>,
+    /// What the person did in this window.
+    pub(crate) undo: Undo,
 }
 
 impl Window {
@@ -175,6 +183,9 @@ impl Window {
         let (snap, told) = changes::take(&host);
         let mut w = Window {
             beside: Beside::new(host.threads_beside()),
+            can_go_back: host.history(),
+            history: None,
+            undo: Undo::default(),
             snap,
             cm,
             path: host.document_path(),
@@ -323,6 +334,8 @@ impl Window {
                 c.anchor = a;
             }
         }
+        self.reload_history();
+        self.reload_undo();
         self.media.look_again();
         self.read_kept();
         self.reload_nav(&old.document, &was, old_lang);
@@ -336,13 +349,14 @@ impl Window {
 
     /// [`Window::op`] with the host's refusal.
     pub fn op_result(&mut self, kind: Kind, at: Option<String>) -> Result<(), Error> {
-        let out = self.host.apply(Op::person(kind));
+        let out = self.host.act(Op::person(kind));
         self.error = out.as_ref().err().map(|e| Shown {
             at,
             text: refusal(self.lang(), e),
         });
+        let out = out.map(|done| self.did(done));
         self.reload();
-        out.map(|_| ())
+        out
     }
 
     /// A press on a link in the words: the host's parts first; else a written link opens in the

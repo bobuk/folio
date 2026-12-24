@@ -326,6 +326,13 @@ impl By {
     }
 }
 
+impl By {
+    /// The same for the history of the blocks.
+    pub fn why(&self, doc: &Document, op: &Op) -> super::history::Why {
+        super::history::Why::of(doc, op, self.target.clone(), self.why.clone())
+    }
+}
+
 /// Why the agent changes a block, as it says itself (`--reason…`); folio never guesses it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Because {

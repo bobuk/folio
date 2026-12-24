@@ -1,5 +1,5 @@
 //! Files of the file host (SPEC §4): the document, its lock `<file>.lock`, and the folder
-//! `.folio/` next to it with `<name>.base`, `<name>.events`, `<name>.status.json`, conflict
+//! `.folio/` next to it with `<name>.base`, `<name>.events`, `<name>.history`, `<name>.status.json`, conflict
 //! files, `<file>.unfinished.json`, `<file>.changes.json` and `<file>.tasks.json`. Every write is a
 //! temp file, fsync, rename.
 
@@ -48,6 +48,11 @@ impl Paths {
 
     pub fn events(&self) -> PathBuf {
         self.inside(".events")
+    }
+
+    /// The versions of its blocks ([`super::history`]).
+    pub fn history(&self) -> PathBuf {
+        self.inside(".history")
     }
 
     pub fn status(&self) -> PathBuf {
@@ -144,19 +149,20 @@ pub type Fault = std::sync::Arc<dyn Fn(Step) -> io::Result<()> + Send + Sync>;
 
 /// Writes `text` to `path` whole: a temp file next to it, fsync, rename. The file keeps
 /// its permissions.
-pub fn write_atomic(path: &Path, text: &str) -> io::Result<()> {
+pub fn write_atomic(path: &Path, text: impl AsRef<[u8]>) -> io::Result<()> {
     write_atomic_by(path, text, &|_| Ok(()))
 }
 
 /// [`write_atomic`] that asks `go_on` at each step; its error ends the write there.
-pub fn write_atomic_by(path: &Path, text: &str, go_on: &dyn Fn(Step) -> io::Result<()>) -> io::Result<()> {
+pub fn write_atomic_by(path: &Path, text: impl AsRef<[u8]>, go_on: &dyn Fn(Step) -> io::Result<()>) -> io::Result<()> {
+    let text = text.as_ref();
     let dir = path
         .parent()
         .filter(|d| !d.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
     fs::create_dir_all(dir)?;
     let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
-    let (first, rest) = text.as_bytes().split_at(text.len() / 2);
+    let (first, rest) = text.split_at(text.len() / 2);
     tmp.write_all(first)?;
     go_on(Step::Half)?;
     tmp.write_all(rest)?;

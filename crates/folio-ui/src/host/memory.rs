@@ -1,12 +1,22 @@
-//! A host in memory: for tests, examples and a document with no file.
+//! A host in memory ([`MemoryHost`]): the document and all that a test, the demo or an embedding
+//! app's preview says about it, with no files.
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use folio_core::{BlockChange, Changes, Document, Error, MessageId, Op, Policy, apply};
+use folio_core::{
+    Action, Author, BlockChange, BlockHistory, Changes, Document, Error, Kept, Kind, MessageId, Op, Policy, Preview,
+    Reaction, Revert, Stopped, apply, preview,
+};
 use folio_look::Saved;
 
-use super::*;
+use crate::call::{Call, CallError, Calling};
+use crate::host::{AgentStatus, Applied, Host, Notify, Snapshot, Working};
+use crate::look::Look;
+use crate::media::image::ImageFiles;
+use crate::tasks::TaskDesk;
+use crate::unfinished::{Place, Unfinished};
 
 /// A host in memory, for tests and the demo. Clones share one document.
 #[derive(Clone)]
@@ -44,8 +54,21 @@ struct Inner {
     answer: Result<(), CallError>,
     stops: usize,
     tasks: Option<Arc<dyn TaskDesk>>,
+    /// `None`: this host keeps no history.
+    history: Option<History>,
     applied: Vec<Op>,
     watchers: Vec<Notify>,
+}
+
+/// The history of a host in memory: what the test gave, and what the window asked.
+#[derive(Default)]
+struct History {
+    versions: BTreeMap<String, BlockHistory>,
+    reactions: Vec<Reaction>,
+    kept: Vec<Kept>,
+    unsaved: Option<String>,
+    previews: Vec<Revert>,
+    reverts: Vec<(Revert, Preview)>,
 }
 
 impl MemoryHost {
@@ -74,6 +97,7 @@ impl MemoryHost {
                 answer: Ok(()),
                 stops: 0,
                 tasks: None,
+                history: None,
                 applied: Vec::new(),
                 watchers: Vec::new(),
             })),
@@ -222,6 +246,45 @@ impl MemoryHost {
         self.lock().stops
     }
 
+    /// The host has the versions the test gives, and takes actions back ([`Host::history`]).
+    pub fn with_history(self) -> MemoryHost {
+        self.lock().history = Some(History::default());
+        self
+    }
+
+    fn with<T: Default>(&self, f: impl FnOnce(&mut History) -> T) -> T {
+        self.change(|i| i.history.as_mut().map(f).unwrap_or_default())
+    }
+
+    /// The saved versions of `block`.
+    pub fn set_history(&self, block: &str, history: BlockHistory) {
+        self.with(|h| h.versions.insert(block.to_owned(), history));
+    }
+
+    /// What the agent did about every action from now on ([`Preview::reactions`]).
+    pub fn react(&self, reactions: Vec<Reaction>, kept: Vec<Kept>) {
+        self.with(|h| (h.reactions, h.kept) = (reactions, kept));
+    }
+
+    /// From now on the versions cannot be saved, for this reason.
+    pub fn break_history(&self, why: Option<&str>) {
+        self.with(|h| h.unsaved = why.map(str::to_owned));
+    }
+
+    /// The previews the window asked for, in order.
+    pub fn previews(&self) -> Vec<Revert> {
+        self.with_quiet(|h| h.previews.clone())
+    }
+
+    /// The restores and undos the person confirmed, with what they saw, in order.
+    pub fn reverts(&self) -> Vec<(Revert, Preview)> {
+        self.with_quiet(|h| h.reverts.clone())
+    }
+
+    fn with_quiet<T: Default>(&self, f: impl FnOnce(&mut History) -> T) -> T {
+        self.lock().history.as_mut().map(f).unwrap_or_default()
+    }
+
     pub fn set_conflict(&self, conflict: Option<String>) {
         self.change(|i| i.conflict = conflict);
     }
@@ -243,6 +306,69 @@ impl MemoryHost {
     }
 }
 
+impl Inner {
+    /// The op of `r` and what it would do now.
+    fn plan(&self, r: &Revert) -> Result<(Op, Preview), Stopped> {
+        let doc = &self.doc;
+        let refused = |message: &str| {
+            Stopped::Refused(Error::Refused {
+                rule: "history",
+                message: message.into(),
+            })
+        };
+        let h = self
+            .history
+            .as_ref()
+            .ok_or_else(|| refused("this host keeps no history"))?;
+        let kind = match r {
+            Revert::Restore { block, version } => {
+                let all = h.versions.get(block).into_iter().flat_map(|h| &h.versions);
+                let words = all.into_iter().find(|v| v.id == *version).and_then(|v| v.words.clone());
+                let at = doc.block(block).map(|b| b.content_version());
+                let (Some(words), Some(base)) = (words, at) else {
+                    return Err(Stopped::Refused(Error::Refused {
+                        rule: "restore.gone",
+                        message: "the version is not kept any more".into(),
+                    }));
+                };
+                Kind::Restore {
+                    block: block.clone(),
+                    base,
+                    words,
+                    version: *version,
+                    stale: Vec::new(),
+                }
+            }
+            Revert::Undo(a) => Kind::Undo {
+                action: a.clone(),
+                settled: a.settles(doc),
+            },
+        };
+        let op = Op::person(kind);
+        let mut p = preview(doc, op.clone(), &self.policy).map_err(|e| Stopped::by(e, r, doc))?;
+        if matches!(r, Revert::Undo(_)) {
+            (p.reactions, p.kept) = (h.reactions.clone(), h.kept.clone());
+        }
+        Ok((op, p))
+    }
+
+    fn apply(&mut self, op: Op) -> Result<Applied, Error> {
+        let c = apply(&self.doc, op.clone(), &self.policy)?;
+        let action = (op.by == Author::Person).then(|| Action::of(&self.doc, &c.document, &op.kind));
+        self.doc = c.document.clone();
+        self.applied.push(op);
+        let kept = self.history.as_ref();
+        Ok(Applied {
+            changes: c,
+            action: action.flatten().filter(|_| kept.is_some()).map(|mut a| {
+                a.id = self.applied.len() as u64;
+                a
+            }),
+            unsaved: kept.and_then(|h| h.unsaved.clone()),
+        })
+    }
+}
+
 impl Host for MemoryHost {
     fn snapshot(&self) -> Snapshot {
         let i = self.lock();
@@ -255,11 +381,34 @@ impl Host for MemoryHost {
     }
 
     fn apply(&self, op: Op) -> Result<Changes, Error> {
+        self.act(op).map(|a| a.changes)
+    }
+
+    fn act(&self, op: Op) -> Result<Applied, Error> {
+        self.change(|i| i.apply(op))
+    }
+
+    fn history(&self) -> bool {
+        self.lock().history.is_some()
+    }
+
+    fn block_history(&self, block: &str) -> BlockHistory {
+        self.with_quiet(|h| h.versions.get(block).cloned().unwrap_or_default())
+    }
+
+    fn preview(&self, r: &Revert) -> Result<Preview, Stopped> {
+        self.with_quiet(|h| h.previews.push(r.clone()));
+        self.lock().plan(r).map(|(_, p)| p)
+    }
+
+    fn revert(&self, r: &Revert, seen: &Preview) -> Result<Applied, Stopped> {
+        self.with_quiet(|h| h.reverts.push((r.clone(), seen.clone())));
         self.change(|i| {
-            let c = apply(&i.doc, op.clone(), &i.policy)?;
-            i.doc = c.document.clone();
-            i.applied.push(op);
-            Ok(c)
+            let (op, now) = i.plan(r)?;
+            if !seen.still(&now) {
+                return Err(Stopped::Moved(Box::new(now)));
+            }
+            i.apply(op).map_err(Stopped::Refused)
         })
     }
 

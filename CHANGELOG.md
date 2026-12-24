@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- Every block has a history. «History» in the window lists its versions, the newest first, with the time, the author
+  and the reason, and compares each with the text now. Edits made outside folio are there too, with the time folio
+  found them. «Restore this version» puts one back as a new edit; threads, dependencies and other blocks stay,
+  and a decision whose words change waits for a confirmation again.
+- ⌘Z in the window takes back what the person did there, one action after another: a choice, an own answer, an edit, a
+  restored version, a closed thread, an accepted suggestion. When the agent has already reacted, the window shows the
+  exact result first; when the same place was changed again, nothing is undone. In a text field ⌘Z is the field's.
+  No redo; sent messages and Done are not undone.
+- The versions are in `.folio/<name>.history`, 10 MiB at most for one document; the oldest go first. They start with the
+  first change after this release. The Markdown has none of them.
+- Two new events in `wait` and `review`: `restore` and `undo`, with `action`, `undoes` and `entry`. An event that is
+  void when it is printed has `superseded`. An `undo` or a `restore` of a decision is its current choice. Update the
+  agent skill: `folio agent install claude|codex`.
+- folio-core: ops `Restore` and `Undo`, `Action`, `preview`, `Preview`, `Stopped`, `Version`, `BlockHistory`. folio-ui:
+  `Host::{history, block_history, act, preview, revert, utc_offset}`, off by default: the window of such a host is
+  as it was, and ⌘Z does nothing there. `MemoryHost::with_history`.
 - The window shows code in the colours of the theme (Rust, Python, JavaScript, TypeScript, Go, JSON, YAML, TOML,
   SQL, shell), draws Mermaid flowcharts, sequence and state diagrams, and shows the images of the project (PNG,
   JPEG, WebP, the first frame of a GIF, SVG), in blocks and in every part of a decision. Nothing runs and

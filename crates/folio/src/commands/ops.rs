@@ -54,6 +54,13 @@ fn asked(instruction: bool) -> MessageKind {
     }
 }
 
+/// The write is done, but the history of the blocks missed it.
+pub fn warn_unsaved(why: Option<&String>) {
+    if let Some(why) = why {
+        eprintln!("folio: the file is written, but its versions are not in the history: {why}");
+    }
+}
+
 /// A unit value of the model as its JSON and the file have it: `not_performed`, `stale`.
 pub fn word(v: impl serde::Serialize) -> String {
     let v = serde_json::to_value(v).unwrap_or_default();
@@ -396,6 +403,7 @@ pub fn run(file: &Path, op: Op, why: &Because, now: i64) -> Result<i32> {
     if let Some(why) = &a.untracked {
         eprintln!("folio: the change is made, but the window will not mark it: {why}");
     }
+    warn_unsaved(a.unsaved.as_ref());
     if let Some(c) = &a.conflict {
         eprintln!(
             "folio: the file had lost {}; folio's last version is in {}",

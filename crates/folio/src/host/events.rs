@@ -9,8 +9,8 @@ use std::path::Path;
 
 use folio_core::markdown::locate;
 use folio_core::{
-    Author, ContentVersion, Decision, Document, InstructionState, Message, MessageId, MessageKind, OptionId, Outcome,
-    PartKind, Resolution, SuggestionId, SuggestionStatus, Thread, ThreadId,
+    ActionKind, Author, ContentVersion, Decision, Document, InstructionState, Message, MessageId, MessageKind,
+    OptionId, Outcome, PartKind, Resolution, SuggestionId, SuggestionStatus, Thread, ThreadId,
 };
 use serde::{Deserialize, Serialize};
 
@@ -35,6 +35,10 @@ pub enum EventKind {
     Closed,
     /// A block changed by the person or by hand.
     Edited,
+    /// The person put back an earlier version of a block.
+    Restore,
+    /// The person took an action of theirs back.
+    Undo,
     Done,
 }
 
@@ -85,6 +89,18 @@ pub struct Event {
     /// A pick: the blocks it asks to rewrite.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rewrite: Vec<String>,
+    /// A restore or an undo: what it is, or the action it takes back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub action: Option<ActionKind>,
+    /// An undo: the event of the action it takes back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub undoes: Option<u64>,
+    /// A restore, or the undo of one: the version in the block's history it is about.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entry: Option<u64>,
+    /// The later event that made this one void: nothing is to do about it. Never in the log.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub superseded: Option<u64>,
     /// An earlier event said again: the agent has not finished with it. Never in the log.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub again: bool,
@@ -114,18 +130,42 @@ impl Event {
             block_text: None,
             version: None,
             rewrite: Vec::new(),
+            action: None,
+            undoes: None,
+            entry: None,
+            superseded: None,
             again: false,
             result: None,
         }
     }
 
-    fn on_block(mut self, doc: &Document, block: &str) -> Event {
+    pub(super) fn on_block(mut self, doc: &Document, block: &str) -> Event {
         if let Some(b) = doc.block(block) {
             self.block_text = Some(b.text());
             self.version = Some(b.content_version());
         }
         self.block = Some(block.to_string());
         self
+    }
+
+    /// It says what the answer of its block is, if that is a decision: a pick, a restore, or the
+    /// undo of either.
+    pub fn decides(&self) -> bool {
+        match self.event {
+            EventKind::Pick | EventKind::Restore => true,
+            EventKind::Undo => !matches!(self.action, Some(ActionKind::Close | ActionKind::Accept)),
+            _ => false,
+        }
+    }
+
+    /// The event of `log` that made this one void: a later choice of its decision, or its undo.
+    pub fn overtaken(&self, log: &[Event]) -> Option<u64> {
+        let later = log.iter().rev().take_while(|e| e.id > self.id);
+        let void = |e: &&Event| {
+            e.event == EventKind::Undo && e.undoes == Some(self.id)
+                || self.decides() && e.decides() && e.block == self.block
+        };
+        later.into_iter().find(void).map(|e| e.id)
     }
 
     /// The state its activation has in `doc`: a report or a withdrawal may have come between

@@ -91,10 +91,14 @@ impl Passage {
         Passage {
             section: b.section,
             heading: b.heading.clone().filter(|h| !h.trim().is_empty()),
-            body: match &b.content {
-                Content::Text { text } => Body::Text(text.clone()),
-                Content::Decision(d) => Body::Decision(Question::of(d)),
-            },
+            body: Passage::body_of(&b.content),
+        }
+    }
+
+    pub(crate) fn body_of(c: &Content) -> Body {
+        match c {
+            Content::Text { text } => Body::Text(text.clone()),
+            Content::Decision(d) => Body::Decision(Question::of(d)),
         }
     }
 

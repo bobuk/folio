@@ -62,6 +62,7 @@ fn line(e: &Event) -> String {
         .message
         .as_ref()
         .map(ToString::to_string)
+        .or_else(|| e.block.clone().filter(|_| e.action.is_some()))
         .or_else(|| e.suggestion.as_ref().map(ToString::to_string))
         .or_else(|| e.thread.as_ref().map(ToString::to_string))
         .or_else(|| e.block.clone())
@@ -73,7 +74,16 @@ fn line(e: &Event) -> String {
         (Some(n), Some(state)) => format!(" {n} {}", word(state)),
         _ => String::new(),
     };
-    format!("{} {} {what}{work}{part}{quote}{text}", e.id, word(e.event))
+    let back = match (e.undoes, e.entry) {
+        (Some(id), _) => format!(": takes back {}, event {id}", word(e.action)),
+        (None, Some(version)) => format!(": version {version}"),
+        _ => String::new(),
+    };
+    let void = e
+        .superseded
+        .map(|id| format!(" (void since event {id})"))
+        .unwrap_or_default();
+    format!("{} {} {what}{work}{part}{quote}{text}{back}{void}", e.id, word(e.event))
 }
 
 /// Prints events as JSON lines until `done`, then the result; also stops when `stop` is set

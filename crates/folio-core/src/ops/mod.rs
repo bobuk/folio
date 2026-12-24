@@ -3,23 +3,28 @@
 //! precondition: a block's content version, a message it answers, a suggestion's base.
 //! The person's ops with no base always apply to the current text (CM's rule).
 
+mod action;
 mod blocks;
 mod decisions;
+mod history;
 mod instructions;
 mod life;
 mod parts;
+mod preview;
 mod threads;
 
 use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, Result};
 use crate::model::{
-    Attrs, Author, Content, ContentVersion, Document, MessageId, MessageKind, Report, Section, SuggestionId, ThreadId,
-    Tldr,
+    Attrs, Author, Content, ContentVersion, Document, MessageId, MessageKind, Passage, Report, Section, SuggestionId,
+    ThreadId, Tldr,
 };
 use crate::policy::Policy;
 
+pub use action::Action;
 pub use parts::PartRange;
+pub use preview::{Over, Revert, Stopped, preview};
 
 /// A block to add.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -215,6 +220,29 @@ pub enum Kind {
         decision: String,
         blocks: Vec<String>,
     },
+    /// The person puts back an earlier version of a block's heading and words, read at `base`.
+    /// Its id, place, `depends_on` and threads stay. An answer that changes with it, or whose
+    /// question does, is not confirmed.
+    Restore {
+        block: String,
+        base: ContentVersion,
+        words: Passage,
+        /// The host's number of that version.
+        version: u64,
+        /// Blocks it depends on that changed since that version was written: it must be
+        /// rewritten for them.
+        #[serde(default)]
+        stale: Vec<String>,
+    },
+    /// The person takes back an action of theirs, and nothing that came after it. Refused when
+    /// a later change lies over it.
+    Undo {
+        action: Box<Action>,
+        /// Blocks that need no rewrite then, the changed one too where the action itself asked for
+        /// it; the host knows what else asks for one.
+        #[serde(default)]
+        settled: Vec<String>,
+    },
 }
 
 /// An op with its author.
@@ -349,6 +377,14 @@ pub fn apply(doc: &Document, op: Op, policy: &Policy) -> Result<Changes> {
         Kind::Done { at } => c.done(at, policy)?,
         Kind::Reopen => c.reopen()?,
         Kind::Settle { decision, blocks } => c.settle(&decision, &blocks)?,
+        Kind::Restore {
+            block,
+            base,
+            words,
+            stale,
+            ..
+        } => c.restore(&block, base, &words, &stale, policy)?,
+        Kind::Undo { action, settled } => c.undo(&action, &settled)?,
     }
     c.finish();
     Ok(c)

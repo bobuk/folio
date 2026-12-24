@@ -10,7 +10,8 @@
 //! Keys: ⌘Enter sends a question or a reply, ⌘W closes, ⌘D is «Готово»; where the host takes
 //! instructions ([`Host::instructions`]), ⌘⇧I makes a message an instruction and back. A host may
 //! turn on more ([`Host::outline`], [`Host::search`], [`Host::attention`]): ⇧⌘O the outline, ⌘F
-//! the search, ⇧⌘J the next thing that waits for the person, ⌘/ the list of all keys.
+//! the search, ⇧⌘J the next thing that waits for the person, ⌘/ the list of all keys. Where it keeps
+//! the versions of the blocks ([`Host::history`]), ⌘Z outside a field takes back the last action.
 //!
 //! A host adds its own parts (a header, a side column, its footer action, an overlay, keys,
 //! links) through [`Parts`] and [`Window::with_parts`]; with none the window is folio's own.
@@ -24,6 +25,7 @@ pub mod changes;
 mod composer;
 mod decision;
 pub mod edit;
+mod history;
 pub mod host;
 mod icons;
 mod instructions;
@@ -48,6 +50,7 @@ pub mod suggest;
 pub mod tasks;
 pub mod texts;
 mod threads;
+mod undo;
 mod unfinished;
 mod view;
 pub mod win;
@@ -58,7 +61,7 @@ pub use call::{Action, Call, CallError, Calling, Failure, Offer, Run, Terms, Unf
 pub use edit::{Editor, Writes};
 pub use folio_look;
 pub use folio_look::{MainButton, Mode, Page, Saved, Spacing, Surface, Texts, ThemeId};
-pub use host::{AgentStatus, Host, MemoryHost, Notify, PickWork, Rewriting, Snapshot, Working};
+pub use host::{AgentStatus, Applied, Host, MemoryHost, Notify, PickWork, Rewriting, Snapshot, Working};
 pub use links::{FileRef, Link};
 pub use look::{Look, LookChoice};
 pub use media::image::{ImageFile, ImageFiles, local as local_image};
@@ -120,7 +123,7 @@ pub fn on_key(s: &mut Window, ev: &KeyEvent, tx: &mut Tx) -> bool {
         return true;
     }
     let reading = !s.tasks_open();
-    if reading && (composer::on_key(s, ev, tx) || s.nav_key(ev, tx)) {
+    if reading && (composer::on_key(s, ev, tx) || s.undo_key(ev, tx) || s.nav_key(ev, tx)) {
         return true;
     }
     // From a field Esc is the field's.

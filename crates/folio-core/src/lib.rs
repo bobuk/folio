@@ -25,7 +25,7 @@ pub mod tasks;
 pub use error::{Error, ExitCode, Result, Thing};
 pub use lookup::{Found, Target};
 pub use model::*;
-pub use ops::{Changes, CharRange, Kind, NewBlock, Op, PartRange, apply};
+pub use ops::{Action, Changes, CharRange, Kind, NewBlock, Op, Over, PartRange, Revert, Stopped, apply, preview};
 pub use policy::Policy;
 pub use readiness::Readiness;
 pub use result::Outcome;

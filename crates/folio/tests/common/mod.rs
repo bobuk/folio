@@ -6,6 +6,8 @@ pub mod calls;
 #[cfg(feature = "window")]
 pub mod window;
 
+pub mod notes;
+
 use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};

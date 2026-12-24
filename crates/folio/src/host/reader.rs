@@ -101,6 +101,9 @@ impl Reader {
             let doc = read(&self.file)?.doc;
             found.iter_mut().for_each(|e| e.refresh(&doc));
         }
+        for e in &mut found {
+            e.superseded = e.overtaken(&log);
+        }
         self.cursor = Some(end.max(self.cursor()));
         Ok(found)
     }
@@ -132,7 +135,7 @@ impl Reader {
 
     /// Choices and instructions up to `cursor` to say again: reading them did no work.
     fn again(&self, log: &[Event], cursor: u64, start: bool, now: i64) -> Result<Vec<Event>> {
-        let stays = |e: &Event| e.event == EventKind::Pick || e.activation.is_some();
+        let stays = |e: &Event| e.decides() || e.activation.is_some();
         let any = log.iter().any(|e| stays(e) && e.id <= cursor);
         if !any || (self.stream && !start) {
             return Ok(Vec::new());

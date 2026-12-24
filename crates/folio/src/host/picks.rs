@@ -1,5 +1,6 @@
 //! What the agent does about the person's choices (SPEC §5). The current choice of a
-//! decision is its last `pick` event in the log; the agent's record of it is in the status
+//! decision is its last event in the log that says one ([`Event::decides`]): a `pick`, a `restore`
+//! or an `undo`, after which it may have none; the agent's record of it is in the status
 //! file ([`Progress`]) and counts only for that event, so a new choice starts from nothing.
 //!
 //! A block marked `rewrite` may owe it to several choices. The status keeps which
@@ -8,7 +9,7 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use folio_core::{Author, Block, Document, Kind, Op};
+use folio_core::{Action, ActionKind, Author, Block, Document, Kind, Op, Passage};
 
 use super::events::{self, Event, EventKind};
 use super::status::{self, FRESH, Progress, Status, Work};
@@ -24,23 +25,29 @@ pub fn current<'a>(doc: &Document, log: &'a [Event]) -> Vec<&'a Event> {
     let mut out: Vec<&Event> = doc
         .blocks
         .iter()
-        .filter(|b| chosen_by_person(b))
-        .filter_map(|b| last_pick(log, &b.id))
+        .filter(|b| b.content.decision().is_some())
+        .filter_map(|b| last_choice(log, &b.id).filter(|e| stands(b, e)))
         .collect();
     out.sort_by_key(|e| e.id);
     out
 }
 
-fn chosen_by_person(b: &Block) -> bool {
+/// `e`, the last choice event of `b`, still says what the choice is. A pick does while the
+/// answer is the person's; a way back also when it left none.
+fn stands(b: &Block, e: &Event) -> bool {
+    e.event != EventKind::Pick || chosen_by_person(b)
+}
+
+pub(crate) fn chosen_by_person(b: &Block) -> bool {
     b.content
         .decision()
         .is_some_and(|d| d.answered() && d.decided_by == Author::Person)
 }
 
-fn last_pick<'a>(log: &'a [Event], block: &str) -> Option<&'a Event> {
+fn last_choice<'a>(log: &'a [Event], block: &str) -> Option<&'a Event> {
     log.iter()
         .rev()
-        .find(|e| e.event == EventKind::Pick && e.block.as_deref() == Some(block))
+        .find(|e| e.decides() && e.block.as_deref() == Some(block))
 }
 
 fn record<'a>(s: &'a Status, e: &Event) -> Option<&'a Progress> {
@@ -93,10 +100,10 @@ fn causes(b: &Block, s: &Status, log: &[Event]) -> BTreeSet<String> {
     let changed = |d: &str| {
         log.iter().any(|e| {
             e.block.as_deref() == Some(d)
-                && matches!(e.event, EventKind::Pick | EventKind::Edited | EventKind::Accepted)
+                && (e.decides() || matches!(e.event, EventKind::Edited | EventKind::Accepted | EventKind::Undo))
         })
     };
-    let settled = |d: &str| last_pick(log, d).is_some_and(|e| record(s, e).is_some_and(|p| p.completed.is_some()));
+    let settled = |d: &str| last_choice(log, d).is_some_and(|e| record(s, e).is_some_and(|p| p.completed.is_some()));
     let found: BTreeSet<String> = b
         .depends_on
         .iter()
@@ -119,6 +126,97 @@ pub(super) struct Effect {
     rewritten: Option<String>,
     /// The agent's call about one event or block.
     addressed: bool,
+    back: Option<Back>,
+}
+
+/// The op goes back on something: its one event says so, whatever changed with it.
+enum Back {
+    Restore {
+        block: String,
+        version: u64,
+        /// The blocks whose change asks to rewrite the restored one.
+        stale: Vec<String>,
+    },
+    Undo {
+        action: Box<Action>,
+        /// Blocks the action alone gave something to do.
+        free: Vec<String>,
+    },
+}
+
+impl Back {
+    fn of(doc: &Document, kind: &Kind) -> Option<Back> {
+        match kind {
+            Kind::Restore {
+                block, version, stale, ..
+            } => Some(Back::Restore {
+                block: block.clone(),
+                version: *version,
+                stale: stale.clone(),
+            }),
+            Kind::Undo { action, .. } => Some(Back::Undo {
+                action: action.clone(),
+                free: action.free(doc),
+            }),
+            _ => None,
+        }
+    }
+
+    /// None for a restore that wrote nothing: the file had another version.
+    fn event(&self, before: &Document, after: &Document, at: i64) -> Option<Event> {
+        let (kind, block) = match self {
+            Back::Restore { block, .. } => (EventKind::Restore, block),
+            Back::Undo { action, .. } => (EventKind::Undo, &action.block),
+        };
+        let mut e = Event::new(kind, at).on_block(after, block);
+        match self {
+            Back::Restore { version, .. } => {
+                let words = |d: &Document| d.block(block).map(Passage::of);
+                if words(before) == words(after) {
+                    return None;
+                }
+                e.action = Some(ActionKind::Restore);
+                e.entry = Some(*version);
+            }
+            Back::Undo { action, .. } => {
+                e.action = Some(action.kind);
+                e.undoes = Some(action.id);
+                e.thread.clone_from(&action.thread);
+                e.suggestion.clone_from(&action.suggestion);
+                e.entry = action.version;
+            }
+        }
+        Some(e)
+    }
+}
+
+/// The blocks marked because `block` changed.
+pub(super) fn waiting_for(paths: &Paths, doc: &Document, block: &str) -> Vec<String> {
+    let (s, log) = (status::read(paths), events::read(&paths.events()));
+    let all = doc.blocks.iter().filter(|b| causes(b, &s, &log).contains(block));
+    all.map(|b| b.id.clone()).collect()
+}
+
+/// The blocks whose change asks to rewrite `block`.
+pub(super) fn wanted_by(paths: &Paths, doc: &Document, block: &str) -> Vec<String> {
+    let (s, log) = (status::read(paths), events::read(&paths.events()));
+    let why = doc.block(block).map(|b| causes(b, &s, &log)).unwrap_or_default();
+    why.into_iter().collect()
+}
+
+/// The blocks that need no rewrite once `a` is undone: it alone asked for one.
+pub(super) fn settled_without(paths: &Paths, doc: &Document, a: &Action) -> Vec<String> {
+    let (s, log) = (status::read(paths), events::read(&paths.events()));
+    let only = |id: &str, by: &[String]| {
+        let why = doc.block(id).map(|b| causes(b, &s, &log));
+        why.is_some_and(|all| all.iter().all(|c| by.contains(c)))
+    };
+    let mut out = a.free(doc);
+    out.retain(|id| only(id, std::slice::from_ref(&a.block)));
+    if !a.gave.is_empty() && only(&a.block, &a.gave) {
+        out.push(a.block.clone());
+    }
+    out
 }
 
 impl Effect {
@@ -126,7 +224,7 @@ impl Effect {
         let accepted = |id| doc.suggestion(id).map(|(t, _)| t.block().to_string());
         let (changed, rewritten) = match &op.kind {
             Kind::Pick { block, .. } | Kind::Own { block, .. } => (Some(block.clone()), None),
-            Kind::Edit { block, .. } => (Some(block.clone()), Some(block.clone())),
+            Kind::Edit { block, .. } | Kind::Restore { block, .. } => (Some(block.clone()), Some(block.clone())),
             Kind::Accept { suggestion, .. } => (accepted(suggestion), accepted(suggestion)),
             Kind::Revise { block, .. } | Kind::Remove { block, .. } => (None, Some(block.clone())),
             _ => (None, None),
@@ -145,6 +243,7 @@ impl Effect {
             changed,
             rewritten,
             addressed: kind && op.by == Author::Agent,
+            back: Back::of(doc, &op.kind),
         }
     }
 
@@ -161,11 +260,18 @@ impl Effect {
         let log = events::read(&paths.events());
         let mut s = status::read(paths);
         self.follow(&mut s, (before, after), marks, &log, now);
-        let mut found = events::of_change(before, after, self.by, now);
-        for e in found.iter_mut().filter(|e| e.event == EventKind::Pick) {
+        let mut found = match &self.back {
+            Some(back) => back.event(before, after, now).into_iter().collect(),
+            None => events::of_change(before, after, self.by, now),
+        };
+        for e in found.iter_mut() {
             let block = e.block.clone().unwrap_or_default();
-            e.rewrite = needs(after, &s, &block);
-            s.picks.remove(&block);
+            if e.decides() || e.event == EventKind::Undo {
+                e.rewrite = needs(after, &s, &block);
+            }
+            if e.decides() {
+                s.choose_again(&block);
+            }
         }
         s.start_again(&found);
         let logged = events::append(&paths.events(), found)?;
@@ -184,6 +290,31 @@ impl Effect {
                 why.insert(changed.clone());
                 s.rewrites.insert(b.id.clone(), why);
             }
+        }
+        match &self.back {
+            Some(Back::Undo { action, free }) => {
+                let on = |b: &&Block| marks && b.rewrite && b.depends_on.contains(&action.block);
+                for b in after.blocks.iter().filter(on) {
+                    let mut why = before.block(&b.id).map(|o| causes(o, s, log)).unwrap_or_default();
+                    if free.contains(&b.id) {
+                        why.remove(&action.block);
+                    } else {
+                        why.insert(action.block.clone());
+                    }
+                    s.rewrites.insert(b.id.clone(), why);
+                }
+                let own = before.block(&action.block).map(|o| causes(o, s, log));
+                let mut own = own.unwrap_or_default();
+                own.retain(|c| !action.gave.contains(c));
+                own.extend(action.wanted.iter().cloned());
+                if !own.is_empty() {
+                    s.rewrites.insert(action.block.clone(), own);
+                }
+            }
+            Some(Back::Restore { block, stale, .. }) if !stale.is_empty() => {
+                s.rewrites.insert(block.clone(), stale.iter().cloned().collect());
+            }
+            _ => {}
         }
         s.rewrites.retain(|id, _| after.block(id).is_some_and(|b| b.rewrite));
         if let Some(block) = &self.rewritten
@@ -345,16 +476,16 @@ fn check(doc: &Document, log: &[Event], block: &str, event: u64, rewrite: &[Stri
         .iter()
         .find(|e| e.id == event)
         .ok_or_else(|| HostError::NotFound(format!("event {event} does not exist")))?;
-    if e.event != EventKind::Pick || e.block.as_deref() != Some(block) {
-        return Err(HostError::Refused(format!("event {event} is not a pick of {block}")));
+    if !e.decides() || e.block.as_deref() != Some(block) {
+        return Err(HostError::Refused(format!("event {event} is not a choice of {block}")));
     }
-    if let Some(last) = last_pick(log, block).filter(|l| l.id != event) {
+    if let Some(last) = last_choice(log, block).filter(|l| l.id != event) {
         return Err(HostError::Superseded(format!(
             "event {event} is an older choice of {block}; the current one is event {}",
             last.id
         )));
     }
-    if !chosen_by_person(b) {
+    if !stands(b, e) {
         return Err(HostError::Superseded(format!(
             "event {event} is no longer the choice of {block}"
         )));

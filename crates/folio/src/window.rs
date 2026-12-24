@@ -16,10 +16,10 @@ use std::time::Duration;
 
 use std::time::SystemTime;
 
-use folio_core::{BlockChange, Changes, Document, Error, MessageId, Op};
+use folio_core::{BlockChange, BlockHistory, Changes, Document, Error, MessageId, Op, Preview, Revert, Stopped};
 use folio_look::Saved;
 use folio_ui::{
-    AgentStatus, Host, ImageFiles, Notify, PickWork, Place, Rewriting, Snapshot, TaskDesk, Unfinished, Working,
+    AgentStatus, Applied, Host, ImageFiles, Notify, PickWork, Place, Rewriting, Snapshot, TaskDesk, Unfinished, Working,
 };
 #[cfg(unix)]
 use folio_ui::{Call, CallError, Calling};
@@ -32,7 +32,7 @@ use crate::host::call::Calls;
 pub use crate::host::files_root;
 use crate::host::tasks::desk::WindowDesk;
 use crate::host::unfinished::Shelf;
-use crate::host::{self, Event, HostError, Paths, changes, events, picks, status};
+use crate::host::{self, Event, HostError, Paths, changes, events, picks, revert, status};
 
 /// One Markdown file as the window's document.
 pub struct FileHost {
@@ -138,6 +138,8 @@ pub(crate) fn agent_status(paths: &Paths, doc: &Document) -> AgentStatus {
     let asked = |e: &Event| Some((e.message.clone()?, e.at));
     let picks = picks::current(doc, &log).into_iter().filter_map(|e| {
         let block = e.block.clone()?;
+        // After an undo there may be no choice of the person to say anything about.
+        doc.block(&block).filter(|b| picks::chosen_by_person(b))?;
         let p = s.progress(&block, e.id);
         let work = p.and_then(|p| p.work.clone()).map(|w| Rewriting {
             blocks: w.blocks,
@@ -171,14 +173,11 @@ pub(crate) fn agent_status(paths: &Paths, doc: &Document) -> AgentStatus {
     }
 }
 
-/// A host refusal in the window's words: core errors as they are, the rest as refusals.
-fn to_core(e: HostError) -> Error {
-    match e {
-        HostError::Core(e) => e,
-        other => Error::Refused {
-            rule: "file",
-            message: other.to_string(),
-        },
+fn applied(a: host::Applied) -> Applied {
+    Applied {
+        changes: a.changes,
+        action: a.action,
+        unsaved: a.unsaved,
     }
 }
 
@@ -201,9 +200,36 @@ impl Host for FileHost {
     }
 
     fn apply(&self, op: Op) -> Result<Changes, Error> {
+        self.act(op).map(|a| a.changes)
+    }
+
+    fn history(&self) -> bool {
+        true
+    }
+
+    fn block_history(&self, block: &str) -> BlockHistory {
+        host::history::of_block(&self.path, block, host::now())
+    }
+
+    fn act(&self, op: Op) -> Result<Applied, Error> {
         let out = host::apply(&self.path, op, host::now());
         FileHost::tell(&self.watchers);
-        out.map(|a| a.changes).map_err(to_core)
+        out.map(applied).map_err(HostError::into_core)
+    }
+
+    fn preview(&self, r: &Revert) -> Result<Preview, Stopped> {
+        revert::preview(&self.path, r)
+    }
+
+    fn revert(&self, r: &Revert, seen: &Preview) -> Result<Applied, Stopped> {
+        let out = revert::revert(&self.path, r, seen, host::now());
+        FileHost::tell(&self.watchers);
+        out.map(applied)
+    }
+
+    fn utc_offset(&self, at: i64) -> i32 {
+        let at = jiff::Timestamp::from_second(at).unwrap_or_default();
+        jiff::tz::TimeZone::system().to_offset(at).seconds()
     }
 
     fn files_root(&self) -> Option<PathBuf> {

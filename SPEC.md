@@ -37,7 +37,9 @@ person can open a standalone file in a plain editor and lose nothing at the agen
   folio's own (`folio_look::Page::of`). A host may keep what the person typed and did not send
   (`Host::unfinished`, `keep_unfinished`, `discard_unfinished`; §7): the defaults keep none. A host may
   follow what the agent changed since the person read it (`Host::changes`, `read_changes`; §4, §7): by
-  default it does not, and a block is new while its `seen` is false. A host may
+  default it does not, and a block is new while its `seen` is false. A host may keep the versions of
+  every block and take back what the person did (`Host::history`, `block_history`, `act`, `preview`,
+  `revert`; §4, §7): by default it does neither, and the window has no «История» and leaves ⌘Z alone. A host may
   call the agent of the document (`Host::calling`, `call_agent`, `stop_agent`; §5.1): the defaults call
   nobody, and the window of such a host, CM's too, has no part of it. A host may make tasks of a finished
   document (`Host::tasks`, a `TaskDesk`; §9): by default there is none, and the window is as it was. A host
@@ -139,7 +141,26 @@ temp folder, no sleeps for timing, files under 600 lines (aim for 300).
   agent when the person made the decision. Nothing that points at the block is left behind.
 - **What a reader sees of a block** (`Passage`: the heading, the text or the parts of the decision) and how
   two of them differ (`BlockChange`, with the agent's `Reason`s) are types of the model, not a part of the
-  document: a document keeps no history.
+  document: a document keeps no history. A saved version (`Version`, with its `Writer` and `Cause`) and a
+  `BlockHistory` are such types too; the host keeps them (§4).
+- **Ops `Restore` and `Undo`** are the person's alone, and each is a new change, never a step back in time.
+  - `Restore` puts the heading and the content of a version into its block, on the block's `content_version`; of
+    a decision the question, the options, the recommendation, the answer and the reason. The id, the place, the
+    section, the other attributes, `depends_on`, the other blocks and every thread and message stay. Quotes and
+    parts of a decision are looked up in the new words by the rules above: one with no sure place is
+    `orphaned` or `ambiguous`, never wider than it was.
+  - A confirmation is never restored. When the words of the decision change, the decision has none after it, also
+    when the person had confirmed these very words before; the same words with the same answer keep theirs.
+  - `Undo` takes an `Action`, what one op of the person changed: an answer, the words of a block, an accepted
+    suggestion or a closed thread. Only that goes back. The earlier answer, or none, comes back with its
+    confirmation only when the question and the options are word for word the same; else it is refused
+    (`undo.wording`). Words go back line by line around what others wrote since; an overlap is refused
+    (`undo.over`). A thread opens with all its messages. An accepted suggestion is proposed again with its text
+    and anchor, or is `stale` when its place in the words is not sure any more.
+  - Both set `rewrite` anew: on the blocks that depend on a changed answer and do not say what it needs; off
+    those marked for the change alone that is taken back, unless another decision still asks for it.
+  - `preview` gives the document after the op and all it would change, and writes nothing. The same `Preview` is
+    the guard of the op: when it would do something else by then, nothing is written (`Stopped::Moved`).
 - **Readiness** (Done for standalone, Accept for CM): no waiting decision, no `rewrite` block, a document
   with at least one block, and (CM policy) no thread whose last message is a question.
 
@@ -261,8 +282,27 @@ a> Потому что так им можно пользоваться и вне
     Reading writes this file alone: the Markdown, the result, readiness, the questions, the events and what
     the agent acknowledged stay as they were.
   - A document with no such file has no changes. A file this folio cannot read is never written over: the
-    agent's edit goes through, the command warns, and the window says so. No history of reading is kept,
-    and there is no undo.
+    agent's edit goes through, the command warns, and the window says so. No history of reading is kept.
+- **The history of a block** is in `.folio/<name>.history`, apart from what is read and unread: reading a change
+  never takes a version away, and looking at a version reads no change.
+  - JSON lines, one whole version each: its number, block, time, writer, cause, the agent's reasons, and the words
+    (`Passage`). No version needs another one to be read or restored.
+  - A block has none until it changes. Then its words before the change are saved first, then each version that was
+    really written: by the window, a command, the agent, the part of a merge that got in, `folio fmt`. A refused
+    op, a repeat, one that changes no words, a failed write and the side of a clash that went to the conflict file
+    leave nothing.
+  - An edit past folio is found by the next op or the next look at the history. Its writer is unknown and its time
+    is when it was found; the cause says both. Looking again adds nothing.
+  - It is written after the document, under the same lock. When it cannot be, the op stands, the command warns and
+    the window says so; the next op or look saves the words that are there then, as saved late.
+  - **At most 10 MiB** for one document (`host::history::MOST`), all of the file counted. The oldest versions go,
+    each whole. One that is too long alone stays in the list without its words, and says so.
+  - A line that does not read is kept as it is, counted and shown as a warning; the others work. A file with another
+    header is never written over. A document with no such file has no versions, and nothing in it changes.
+  - The limit is of this file alone: the event log and the status have none, and lose nothing to it.
+- **Restore and undo** (§2) are previewed with no write, then done under the lock: the preview is made again on
+  the file as it is, and when it differs from the one the person saw, nothing is written and they see the new
+  one. The op then goes the way of all ops, with the three-way merge and the conflict file above.
 - **Unfinished input** (§7) is in `.folio/<file>.unfinished.json`, with the file's whole name. It is the
   window's own note: no command reads it, no event says it, and typing changes neither the document nor
   the event log. Each change is made under the document's lock on what the file holds now, and written
@@ -297,13 +337,22 @@ pending too, in an open or a closed thread, until a report, a withdrawal or Done
 - Events: `question`, `reply` (the person added to a thread), `instruction` (a new message that is one),
   `kind_changed` (a message became an instruction, or one with no kind got a kind), `withdrawn` (an
   instruction became a question), `pick`,
-  `accepted`, `rejected`, `closed`, `edited` (a block changed, or the person took it out), `done`. Each has an id; the cursor is the last id seen. Events come from the
+  `accepted`, `rejected`, `closed`, `edited` (a block changed, or the person took it out), `restore`, `undo`
+  (below), `done`. Each has an id; the cursor is the last id seen. Events come from the
   document (for questions) and an append-only event log next to it (`.folio/<name>.events`, written by the
   cooperating writers), not from diffs of saves.
 - Every choice of the person is its own `pick` event, logged when it is made: another option, an own
   answer, or the option the agent proposed, confirmed. `rewrite` in it lists the blocks it asks to rewrite
   (none for a confirmation that changes nothing). Nothing is collected or held back.
-- The current choice of a decision is its last `pick`. It is unfinished until the agent completes it (below).
+- **`restore` and `undo`** are one event each, with nothing beside them. Both have `action` (`restore`; of an undo
+  the action it takes back: `pick`, `own`, `edit`, `restore`, `close` or `accept`), the `block` or the `thread`,
+  `block_text` and `version` as they are after it, and `rewrite`. An undo names the event of its action in
+  `undoes`; a restore, and the undo of one, the saved version in `entry`.
+- A reader with a cursor gets every event after it, also one that is void by then: it has `superseded`, the id
+  of the event that took its place. With no cursor, and after a restart, only the current ones come. `superseded` and
+  `again` are said when an event is printed and are not in the log.
+- The current choice of a decision is its last `pick`, or the `restore` or `undo` after it that says what the answer is
+  now. It is unfinished until the agent completes it (below).
   So that an agent that restarted loses none, `review` prints the unfinished ones once at its start, also
   those before the cursor (`"again": true`), then only new events; `wait` with a cursor returns again, at
   once, those the agent did not acknowledge, and those it left for 2 minutes; with no cursor both start
@@ -337,7 +386,7 @@ pending too, in an open or a closed thread, until a report, a withdrawal or Done
   `suggest`; the window shows «агент отвечает · reads …» on that thread, and «в очереди» again when the
   call is older than 2 minutes with no answer. The answer is written to the file once, whole.
 - A choice: `folio working FILE --block ID --event N [--rewrite BLOCK]... [--complete] [--note TEXT]`.
-  Before anything is written it checks that the document is open, N is the current `pick` of decision ID
+  Before anything is written it checks that the document is open, N is the current choice of decision ID
   (exit 5 names the newer one), and every BLOCK depends on ID (exit 3 or 4). A repeat keeps the first time
   of acknowledgement and, with no `--rewrite`, the blocks named before; after completion a late call
   changes nothing. States on the decision:
@@ -367,7 +416,7 @@ pending too, in an open or a closed thread, until a report, a withdrawal or Done
   where no person is), how to write the file, the window and the events apart (`folio open` in the
   background, `review --no-window --json` under Monitor or a `wait` loop), `working` then `answer` for
   each question, `working`, the work, then `report` for each instruction, `working` at once, then
-  `--complete` for each choice, long commands in the background,
+  `--complete` for each choice, also one that was restored or undone, long commands in the background,
   `suggest` or `revise` when the text should change, what the agent never does, and the result at Done.
 - `folio agent install claude|codex [--global] [--json]` writes the skill where the agent reads it:
   Claude Code `<project>/.claude/skills/folio/SKILL.md`, or `$CLAUDE_CONFIG_DIR` (else `~/.claude`) +
@@ -432,6 +481,8 @@ and Linux; `docs/commands.md` has the commands, the call protocol, the limits of
 - CM's Draft has no parts of a decision in its anchors: the conversion refuses a document with such a thread
   and names it; it never drops the part. An option's id, which only such threads use, stays behind. CM's JSON,
   readiness and op log are unchanged, and its window keeps its page: `Host::decision_parts` is off by default.
+- `Restore` and `Undo` have no form in CM's op log and are refused there. CM keeps its SQLite history and its own undo
+  of an auto-accept; `Host::history` is off by default.
 - The live Analyst is a separate change in CM: comments stop being `Comment` tasks in the Analyst queue
   (`task_prompt.rs`); a warm Analyst session per open Draft takes questions from the same queue (§5)
   and answers with `working` then `answer`.
@@ -551,6 +602,27 @@ and Linux; `docs/commands.md` has the commands, the call protocol, the limits of
   - An open comparison stays until the person closes it, also when it is read and of a removed block. A newer
     change of its block is marked anew.
   - A host that does not follow the changes has the marks, `Seen` and the page it had.
+- **The history of a block** (only where `Host::history` says true; the file host does): «История» on each block
+  opens its versions under it, the newest first, with the time, who made each and why. One that came from a
+  decision, an instruction or a thread that is still there leads to it. An edit past folio says that nobody knows
+  whose it is and that the time is when it was found.
+  - A press on a version compares it with the words now, as the comparison above. That, and opening the panel,
+    writes nothing to the document and reads no change. One without words says why it cannot be shown or restored.
+  - «Вернуть эту версию» stands under the comparison, with what else it would do: the confirmation that goes, the
+    blocks to rewrite, the threads whose words lose their place. When the block changed meanwhile nothing is
+    written: the new comparison comes, and the person presses again.
+- **⌘Z** (the same hosts) takes back the last thing the person did in this window, then the one before: a choice, an
+  own answer, an edit, a restored version, a closed thread, an accepted suggestion. A text field with the focus
+  keeps its own ⌘Z, and under a picture open over the window ⌘Z does nothing.
+  - The list is this window's alone: it starts empty, also when the document is opened again, and has only what
+    was written and changed something. An undo is a new change and does not go into it. There is no redo, no way
+    back of the whole document, and a sent message and «Готово» are not undone.
+  - It is done at once while the agent did nothing about it; that the agent's reader took the event is not a
+    reaction. After its word about the choice, a started or finished work, a reply or an edit that follows from
+    it, the window first shows the action, what the agent did, the exact result and the edits of the agent that
+    stay. «Не отменять» or Esc writes nothing.
+  - Where a later change is in the same place, nothing is written: the window says so and shows what the action
+    left against what is there now. «Оставить как есть…» takes the action off the list and goes to the one before.
 - «Готово» at the bottom, with the list of what holds it. While something does, it writes nothing:
   disabled, or with `Host::attention` it leads to the first thing in the list.
 - Reloads on change without losing scroll or the composer's text; shows a conflict file when §4 made one.
@@ -560,7 +632,7 @@ and Linux; `docs/commands.md` has the commands, the call protocol, the limits of
   (`io.bobuk.cm/prefs.json` in rune's config folder: `look.theme`, `look.mode`, `look.text_size`,
   `look.files`, `look.lang`), and restyles live when they change; with no CM: CM's default theme, the
   system's mode, 13 pt. `folio open --theme ID --mode light|dark|system --size N` override.
-- ⌘Enter sends, ⌘⇧I changes the kind of a message, ⌘W closes, ⌘D Done.
+- ⌘Enter sends, ⌘⇧I changes the kind of a message, ⌘Z takes back the last action, ⌘W closes, ⌘D Done.
 - Ways through a long document, each turned on by a method of `Host` that is `false` by default:
   `outline`, `search`, `attention`. The file host turns all of them on; with none the window is as it
   was. They write nothing, and only going to an answer marks its thread as looked at.

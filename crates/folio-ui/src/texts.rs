@@ -5,6 +5,7 @@
 mod anchor;
 mod call;
 mod en;
+mod history;
 mod ru;
 mod tasks;
 mod uk;
@@ -53,13 +54,13 @@ impl Lang {
 
 type Table = &'static [(&'static str, &'static str)];
 
-/// The tables of a language: the window's, and those about calling the agent, the tasks and the
-/// threads beside their words.
-fn tables(lang: Lang) -> [Table; 4] {
+/// The tables of a language: the window's, and those about calling the agent, the tasks, the
+/// threads beside their words, and the versions with undo.
+fn tables(lang: Lang) -> [Table; 5] {
     match lang {
-        Lang::Ru => [RU, call::RU, tasks::RU, anchor::RU],
-        Lang::En => [EN, call::EN, tasks::EN, anchor::EN],
-        Lang::Uk => [UK, call::UK, tasks::UK, anchor::UK],
+        Lang::Ru => [RU, call::RU, tasks::RU, anchor::RU, history::RU],
+        Lang::En => [EN, call::EN, tasks::EN, anchor::EN, history::EN],
+        Lang::Uk => [UK, call::UK, tasks::UK, anchor::UK, history::UK],
     }
 }
 

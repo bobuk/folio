@@ -6,6 +6,7 @@ use std::path::Path;
 use folio_core::markdown::{Parsed, Severity, parse, render_new};
 use folio_core::{Document, Meta};
 
+use super::ops::warn_unsaved;
 use crate::host::{self, HostError, Result, store};
 
 fn print_errors(file: &Path, p: &Parsed) {
@@ -39,7 +40,7 @@ pub fn new(file: &Path, title: Option<&str>, force: bool, body: Option<String>) 
         print_errors(file, &p);
         return Ok(7);
     }
-    host::replace(file, &text)?;
+    warn_unsaved(host::replace(file, &text)?.as_ref());
     if let Some(ignore) = store::ignore_folio_dir(file)? {
         eprintln!("folio: added .folio/ to {}", ignore.display());
     }
@@ -115,7 +116,7 @@ pub fn fmt(file: &Path, dry_run: bool, ids: bool) -> Result<i32> {
     let diff = similar::TextDiff::from_lines(&src, &text);
     print!("{}", diff.unified_diff().header(&name, &name));
     if !dry_run {
-        host::replace(file, &text)?;
+        warn_unsaved(host::replace(file, &text)?.as_ref());
     }
     Ok(0)
 }

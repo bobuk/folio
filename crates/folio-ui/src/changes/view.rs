@@ -208,14 +208,14 @@ pub(crate) fn panel(s: &Window, block: &str, look: Look) -> Option<El> {
     Some(c.children(parts(comparison, block, look)))
 }
 
-fn label(key: &str, look: Look) -> El {
+pub(crate) fn label(key: &str, look: Look) -> El {
     text(look.tr(key))
         .font(look.page.text.note_strong)
         .color(look.k.c.text_muted)
 }
 
 /// Why, as the agent said it; one whose source is still in the document leads there.
-fn reason(s: &Window, r: &Reason, key: String, look: Look) -> El {
+pub(crate) fn reason(s: &Window, r: &Reason, key: String, look: Look) -> El {
     let (words, to) = said(s, r, look);
     let line = text(words).font(look.page.text.small).wrap();
     let Some(to) = to else {
@@ -251,7 +251,8 @@ fn said(s: &Window, r: &Reason, look: Look) -> (String, Option<Target>) {
     }
 }
 
-fn parts(c: &Comparison, block: &str, look: Look) -> Vec<El> {
+/// Both versions in one, part by part; `block` names the comparison in its keys.
+pub(crate) fn parts(c: &Comparison, block: &str, look: Look) -> Vec<El> {
     let (ty, space) = (&look.page.text, &look.page.space);
     let named = |key: &str, body: Vec<El>| col().w_full().gap(space.tight).child(label(key, look)).children(body);
     let one = |p: &Part| {
