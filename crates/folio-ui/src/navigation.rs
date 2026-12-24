@@ -100,8 +100,10 @@ pub(crate) struct Nav {
     pub hidden: bool,
     /// What had the focus when the outline beside the text was asked for.
     pub rail: Option<Back>,
-    /// The outline over the text, and the help: open, with what had the focus before.
-    pub over: Option<Back>,
+    /// The outline over the text: open, with what had the focus before. The view closes it when
+    /// the window grows wide.
+    pub over: RefCell<Option<Back>>,
+    /// The help: open, with what had the focus before.
     pub help: Option<Back>,
     pub search: Search,
     pub notice: Option<Notice>,
@@ -283,12 +285,19 @@ impl Window {
         tx.scroll_key_to(line.unwrap_or(show), ABOVE);
     }
 
-    /// The person is at `target` now; a closed thread there unfolds, and stays closed.
-    pub(crate) fn arrive(&mut self, target: Option<Target>) {
+    /// A closed thread at `target` unfolds, and stays closed.
+    pub(crate) fn unfold(&mut self, target: &Target) {
         let d = &self.snap.document;
-        let thread = target.as_ref().and_then(|t| thread_of(d, t));
+        let thread = thread_of(d, target);
         self.unfolded
             .extend(thread.filter(|t| d.thread(t).is_some_and(|t| t.closed())));
+    }
+
+    /// The person is at `target` now; a closed thread there unfolds.
+    pub(crate) fn arrive(&mut self, target: Option<Target>) {
+        if let Some(target) = &target {
+            self.unfold(target);
+        }
         self.nav.notice = None;
         self.nav.scrolled = false;
         self.nav.at = target.map(|target| At { target, next: false });
@@ -297,7 +306,7 @@ impl Window {
     /// Closes the panels over the text; gives what had the focus before the first of them.
     fn uncover(&mut self) -> Option<Back> {
         let help = self.nav.help.take();
-        self.nav.over.take().or(help)
+        self.nav.over.get_mut().take().or(help)
     }
 
     fn say(&mut self, what: Notice, tx: &mut Tx) {
@@ -338,7 +347,7 @@ impl Window {
         let shown = if self.nav.wide.get() {
             !self.nav.hidden
         } else {
-            self.nav.over.is_some()
+            self.nav.over.get_mut().is_some()
         };
         let back = self.uncover();
         if shown {
@@ -352,7 +361,7 @@ impl Window {
             self.nav.hidden = false;
             self.nav.rail = back;
         } else {
-            self.nav.over = back;
+            *self.nav.over.get_mut() = back;
         }
         self.nav.revealed = None;
         let entries = self.entries();
@@ -397,7 +406,7 @@ impl Window {
     /// Closes the top panel and gives the focus back.
     pub(crate) fn close_panel(&mut self, tx: &mut Tx) -> bool {
         self.changes.sight.act(tx);
-        if let Some(back) = self.nav.help.take().or_else(|| self.nav.over.take()) {
+        if let Some(back) = self.nav.help.take().or_else(|| self.nav.over.get_mut().take()) {
             back.restore(tx);
         } else if self.nav.search.open.is_some() {
             self.close_search(tx);

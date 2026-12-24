@@ -526,12 +526,15 @@ and Linux; `docs/commands.md` has the commands, the call protocol, the limits of
   - The outline (⇧⌘O): the section titles and the blocks as the page has them, a section that comes
     again as its own row; a block with no heading by its first words, else by its id. It marks the
     place being read, what waits, what is new and what the agent changed. From 900 pt of width it stands left of the text,
-    below that it opens over it. A choice takes the page and the focus there and closes the panel.
+    below that it opens over it. A choice takes the page and the focus there and closes the panel. A
+    window that grows wide closes the panel too, and it does not open again by itself.
   - The search (⌘F): the words as they are, in any case, in the title, the TL;DR, the preamble, the
     blocks, the questions and options, own answers and reasons, the messages, reports and suggestions of
     every thread; not in ids, attributes or the window's own words. A block's words come before its
     threads. Enter and ⇧Enter go to the next and the previous match and round; the focus stays in
     the search, and Enter there never sends. A match in a closed thread unfolds it, and it stays closed.
+    So does a reload that brings the person to another match or closes the thread of theirs; a thread
+    they folded over the same match stays folded. A reload moves neither the page nor the focus.
   - The next thing that waits (⇧⌘J, «Дальше · N»): decisions that wait, answers not looked at in open
     threads, and suggestions nobody decided, also in closed threads; in the order of the page, in a
     block its decision first. From the place the person came to, or after they scrolled, from what the

@@ -91,6 +91,10 @@ pub(crate) fn tools(s: &Window, look: Look) -> (Option<El>, Vec<El>) {
 /// first lines, and at the end of the page the last one.
 pub(crate) fn track(s: &Window, cx: &mut Cx<Window>) -> Vec<Entry> {
     s.nav.wide.set(cx.window_width() >= WIDE);
+    if s.nav.wide.get() {
+        // The outline over the text is closed for good: it takes no Escape and gives no focus back.
+        s.nav.over.take();
+    }
     if !s.nav.can.outline {
         return Vec::new();
     }
@@ -264,7 +268,7 @@ pub(crate) fn over(s: &Window, entries: &[Entry], look: Look, (w, h): (f32, f32)
             )
             .child(closer(close, look))
     };
-    if s.nav.over.is_some() && !s.nav.wide.get() {
+    if s.nav.over.borrow().is_some() {
         let wide = (width(look) + 60.0).min(w - 2.0 * EDGE);
         let title = head("outline", "outline-close");
         out.push(card("outline-panel", EDGE, wide, title, rows(s, entries, look)));

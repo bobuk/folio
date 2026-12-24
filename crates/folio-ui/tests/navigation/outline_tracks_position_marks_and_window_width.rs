@@ -249,3 +249,52 @@ fn the_outline_beside_the_text_hides_and_comes_back_and_the_page_stays() {
     assert!(!w.has("outline"));
     assert_eq!(w.focus().as_deref(), Some("block-c"));
 }
+
+fn resize(w: &mut Win, size: (f32, f32)) {
+    w.rt.set_viewport(size, 1.0);
+    w.settle();
+    w.settle();
+}
+
+#[test]
+fn an_outline_over_the_text_is_closed_for_good_when_the_window_grows_wide() {
+    let mut w = navigated(long(), Policy::standalone(), NARROW);
+    w.press("nav-outline");
+    w.press("outline-block-b");
+    w.cmd(Key::Command('f'));
+    w.type_text("слова");
+    w.shift_cmd('o');
+    assert!(w.has("outline-panel") && w.has("search"));
+    resize(&mut w, WIDE);
+    assert!(!w.has("outline-panel") && w.has("outline"));
+    w.key(Key::Escape, Mods::default());
+    assert!(!w.has("search"), "Escape went to an outline that is not drawn");
+    assert!(w.has("outline"));
+    resize(&mut w, NARROW);
+    assert!(!w.has("outline-panel"), "the outline opened by itself");
+}
+
+#[rstest]
+#[case::escape(Key::Escape, false)]
+#[case::shift_cmd_o(Key::Command('o'), true)]
+fn the_focus_from_before_a_narrow_outline_does_not_come_back_in_a_wide_window(#[case] key: Key, #[case] held: bool) {
+    let mut w = navigated(long(), Policy::standalone(), NARROW);
+    w.press("nav-outline");
+    w.press("outline-block-b");
+    w.shift_cmd('o');
+    assert!(w.has("outline-panel"));
+    resize(&mut w, WIDE);
+    // Not by a press in the outline: that closes every panel.
+    w.rt.update(|_, tx| tx.focus("block-d", true));
+    w.settle();
+    assert_eq!(w.focus().as_deref(), Some("block-d"));
+    let mods = Mods {
+        cmd: held,
+        shift: held,
+        ..Mods::default()
+    };
+    w.key(key, mods);
+    assert_eq!(w.focus().as_deref(), Some("block-d"), "the focus went to an old place");
+    resize(&mut w, NARROW);
+    assert!(!w.has("outline-panel"), "the outline opened by itself");
+}

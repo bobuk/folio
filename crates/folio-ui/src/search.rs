@@ -12,7 +12,7 @@ use rune_kit::markdown::{Highlight, Rendered};
 
 use crate::instructions;
 use crate::navigation::Back;
-use crate::places::Target;
+use crate::places::{Target, thread_of};
 use crate::texts::Lang;
 use crate::threads;
 use crate::win::Window;
@@ -39,6 +39,24 @@ pub(crate) enum Field {
     /// The agent's report on activation N, from 1, of an instruction.
     Report(MessageId, usize),
     Suggestion(SuggestionId),
+}
+
+impl Field {
+    /// The place the page goes to for a match in this field; the head of the page has none.
+    fn target(&self) -> Option<Target> {
+        match self {
+            Field::Title | Field::Tldr(_) | Field::Preamble => None,
+            Field::Heading(b)
+            | Field::Body(b)
+            | Field::Question(b)
+            | Field::Label(b, ..)
+            | Field::Words(b, ..)
+            | Field::Own(b)
+            | Field::Reason(b) => Some(Target::Block(b.clone())),
+            Field::Message(m) | Field::Report(m, _) => Some(Target::Message(m.clone())),
+            Field::Suggestion(s) => Some(Target::Suggestion(s.clone())),
+        }
+    }
 }
 
 /// One match: the bytes it covers in the source of its field, several when markup stands
@@ -238,13 +256,13 @@ fn from(hits: &[Hit], place: usize, start: usize) -> Option<usize> {
 }
 
 /// Where the match `was` of the texts `old` is among `hits` of the texts `new`: the same words in
-/// the same field, by what stands around them; else the next match after its place.
-fn follow(was: &Hit, old: &[Source], new: &[Source], hits: &[Hit]) -> Option<usize> {
+/// the same field, by what stands around them (true); else the next match after its place (false).
+fn follow(was: &Hit, old: &[Source], new: &[Source], hits: &[Hit]) -> Option<(usize, bool)> {
     let place = |s: &Source| new.iter().position(|n| n.field == s.field);
     let Some((source, now)) = old.get(was.place).and_then(|s| Some((s, place(s)?))) else {
         // The field is gone: from the next one that is still there.
         let next = old.iter().skip(was.place).find_map(place);
-        return next.map_or_else(|| from(hits, 0, 0), |p| from(hits, p, 0));
+        return from(hits, next.unwrap_or(0), 0).map(|i| (i, false));
     };
     let end = was.ranges.last().map_or(0, |r| r.end);
     let chars = char_range(&source.text, was.start()..end);
@@ -254,7 +272,7 @@ fn follow(was: &Hit, old: &[Source], new: &[Source], hits: &[Hit]) -> Option<usi
         Some(Resolution::Resolved { start, end }) => byte_range(text, start..end).start,
         _ => was.start(),
     };
-    from(hits, now, start)
+    from(hits, now, start).map(|i| (i, (hits[i].place, hits[i].start()) == (now, start)))
 }
 
 impl Window {
@@ -316,28 +334,18 @@ impl Window {
         let Some(field) = s.active.and_then(|i| s.hits.get(i)).map(|h| h.field.clone()) else {
             return;
         };
-        let target = match &field {
-            Field::Title | Field::Tldr(_) | Field::Preamble => None,
-            Field::Heading(b)
-            | Field::Body(b)
-            | Field::Question(b)
-            | Field::Label(b, ..)
-            | Field::Words(b, ..)
-            | Field::Own(b)
-            | Field::Reason(b) => Some(Target::Block(b.clone())),
-            Field::Message(m) | Field::Report(m, _) => Some(Target::Message(m.clone())),
-            Field::Suggestion(s) => Some(Target::Suggestion(s.clone())),
-        };
         // The words of a block being edited are in its field, not on the page.
         let edited = match (&field, &self.editor) {
             (Field::Body(b), Some(e)) if &e.block == b => Some(format!("edit-{b}")),
             _ => None,
         };
-        self.arrive(target);
+        self.arrive(field.target());
         tx.scroll_center_unless_visible_in("page", edited.unwrap_or_else(|| HIT.to_owned()));
     }
 
-    /// A new snapshot came: the matches are found again, and the person stays on theirs.
+    /// A new snapshot came: the matches are found again, and the person stays on theirs. A closed
+    /// thread unfolds for another match, or when this snapshot closed it; one the person folded
+    /// over the same match stays folded. The page does not scroll.
     pub(crate) fn reload_search(&mut self, old: &Document, old_lang: Lang) {
         if self.nav.search.open.is_none() || self.nav.search.edit.text.is_empty() {
             return;
@@ -346,11 +354,24 @@ impl Window {
         let new = sources(&self.snap.document, self.lang(), draws);
         let s = &mut self.nav.search;
         let found = hits(&new, &s.edit.text);
-        s.active = match s.active.and_then(|i| s.hits.get(i)) {
+        let now = match s.active.and_then(|i| s.hits.get(i)) {
             Some(was) => follow(was, &sources(old, old_lang, draws), &new, &found),
-            None => from(&found, 0, 0),
+            None => from(&found, 0, 0).map(|i| (i, false)),
         };
+        s.active = now.map(|(i, _)| i);
         s.hits = found;
+        let Some((i, same)) = now else { return };
+        let Some(target) = s.hits[i].field.target() else {
+            return;
+        };
+        let was_closed = || {
+            thread_of(old, &target)
+                .and_then(|t| old.thread(&t))
+                .is_some_and(|t| t.closed())
+        };
+        if !(same && was_closed()) {
+            self.unfold(&target);
+        }
     }
 
     /// The matches in `field`: their bytes, and whether the person is on it.
@@ -470,8 +491,8 @@ mod tests {
         let (old, new) = ([body("red cat, blue cat")], [body("cat and red cat, blue cat")]);
         let before = hits(&old, "cat");
         let after = hits(&new, "cat");
-        assert_eq!(follow(&before[1], &old, &new, &after), Some(2));
-        assert_eq!(follow(&before[0], &old, &new, &after), Some(1));
+        assert_eq!(follow(&before[1], &old, &new, &after), Some((2, true)));
+        assert_eq!(follow(&before[0], &old, &new, &after), Some((1, true)));
         assert_eq!(follow(&before[0], &old, &[], &[]), None);
     }
 

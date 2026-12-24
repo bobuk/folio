@@ -321,8 +321,9 @@ fn reply(s: &Window, t: &Thread, look: Look) -> El {
             .variant(ButtonVariant::Ghost)
             .control_size(ControlSize::Small)
             .on_press(move |s: &mut Window| {
-                s.unfolded.remove(&folded);
                 s.op(kind.clone(), None);
+                // Last: the reload unfolds a thread that closes over a match of the search.
+                s.unfolded.remove(&folded);
             })
             .build(k)
             .key(format!("{key}-{}", t.id)),

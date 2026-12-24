@@ -84,7 +84,7 @@ pub fn root(s: &Window, cx: &mut Cx<Window>) -> El {
     .collect();
     layer.extend(panels::over(s, &entries, look, cx.window_size()));
     let over = parts.overlay(s, look);
-    let covered = over.is_some() || s.nav.help.is_some() || (s.nav.over.is_some() && !s.nav.wide.get());
+    let covered = over.is_some() || s.nav.help.is_some() || s.nav.over.borrow().is_some();
     layer.extend(over);
     let root = rune_kit::root(window, layer);
     s.changes.sight.draw(cx.window_focused(), covered);

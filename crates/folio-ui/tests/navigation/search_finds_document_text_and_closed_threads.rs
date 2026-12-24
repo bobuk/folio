@@ -278,3 +278,90 @@ fn a_report_on_an_instruction_is_found_where_the_window_draws_it() {
     find(&mut w, "перенёс кавычки");
     assert_eq!(count(&w), text_of("search_none"));
 }
+
+/// The sample with these threads closed.
+fn closed(threads: &[u32]) -> Document {
+    threads.iter().fold(sample::document(), |d, n| {
+        let close = Op::person(Kind::CloseThread { thread: tid(*n) });
+        apply(&d, close, &Policy::standalone()).unwrap().document
+    })
+}
+
+fn stays_closed(w: &Win, n: u32) -> bool {
+    w.host.document().thread(&tid(n)).unwrap().closed()
+}
+
+#[test]
+fn a_reload_that_moves_the_search_into_a_closed_thread_unfolds_it() {
+    let mut doc = closed(&[1]);
+    doc.blocks[0].heading = Some("Любым путём".into());
+    let mut w = navigated(doc.clone(), Policy::standalone(), SIZE);
+    find(&mut w, "любым");
+    assert_eq!(count(&w), "1/2");
+    assert!(hit_in(&w, "top-goal") && !w.has("msg-t0001.2"));
+    doc.blocks[0].heading = None;
+    w.host.set_document(doc);
+    w.settle();
+    assert_eq!(count(&w), "1/1");
+    assert!(hit_in(&w, "msg-t0001.2"));
+    assert!(stays_closed(&w, 1));
+    assert_eq!(w.focus().as_deref(), Some("search-field"));
+}
+
+#[test]
+fn a_reload_that_closes_the_thread_of_the_match_keeps_it_unfolded() {
+    let mut w = navigated(sample::document(), Policy::standalone(), SIZE);
+    find(&mut w, "любым агентом");
+    assert!(hit_in(&w, "msg-t0001.2"));
+    person(&w, Kind::CloseThread { thread: tid(1) });
+    w.settle();
+    assert_eq!(count(&w), "1/1");
+    assert!(hit_in(&w, "msg-t0001.2"));
+    assert!(stays_closed(&w, 1));
+}
+
+#[test]
+fn a_reload_that_brings_the_first_match_in_a_closed_thread_unfolds_it() {
+    let mut doc = closed(&[1]);
+    let mut w = navigated(doc.clone(), Policy::standalone(), SIZE);
+    find(&mut w, "зебра");
+    assert_eq!(count(&w), text_of("search_none"));
+    doc.threads[0].messages[1].text = "Это знает только зебра.".into();
+    w.host.set_document(doc);
+    w.settle();
+    assert_eq!(count(&w), "1/1");
+    assert!(hit_in(&w, "msg-t0001.2"));
+    assert!(stays_closed(&w, 1));
+}
+
+#[test]
+fn a_thread_folded_by_hand_over_the_match_stays_folded_after_a_reload() {
+    let doc = closed(&[1]);
+    let host = MemoryHost::new(doc.clone(), Policy::standalone());
+    let mut w = open(host.with_navigation().with_threads_beside(), None, NARROW);
+    find(&mut w, "любым агентом");
+    assert!(hit_in(&w, "msg-t0001.2"));
+    w.press("closed-count-goal");
+    assert!(!w.has("msg-t0001.2"));
+    w.wheel(-150.0);
+    w.cmd(Key::Command('f'));
+    let top = w.top("top-goal");
+    let mut next = doc;
+    next.blocks[2].heading = Some("Где он живёт".into());
+    w.host.set_document(next);
+    w.settle();
+    assert_eq!(count(&w), "1/1");
+    assert!(!w.has("msg-t0001.2"), "the reload unfolded it again");
+    assert_eq!(w.top("top-goal"), top, "the page scrolled");
+    assert_eq!(w.focus().as_deref(), Some("search-field"));
+}
+
+#[test]
+fn a_thread_the_person_closes_over_the_match_folds() {
+    let mut w = navigated(sample::document(), Policy::standalone(), SIZE);
+    find(&mut w, "любым агентом");
+    w.press("close_thread-t0001");
+    w.settle();
+    assert!(stays_closed(&w, 1));
+    assert!(!w.has("msg-t0001.2"));
+}
