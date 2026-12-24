@@ -128,10 +128,12 @@ impl Status {
             .collect()
     }
 
-    /// The agent said something about an event, or a block waits for a rewrite.
+    /// The agent said something about an event, a block waits for a rewrite, or the person called
+    /// an agent.
     pub(super) fn has_words(&self) -> bool {
         let picks = self.picks.is_empty() && self.past.is_empty();
-        !(self.acked.is_empty() && self.working.is_empty() && picks && self.rewrites.is_empty())
+        let silent = self.acked.is_empty() && self.working.is_empty() && picks && self.rewrites.is_empty();
+        !silent || self.owner.is_some()
     }
 
     /// What the agent said about choice `event` of `block`, also when it is not the current one.

@@ -195,27 +195,37 @@ fn take(doc: &DocFile, record: &mut Record, old: &Paths, found: &Files, now: i64
 /// older folio may write the document.
 fn came_back(doc: &DocFile, record: &mut Record, old: &Paths, now: i64) -> Option<File> {
     let locked = modified(&old.lock());
-    let known = |r: &Record, files: &Files| files.iter().all(|(n, b)| r.taken.get(n) == Some(&hash(b)));
-    let used = match read(old) {
-        Ok(f) if known(record, &f) => None,
-        Ok(f) => sign(old, &f, locked, now),
-        Err(_) => None,
-    };
-    record.why = in_use(doc, used, now);
-    // With a folder folio may not write, an older folio cannot write the document either.
-    let held = lock_file(&old.lock()).ok();
-    if record.why.is_none() && held.is_some() {
-        let moved = read(old).and_then(|f| match known(record, &f) {
-            true => Ok(()),
-            false => combine(doc, record, old, &f, false, now),
-        });
-        match moved {
-            Ok(()) => clean(doc, record, old),
-            Err(e) => record.why = Some(format!("they could not be copied: {e}")),
+    // The lock first: who holds it now may be writing what is looked at below.
+    let held = match lock_file(&old.lock()) {
+        Ok(held) => held,
+        // In a folder folio may not write, an older folio cannot write the document either.
+        Err(e) => {
+            record.why = Some(format!("their lock cannot be taken: {e}"));
+            let _ = record.write(doc);
+            return None;
         }
+    };
+    let found = read(old);
+    let known = |f: &Files| f.iter().all(|(n, b)| record.taken.get(n) == Some(&hash(b)));
+    let new = found.as_ref().is_ok_and(|f| !known(f));
+    let used = found
+        .as_ref()
+        .ok()
+        .filter(|_| new)
+        .and_then(|f| sign(old, f, locked, now));
+    let why = in_use(doc, used, now).or_else(|| {
+        let moved = found.and_then(|f| match new {
+            true => combine(doc, record, old, &f, false, now),
+            false => Ok(()),
+        });
+        moved.err().map(|e| format!("they could not be copied: {e}"))
+    });
+    if why.is_none() {
+        clean(doc, record, old);
     }
+    record.why = why;
     let _ = record.write(doc);
-    held.filter(|_| record.why.is_some())
+    record.why.is_some().then_some(held)
 }
 
 /// The agent's or the person's words are in this status, not only what a reader does.
@@ -268,8 +278,11 @@ fn one(
     };
     match file {
         // The document is what counts; it is the same for both.
-        Service::Base => (stays, false),
-        Service::Status => (stays, !known(theirs) && says_something(theirs)),
+        Service::Base => (stays.or_else(|| other.cloned()), false),
+        Service::Status => match used {
+            None => (Some(theirs.clone()), false),
+            Some(_) => (stays, !known(theirs) && says_something(theirs)),
+        },
         Service::Events => {
             let goes_on = used.is_some_and(|u| u.starts_with(theirs));
             (stays, !goes_on && !theirs.is_empty())
@@ -328,14 +341,13 @@ fn combine(doc: &DocFile, record: &mut Record, old: &Paths, found: &Files, first
         let (bytes, apart) = one(s, used.get(s.name()), other.get(s.name()), |b| known(s, b));
         (s, bytes, apart)
     });
-    let mut kept = None;
-    if all.iter().any(|(_, _, apart)| *apart) {
-        let dir = own.free(|n| format!("divergent-{}{n}", stamp(now)));
-        own_folder(&dir)?;
-        for (name, bytes) in other.iter().filter(|(n, _)| !n.starts_with("conflict-")) {
-            copy(&dir.join(name), bytes)?;
-        }
-        kept = dir.file_name().map(|n| n.to_string_lossy().into_owned());
+    let apart: Vec<&str> = all
+        .iter()
+        .filter(|(.., apart)| *apart)
+        .map(|(s, ..)| s.name())
+        .collect();
+    if !apart.is_empty() {
+        keep_aside(doc, record, other, &apart, now)?;
     }
     for (name, bytes) in found.iter().filter(|(n, _)| n.starts_with("conflict-")) {
         if !mine.contains_key(name) {
@@ -358,10 +370,27 @@ fn combine(doc: &DocFile, record: &mut Record, old: &Paths, found: &Files, first
     }
     #[cfg(unix)]
     File::open(doc.state())?.sync_all()?;
-    record.divergent.extend(kept);
     record.taken = found.iter().map(|(n, b)| (n.clone(), hash(b))).collect();
     (record.store, record.why) = (Some(Store::Own), None);
     (record.left, record.used) = (None, None);
+    record.write(doc)
+}
+
+/// Keeps the set that is not in use in a folder of its own, for its files `apart`. The record
+/// names it before anything else is written: a move that was broken off after that still says
+/// where they are, and does not keep them twice.
+fn keep_aside(doc: &DocFile, record: &mut Record, set: &Files, apart: &[&str], now: i64) -> io::Result<()> {
+    let has = |dir: &Path, name: &str| fs::read(dir.join(name)).is_ok_and(|b| set.get(name) == Some(&b));
+    if record.kept(doc).iter().any(|d| apart.iter().all(|n| has(d, n))) {
+        return Ok(());
+    }
+    let dir = Paths::own(doc).free(|n| format!("divergent-{}{n}", stamp(now)));
+    own_folder(&dir)?;
+    for (name, bytes) in set.iter().filter(|(n, _)| !n.starts_with("conflict-")) {
+        copy(&dir.join(name), bytes)?;
+    }
+    let name = dir.file_name().map(|n| n.to_string_lossy().into_owned());
+    record.divergent.extend(name);
     record.write(doc)
 }
 

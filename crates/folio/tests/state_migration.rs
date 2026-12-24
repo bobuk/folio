@@ -8,6 +8,8 @@ mod builds;
 mod common;
 #[path = "state_migration/old.rs"]
 mod old;
+#[path = "state_migration/race.rs"]
+mod race;
 #[path = "state_migration/unsent.rs"]
 mod unsent;
 

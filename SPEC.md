@@ -384,7 +384,7 @@ its errors and is never read as ordinary text. `check` still says that ordinary 
   only while it writes, so a free lock does not say that it is gone. The first writer of this version takes both
   locks and moves the files when no older folio runs on the document (the list of processes: a `folio` that was
   started on this very file, less those in `running/`) and none left a sign for two minutes (an agent's `wait`
-  loop has gaps with no process). Else, or when this cannot be told, the old files stay the only ones in use for
+  loop has gaps with no process). It looks for these signs only when it has both locks, also after the move. Else, or when this cannot be told, the old files stay the only ones in use for
   everyone, the command says why on stderr, and later writers try again: a reader with each heartbeat, an open
   window every 30 seconds.
   - The move copies the files, reads the copies again, switches by one write of `record.json`, then removes

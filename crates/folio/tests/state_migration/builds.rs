@@ -75,16 +75,42 @@ fn two_records_of_changes_or_of_tasks_are_not_mixed(
     assert_eq!(said.len(), usize::from(aside.is_some()), "{said:?}");
 }
 
+/// Whichever log goes on, and also when the record of the first move is gone.
 #[rstest]
-#[case::the_old_window(None, Some("only here"))]
-#[case::folio(Some("only here"), None)]
 fn what_only_one_of_them_has_is_in_use(
-    #[values(Service::History, Service::Changes, Service::Tasks)] kind: Service,
-    #[case] own: Option<&str>,
-    #[case] old: Option<&str>,
+    #[values(
+        Service::Base,
+        Service::Status,
+        Service::Unfinished,
+        Service::Changes,
+        Service::Tasks,
+        Service::History
+    )]
+    kind: Service,
+    #[values(false, true)] own_has_it: bool,
+    #[values(false, true)] own_log: bool,
+    #[values(false, true)] first: bool,
 ) {
-    let w = apart(kind, None, own, old);
-    assert_eq!(kept(&w, kind), ("only here".into(), None));
+    let d = sandbox();
+    let doc = d.doc("plan.md");
+    std::fs::write(&doc, DOC).unwrap();
+    settle(&doc, T);
+    if first {
+        std::fs::remove_file(doc.state().join("record.json")).unwrap();
+    }
+    let (own, old) = (Paths::own(&doc), Paths::adjacent(&doc));
+    std::fs::create_dir_all(&old.dir).unwrap();
+    std::fs::write(old.lock(), "").unwrap();
+    // No word of the agent is in it: nothing would tell that it went.
+    let text = r#"{"watcher": {"since": 1, "at": 2}, "delivered": 7}"#;
+    let at = |of_own: bool| if of_own { &own } else { &old };
+    std::fs::write(at(own_has_it).place(kind), text).unwrap();
+    std::fs::write(at(own_log).events(), "a line of the log\n").unwrap();
+    settle(&doc, LATER);
+    assert_eq!(names(&d.path()), ["plan.md"]);
+    assert_eq!(std::fs::read_to_string(own.place(kind)).unwrap(), text);
+    assert_eq!(std::fs::read_to_string(own.events()).unwrap(), "a line of the log\n");
+    assert_eq!(Record::read(&doc).divergent, Vec::<String>::new());
 }
 
 /// The tasks go out while the old files are in use, and these move before the last one is sent.
