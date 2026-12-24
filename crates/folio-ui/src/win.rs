@@ -18,6 +18,7 @@ use folio_look::Saved;
 
 use crate::agent;
 use crate::call::{Calling, Panel};
+use crate::changes::{self, Changes};
 use crate::decision::Waiting;
 use crate::edit::Editor;
 use crate::host::{Host, Notify, Snapshot};
@@ -129,6 +130,8 @@ pub struct Window {
     /// The pointer is over the question at the selection, or Tab goes into it: when the
     /// selection clears now, the question stays.
     pub(crate) in_ask: bool,
+    /// What the agent changed and the person has not read ([`Host::changes`]).
+    pub(crate) changes: Changes,
     /// Takes keys typed while no field is open (a field closed between two events).
     pub(crate) scratch: TextEdit,
     /// What was typed and not sent, when the host keeps it ([`Host::unfinished`]).
@@ -163,8 +166,9 @@ impl Window {
             .look()
             .inspect(|l| options.lang = Lang::of_code(&l.lang))
             .unwrap_or_default();
+        let (snap, told) = changes::take(&host);
         let mut w = Window {
-            snap: host.snapshot(),
+            snap,
             cm,
             path: host.document_path(),
             nav: Nav {
@@ -195,10 +199,12 @@ impl Window {
             copied: false,
             last_rect: Cell::new(None),
             in_ask: false,
+            changes: Changes::default(),
             scratch: TextEdit::new(""),
             kept: Kept::default(),
         };
         w.read_kept();
+        w.take_changes(told, None);
         w.follow_tasks(true);
         w
     }
@@ -246,6 +252,7 @@ impl Window {
     /// Takes a new snapshot when the host said something changed; moves the clock. True when
     /// the view must be built again.
     pub fn poll(&mut self, tx: &mut Tx) -> bool {
+        self.changes.sight.present(tx.clock());
         let now = (self.clock)();
         let ticked = now != self.now;
         self.now = now;
@@ -272,6 +279,7 @@ impl Window {
             tx.wake_after(std::time::Duration::from_secs(5));
         }
         self.copied &= line.is_some_and(|l| l.needs_person());
+        self.poll_sight(moved, tx);
         let parts = self.parts();
         let theirs = parts.poll(self, moved, tx);
         moved || picked || (ticked && waits) || called || theirs || kept
@@ -279,7 +287,11 @@ impl Window {
 
     /// A new snapshot; the composer's words are found again in the new text.
     pub fn reload(&mut self) {
-        let old = std::mem::replace(&mut self.snap, self.host.snapshot());
+        let was = self.order();
+        let (snap, told) = changes::take(&*self.host);
+        let old = std::mem::replace(&mut self.snap, snap);
+        self.take_changes(told, Some(&old.document));
+        self.keep_change_place(&was);
         let old_lang = self.lang();
         self.follow_tasks(old.document.done());
         self.reread_calling();
@@ -301,7 +313,7 @@ impl Window {
             }
         }
         self.read_kept();
-        self.reload_nav(&old.document, old_lang);
+        self.reload_nav(&old.document, &was, old_lang);
     }
 
     /// The person's op, through the host. A refusal shows at `at` (or on top); a success

@@ -4,7 +4,7 @@
 
 use std::ops::Range;
 
-use folio_core::{Block, Content, Document, MessageId, Section, SuggestionId, ThreadId};
+use folio_core::{Block, Body, Content, Document, MessageId, Passage, Section, SuggestionId, ThreadId};
 use rune_kit::markdown::Rendered;
 
 use crate::parts::block_key;
@@ -15,6 +15,8 @@ pub(crate) enum Target {
     /// The blocks of one section that stand together and hold this block.
     Section(Section, String),
     Block(String),
+    /// The row in the place of a removed block ([`crate::changes`]).
+    Gone(String),
     /// The question and options of a block.
     Decision(String),
     Thread(ThreadId),
@@ -102,6 +104,7 @@ pub(crate) fn place_key(d: &Document, t: &Target) -> String {
     match t {
         Target::Section(sec, b) => format!("{}-title", section_key(d, *sec, b)),
         Target::Block(b) => block_key(b),
+        Target::Gone(b) => format!("gone-{b}"),
         Target::Decision(b) => format!("decision-{b}"),
         Target::Thread(t) => format!("thread-{t}"),
         Target::Message(m) => format!("msg-{m}"),
@@ -109,12 +112,29 @@ pub(crate) fn place_key(d: &Document, t: &Target) -> String {
     }
 }
 
+/// The first line of a text with words.
+fn first(t: &str) -> Option<String> {
+    t.lines().map(str::trim).find(|l| !l.is_empty()).map(str::to_owned)
+}
+
+/// The words of a line of Markdown, without its marks.
+fn drawn(l: &str) -> Option<String> {
+    Rendered::new(l).texts().find_map(first)
+}
+
+/// The name of a block that is not in the document: its heading, else its first line with words.
+pub(crate) fn words_of(p: &Passage, parts: bool) -> Option<String> {
+    let body = || match &p.body {
+        Body::Text(t) => t.lines().find_map(drawn),
+        Body::Decision(q) if parts => q.question.lines().find_map(drawn),
+        Body::Decision(q) => first(&q.question),
+    };
+    p.heading.as_deref().and_then(first).or_else(body)
+}
+
 /// The name of a block in the outline: its heading, else its first line with words (a
 /// decision's question first), else its id; `parts`: the page draws a decision as Markdown.
 pub(crate) fn entry_words(b: &Block, parts: bool) -> String {
-    let first = |t: &str| t.lines().map(str::trim).find(|l| !l.is_empty()).map(str::to_owned);
-    // The words of a line of Markdown, without its marks.
-    let drawn = |l: &str| Rendered::new(l).texts().find_map(first);
     let body = || match &b.content {
         Content::Text { text } => text.lines().find_map(drawn),
         Content::Decision(d) if parts => d.question.lines().chain(d.text().lines()).find_map(drawn),

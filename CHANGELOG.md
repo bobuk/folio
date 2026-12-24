@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- The window shows what the agent changed since you read it, also what it changed while the window was
+  closed: signs for changed, added and removed blocks on the margin and in the outline, a row where a
+  removed block stood, their number in the bar and a button to the next one. Your own edits, choices and
+  accepted suggestions, and edits of the file by hand, are never marked.
+- A press on the sign compares the old words with the new ones: struck and highlighted words, tables cell by
+  cell with their rows and columns, every part of a decision. Old options cannot be pressed.
+- A change is read when you open it, or when its place was on the screen for a second in the active window
+  after you did something there; «Mark all read» reads all that the page shows. A newer edit is never
+  read with an older one. Reading does not change the file or anything the agent sees.
+- New: `folio remove FILE BLOCK --base V`, refused while the block has a thread or another block depends on it.
+- `folio revise|add|remove` take reasons: `--reason-decision BLOCK --reason-choice OPTION|own`,
+  `--reason-message MSG`, `--reason TEXT`. The window shows them with the change and leads to their sources.
+- The changes, with the earlier words, are in `.folio/<file>.changes.json`. Old documents start with none.
+- folio-core: op `Remove`, `BlockChange`, `ChangeKind`, `Passage`, `Body`, `Question`, `Choice`, `Reason`,
+  `pair_options`. folio-ui: `Host::{changes, read_changes}` (by default a host follows none, and its window
+  is as it was), `changes::compare`, `MemoryHost::set_changes`.
 - A finished document becomes tasks. After Done the window shows them with their order, sources, decisions,
   instructions and dependencies; the person edits, merges, removes or leaves them out, and creates them in a CM
   project, a GitHub repository or a Markdown file. Only the person's press creates. A repository others can read

@@ -118,7 +118,8 @@ block of the section `.what`, or one with no section and the id `steps` or `step
 
 Next to `plan.md` folio keeps `.folio/plan.base` (its last write, for the three-way merge
 with a plain editor), `.folio/plan.events` (the event log), `.folio/plan.status.json` (what
-the agent does now), `.folio/plan.md.unfinished.json` and `.folio/plan.md.tasks.json` (below) and conflict files; the lock is
+the agent does now), `.folio/plan.md.unfinished.json`, `.folio/plan.md.changes.json` and
+`.folio/plan.md.tasks.json` (all below) and conflict files; the lock is
 `plan.md.lock`. Nothing of the agent's status,
 and no words of the window, go into the Markdown. The status file has:
 
@@ -165,3 +166,24 @@ there. `.folio/plan.md.tasks.lock` is empty: held while a window creates.
 folio never writes over a file it cannot read or that has keys it does not know: move it away
 and folio starts a new one. These are words the person has not sent to anybody: keep `.folio/`
 out of the repository (`folio new` adds it to a `.gitignore` at the root, when there is one).
+
+### What the agent changed
+
+`.folio/plan.md.changes.json` has the blocks the agent changed and the person has not read. **It holds
+earlier words of the document**: what the block said when the person read it last, also of a removed
+block. A block goes from the file when its change is read, or when it says again what it said.
+
+| Key | What it says |
+|---|---|
+| `folio_changes` | the version of the file, `1` |
+| `edits` | the number of the agent's last edit; it only grows |
+| `order` | the ids of the blocks with the removed ones in their places; there only while a removed one is not read |
+| `items[].block`, `kind` | the block; `changed`, `added` or `removed` |
+| `items[].before` | the words the person read last, with their own changes since: `section`, `heading`, and `body` with a `text` or a `decision` (`question`, `options`, `recommended`, `choice`, `reason`) |
+| `items[].now` | the words the agent left; not there for a removed block |
+| `items[].reasons` | what the agent said: `decision` (`block`, `option`, `choice`), `instruction` (a message id) or `text` |
+| `items[].edit` | the number of the agent's last edit of this block |
+
+Only the window shows it, and no command prints it. The file may be deleted: then nothing is marked until
+the agent's next edit. As with the unfinished words, folio never writes over a file it cannot read, and
+`.folio/` should stay out of the repository. A document that has no such file starts with no changes.

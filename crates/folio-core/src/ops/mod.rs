@@ -71,6 +71,12 @@ pub enum Kind {
         after: Option<String>,
         block: NewBlock,
     },
+    /// Takes out one block read at version `base`. Refused while a thread is on it or another
+    /// block depends on it, and to anyone but the person once the person decided it.
+    Remove {
+        block: String,
+        base: ContentVersion,
+    },
     /// The person rewrites a text block, or the own answer of a decision.
     Edit {
         block: String,
@@ -272,6 +278,7 @@ pub fn apply(doc: &Document, op: Op, policy: &Policy) -> Result<Changes> {
             c.insert(after.as_deref(), block, by, policy)?;
             c.text_changed = true;
         }
+        Kind::Remove { block, base } => c.remove(&block, base, by)?,
         Kind::Edit { block, base, text } => c.edit(&block, base, text)?,
         Kind::Pick { block, option, base } => c.pick(&block, option, base, by)?,
         Kind::Own { block, text, base } => c.own(&block, text, base)?,
@@ -339,9 +346,8 @@ fn check_rights(op: &Op, policy: &Policy) -> Result<()> {
         ),
         Author::Agent => match op.kind {
             Done { .. } => policy.agent_may_finish,
-            Write { .. } | Revise { .. } | Add { .. } | Pick { .. } | Tldr { .. } | Answer { .. } | Suggest { .. } => {
-                true
-            }
+            Write { .. } | Revise { .. } | Add { .. } | Remove { .. } => true,
+            Pick { .. } | Tldr { .. } | Answer { .. } | Suggest { .. } => true,
             CloseThread { .. } | ReopenThread { .. } | Reanchor { .. } | ReanchorPart { .. } => true,
             Settle { .. } | Report { .. } => true,
             _ => false,

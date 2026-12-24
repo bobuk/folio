@@ -1,12 +1,13 @@
-//! Marks on the margin (SPEC §7): blocks changed since the person saw them (the model's `seen`)
-//! and answers the person has not looked at in this window (the last word of an open thread).
+//! Marks on the margin (SPEC §7): blocks changed since the person saw them (the model's `seen`, or
+//! the host's own list, [`crate::changes`]) and answers the person has not looked at in this window (the last word of an open thread).
 
 use folio_core::{Author, Kind, MessageId, Thread, ThreadId};
 
 use crate::win::Window;
 
 impl Window {
-    /// Marks a block seen and its answers looked at.
+    /// Marks a block seen and its answers looked at. Where the host follows the changes, a press on
+    /// the block looks only at the answers.
     pub fn look_block(&mut self, block: &str) {
         let ids: Vec<ThreadId> = self
             .snap
@@ -17,7 +18,7 @@ impl Window {
             .map(|t| t.id.clone())
             .collect();
         ids.iter().for_each(|t| self.look_thread(t));
-        if self.snap.document.block(block).is_some_and(|b| !b.seen) {
+        if !self.changes.on && self.snap.document.block(block).is_some_and(|b| !b.seen) {
             self.op(
                 Kind::Seen {
                     blocks: vec![block.to_owned()],
@@ -30,6 +31,9 @@ impl Window {
     pub fn look_all(&mut self) {
         let all: Vec<MessageId> = self.answers().collect();
         self.looked.extend(all);
+        if self.changes.on {
+            return self.read_all();
+        }
         self.op(Kind::Seen { blocks: Vec::new() }, None);
     }
 
@@ -62,6 +66,11 @@ impl Window {
     /// How many marks the margin has: changed blocks and fresh answers.
     pub fn unlooked(&self) -> usize {
         let doc = &self.snap.document;
-        doc.blocks.iter().filter(|b| !b.seen).count() + doc.threads.iter().filter(|t| self.fresh(t)).count()
+        let changed = if self.changes.on {
+            self.changes.count()
+        } else {
+            doc.blocks.iter().filter(|b| !b.seen).count()
+        };
+        changed + doc.threads.iter().filter(|t| self.fresh(t)).count()
     }
 }

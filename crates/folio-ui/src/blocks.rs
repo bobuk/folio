@@ -1,6 +1,7 @@
 //! One block: its heading, its words as Markdown (or a decision's option rows), the host's
 //! part under it, the threads on it, and a mark on the margin when it changed or an answer came
-//! since the person looked. A press on a marked block marks it looked at; a double click on a
+//! since the person looked. A press on a marked block marks it looked at
+//! (where the host follows the changes, the mark opens what changed, [`crate::changes`]); a double click on a
 //! text block's words opens its editor ([`crate::edit`]).
 
 use folio_core::{Author, Block, Content, Resolution, byte_range};
@@ -13,7 +14,7 @@ use crate::look::Look;
 use crate::navigation::place;
 use crate::search::{self, Field};
 use crate::win::Window;
-use crate::{agent, composer, decision, pick, threads, unfinished};
+use crate::{agent, changes, composer, decision, pick, threads, unfinished};
 
 /// The key of a block's words; a selection's path starts with it.
 pub const WORDS: &str = "md-";
@@ -34,12 +35,15 @@ pub fn block(s: &Window, b: &Block, look: Look) -> El {
     top = top.child(match &b.heading {
         Some(h) => {
             titled = true;
-            let h = text(h)
+            let mut h = text(h)
                 .font(look.page.text.block)
                 .color(k.c.text_strong)
                 .wrap()
                 .grow(1.0)
                 .min_w(0.0);
+            if s.changes.on {
+                h = h.key(format!("heading-{}", b.id));
+            }
             search::paint(s, h, &Field::Heading(b.id.clone()), k)
         }
         None => el().grow(1.0),
@@ -76,8 +80,14 @@ pub fn block(s: &Window, b: &Block, look: Look) -> El {
     let head = head.key(format!("top-{}", b.id));
     // A changed block, or one with a new answer, has an accent edge on its left (CM decision
     // 45); the rest keep the same room.
-    let why = mark(b, fresh, look);
-    let edge = if why.is_some() { look.accent } else { Color::TRANSPARENT };
+    let changed = if s.changes.on { false } else { !b.seen };
+    let why = mark(changed, fresh, look);
+    let edge = match changes::edge(s, &b.id, look) {
+        Some(color) => color,
+        None if why.is_some() => look.accent,
+        None => Color::TRANSPARENT,
+    };
+    let sign = changes::mark(s, &b.id, look);
     let mut c = col()
         .key(format!("block-{}", b.id))
         .w_full()
@@ -85,11 +95,12 @@ pub fn block(s: &Window, b: &Block, look: Look) -> El {
         .pl(space.block_inset)
         .border_sides([0.0, 0.0, 0.0, space.mark], edge);
     if let Some(why) = &why {
-        c = c
-            .help(why.clone())
-            .child(el().size(0.0, 0.0).key(format!("mark-{}", b.id)));
+        c = c.help(why.clone());
+        if sign.is_none() {
+            c = c.child(el().size(0.0, 0.0).key(format!("mark-{}", b.id)));
+        }
     }
-    c = c.child(head);
+    c = c.children(sign).child(head).children(changes::panel(s, &b.id, look));
     if let Some(p) = s.parts().under_block(s, b, look) {
         c = c.child(p);
     }
@@ -108,8 +119,8 @@ pub fn block(s: &Window, b: &Block, look: Look) -> El {
 }
 
 /// What is new on a block: it changed, an answer came, or both.
-fn mark(b: &Block, fresh: bool, look: Look) -> Option<String> {
-    match (!b.seen, fresh) {
+fn mark(changed: bool, fresh: bool, look: Look) -> Option<String> {
+    match (changed, fresh) {
         (true, true) => Some(format!("{} · {}", look.tr("changed"), look.tr("new_answer"))),
         (true, false) => Some(look.tr("changed")),
         (false, true) => Some(look.tr("new_answer")),
@@ -128,15 +139,10 @@ pub fn words(s: &Window, b: &Block, t: &str, color: Color, look: Look) -> El {
         _ => None,
     };
     let quiet = Highlight::new().bg(look.accent.alpha(0.12)).radius(3.0);
-    let mut marks: Vec<_> = s
-        .snap
-        .document
-        .threads
-        .iter()
-        .filter(|th| th.block() == b.id && !th.closed())
-        .filter_map(|th| at(&th.anchor))
-        .map(|r| (vec![r], quiet.clone()))
-        .collect();
+    let mut marks = s.changed_words(&b.id, None);
+    let threads = s.snap.document.threads.iter();
+    let open = threads.filter(|th| th.block() == b.id && !th.closed());
+    marks.extend(open.filter_map(|th| at(&th.anchor)).map(|r| (vec![r], quiet.clone())));
     if let Some(r) = s
         .composer
         .as_ref()

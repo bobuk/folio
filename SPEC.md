@@ -35,6 +35,8 @@ person can open a standalone file in a plain editor and lose nothing at the agen
   text styles, surfaces, spacing, the colours of a choice and of the main button); the defaults are
   folio's own (`folio_look::Page::of`). A host may keep what the person typed and did not send
   (`Host::unfinished`, `keep_unfinished`, `discard_unfinished`; §7): the defaults keep none. A host may
+  follow what the agent changed since the person read it (`Host::changes`, `read_changes`; §4, §7): by
+  default it does not, and a block is new while its `seen` is false. A host may
   call the agent of the document (`Host::calling`, `call_agent`, `stop_agent`; §5.1): the defaults call
   nobody, and the window of such a host, CM's too, has no part of it. A host may make tasks of a finished
   document (`Host::tasks`, a `TaskDesk`; §9): by default there is none, and the window is as it was.
@@ -121,6 +123,12 @@ temp folder, no sleeps for timing, files under 600 lines (aim for 300).
   and, for an option, the option. They are looked for in the document as it is now, so a change after the
   words were picked moves the question with them or refuses it (`part.text`, `part.option`, `part.gone`,
   `part.moved`); coordinates of an old text never land on other words. `Ask` and its meaning are unchanged.
+- **Op `Remove`** takes a block out on its content_version. It is refused while the block has a thread, open or
+  closed (`remove.thread`), while another block names it in `depends_on` (`remove.depends_on`), and to the
+  agent when the person made the decision. Nothing that points at the block is left behind.
+- **What a reader sees of a block** (`Passage`: the heading, the text or the parts of the decision) and how
+  two of them differ (`BlockChange`, with the agent's `Reason`s) are types of the model, not a part of the
+  document: a document keeps no history.
 - **Readiness** (Done for standalone, Accept for CM): no waiting decision, no `rewrite` block, a document
   with at least one block, and (CM policy) no thread whose last message is a question.
 
@@ -202,7 +210,7 @@ a> Потому что так им можно пользоваться и вне
 
 - **Cooperating writers** (the window, the CLI, CM): an exclusive lock (`<file>.lock`, flock), read, check
   the op's preconditions, apply, write a temp file, fsync, rename. Every op carries preconditions:
-  `revise`/`suggest` the block's content_version; `pick` the decision's content_version; `accept` the
+  `revise`/`suggest`/`remove` the block's content_version; `pick` the decision's content_version; `accept` the
   suggestion's id and base; `answer` the question message id it answers (`re=`); a repeated answer to
   the same message with the same text is a no-op (idempotent); `report` the message id and the activation.
   A failed precondition is exit 5 with the
@@ -215,6 +223,28 @@ a> Потому что так им можно пользоваться и вне
   and a file whose state lost what folio's last version said is one too, so a report never goes in
   silence. Limit, said plainly: an editor that saves an old copy over a newer file can lose what was written
   in between; folio sees it and keeps the lost part in the conflict file, but cannot stop it.
+
+- **`remove`** is checked on the file as it is on the disk, edits by hand included: a question or a
+  `depends_on` that somebody wrote there meanwhile refuses it.
+- **What the agent changed and the person has not read** (§7) is in `.folio/<file>.changes.json`, apart from
+  the merge base, with the file's whole name. It is written under the document's lock, after the document,
+  and only for what was really written: a refused op, a stale one, a repeat and a clash that kept the disk's
+  version leave nothing; of a merge that took a part, that part.
+  - Each block stands there once, against the words the person read last. More edits keep these words; an edit
+    back to them, or the removal of an added block nobody read, takes the block off. A removed block keeps its
+    words and its place.
+  - Only an op of the agent makes a change. An op of the person (in the window or with `--as person`), a
+    choice, an own answer, an accepted suggestion and an edit of the file by hand make none: they go into
+    the words the person has read. In a block both changed, only the agent's words are left as changes, also
+    where the two edits overlap.
+  - **Reasons** are said by the agent, never guessed from `depends_on` or from the time: the answer of a
+    decision, an instruction, a short text. A block keeps each different one until it is read.
+  - Each state of a change has a version. «Read» names the version the person saw; a newer edit stays.
+    Reading writes this file alone: the Markdown, the result, readiness, the questions, the events and what
+    the agent acknowledged stay as they were.
+  - A document with no such file has no changes. A file this folio cannot read is never written over: the
+    agent's edit goes through, the command warns, and the window says so. No history of reading is kept,
+    and there is no undo.
 
 - **Unfinished input** (§7) is in `.folio/<file>.unfinished.json`, with the file's whole name. It is the
   window's own note: no command reads it, no event says it, and typing changes neither the document nor
@@ -250,7 +280,7 @@ pending too, in an open or a closed thread, until a report, a withdrawal or Done
 - Events: `question`, `reply` (the person added to a thread), `instruction` (a new message that is one),
   `kind_changed` (a message became an instruction, or one with no kind got a kind), `withdrawn` (an
   instruction became a question), `pick`,
-  `accepted`, `rejected`, `closed`, `edited` (a block changed), `done`. Each has an id; the cursor is the last id seen. Events come from the
+  `accepted`, `rejected`, `closed`, `edited` (a block changed, or the person took it out), `done`. Each has an id; the cursor is the last id seen. Events come from the
   document (for questions) and an append-only event log next to it (`.folio/<name>.events`, written by the
   cooperating writers), not from diffs of saves.
 - Every choice of the person is its own `pick` event, logged when it is made: another option, an own
@@ -270,7 +300,7 @@ pending too, in an open or a closed thread, until a report, a withdrawal or Done
 - `folio kind FILE MSG question|instruction` — the person changes the kind. `folio report FILE --to MSG
   --activation N [--not-performed] TEXT|-` — the agent reports, after the work.
 - `folio answer FILE --to MSG TEXT|-`, `folio suggest FILE --to MSG --base V TEXT|-`, `folio revise`,
-  `folio add`, `folio pick`, `folio accept|reject|close|reopen`, `folio done` — each with its precondition.
+  `folio add`, `folio remove`, `folio pick`, `folio accept|reject|close|reopen`, `folio done` — each with its precondition.
 - **Live status, not fake streaming.** It is in `.folio/<name>.status.json`, never in the Markdown file:
   the window watches it, and every writer changes it under the document's lock. Its parts say different
   things, and none stands for another:
@@ -438,6 +468,30 @@ and Linux; `docs/commands.md` has the commands, the call protocol, the limits of
   with «Принять» and «Отклонить», disabled with the reason when the anchor is ambiguous or orphaned or the
   base is stale.
 - Marks on the margin for answers and block changes since the person last looked.
+- **What the agent changed since the person read it**, where the host follows it (`Host::changes`; the file
+  host does), also what it changed while the window was closed:
+  - A changed, an added and a removed block have signs and colours of their own, on the margin and in the
+    outline. A removed block has a row in the place it had, with its heading or its first words.
+  - The bar has the number of such blocks and leads to the next one, in the order of the page and round; at
+    zero it is not there. In a block longer than the page it leads to the changed line. New answers are not
+    in this number and are looked at as before.
+  - A press on the sign opens the comparison under the block, and another one closes it: the words that went
+    are struck, the words that came are highlighted, the rest stands between them (`suggest::diff`). An added
+    or a removed block is shown whole. The heading, the text, and of a decision the question, the labels and
+    texts of the options, the recommendation, the choice and the reason are compared each with its own. A
+    table is compared cell by cell, a row or a column that went or came is marked as one.
+  - On top stand the reasons the agent gave; one whose decision or message is still in the document leads
+    there. Old words are only words: an old option cannot be pressed. The live words under the sign stay as
+    they were: they are selected, asked about and followed as before.
+  - **Read** is a change that was opened, at once; or one whose changed place was on the screen for a whole
+    second without a break, in the active window, after the person did something (a press, a key, a scroll)
+    with that version before them. One changed line on the screen is enough for a long block. Opening or
+    reloading the window, a window behind others, a page under a panel or behind the preview of the
+    tasks (§9) and scrolling past read nothing.
+    «Всё прочитано» reads every version the page shows.
+  - An open comparison stays until the person closes it, also when it is read and of a removed block. A newer
+    change of its block is marked anew.
+  - A host that does not follow the changes has the marks, `Seen` and the page it had.
 - «Готово» at the bottom, with the list of what holds it. While something does, it writes nothing:
   disabled, or with `Host::attention` it leads to the first thing in the list.
 - Reloads on change without losing scroll or the composer's text; shows a conflict file when §4 made one.
@@ -453,7 +507,7 @@ and Linux; `docs/commands.md` has the commands, the call protocol, the limits of
   was. They write nothing, and only going to an answer marks its thread as looked at.
   - The outline (⇧⌘O): the section titles and the blocks as the page has them, a section that comes
     again as its own row; a block with no heading by its first words, else by its id. It marks the
-    place being read, what waits and what is new. From 900 pt of width it stands left of the text,
+    place being read, what waits, what is new and what the agent changed. From 900 pt of width it stands left of the text,
     below that it opens over it. A choice takes the page and the focus there and closes the panel.
   - The search (⌘F): the words as they are, in any case, in the title, the TL;DR, the preamble, the
     blocks, the questions and options, own answers and reasons, the messages, reports and suggestions of

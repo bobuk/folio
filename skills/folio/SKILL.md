@@ -155,9 +155,28 @@ folio answer plan.md --to t0001.1 "Short answer, in the person's language."
     person accepts or rejects it;
   - or rewrite a block you wrote: `folio revise plan.md steps --base <version> -` with the
     new body on stdin.
+  - Take out a block you wrote when nothing needs it: `folio remove plan.md old --base <version>`.
+    It is refused while a thread or a `depends_on` points at the block.
   - The version is in the event (`version`) or in `folio show plan.md --json` (`versions`).
 - Exit 5: the block changed meanwhile. Read it again (`folio show`) and redo on the new
   version. Exit 4 after Done: the result stands; `folio result plan.md --json` has it.
+
+### Say why you change a block
+
+The window shows the person each block you changed since they read it, old words against new. Say why
+with `revise`, `add` and `remove`, when there is a reason they know:
+
+```sh
+folio revise plan.md steps --base <version> - --reason-decision store --reason-choice b
+folio add plan.md risks --after steps "Large files are slow." --reason-message t0002.1
+folio remove plan.md old --base <version> --reason "The import comes later"
+```
+
+- `--reason-decision` with `--reason-choice` (the label, id or number of the chosen option, or `own`): the
+  choice you follow. Exit 5: it is not the answer now; read the document again.
+- `--reason-message`: the instruction you do.
+- `--reason`: a few words in the person's language, when neither fits. Name only true reasons: folio
+  guesses none, and no reason is better than an invented one.
 
 ## 4. Do each instruction
 
@@ -197,7 +216,7 @@ must follow it. For every `pick`, in this order:
 ```sh
 folio working plan.md --block store --event 7                    # at once, for every pick
 folio working plan.md --block store --event 7 --rewrite steps    # only what you really rewrite
-folio revise plan.md steps --base <version> -                    # each block, body on stdin
+folio revise plan.md steps --base <version> - --reason-decision store --reason-choice b   # each block
 folio working plan.md --block store --event 7 --complete         # always, also with no edits
 ```
 

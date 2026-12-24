@@ -58,7 +58,7 @@ fn rewrite(b: Option<&Block>, d: Option<&Block>, o: Option<&Block>) -> bool {
 }
 
 /// Ids in order: `first`'s, then the ones only `second` has, each after its neighbour.
-fn order<'a>(first: &[&'a str], second: &[&'a str]) -> Vec<&'a str> {
+pub(super) fn order<'a>(first: &[&'a str], second: &[&'a str]) -> Vec<&'a str> {
     let mut out: Vec<&str> = first.to_vec();
     for (i, id) in second.iter().enumerate() {
         if out.contains(id) {

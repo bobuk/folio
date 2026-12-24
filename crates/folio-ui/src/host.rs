@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use folio_core::{Changes, Document, Error, MessageId, Op, Policy, Readiness, apply};
+use folio_core::{BlockChange, Changes, Document, Error, MessageId, Op, Policy, Readiness, apply};
 use folio_look::Saved;
 
 use crate::call::{Call, CallError, Calling};
@@ -161,6 +161,21 @@ pub trait Host: 'static {
         let _ = place;
         Ok(())
     }
+    /// What the agent changed since the person read it, in the order of the page, a removed block
+    /// after the one it stood behind. The window marks these blocks, counts them, leads to them and
+    /// compares their words, and gives each back to [`Host::read_changes`] once the person has read
+    /// it. It asks when it opens and after every change; an error says why the host cannot tell.
+    /// `None`: the host does not follow it, and a block is new while [`folio_core::Block::seen`]
+    /// is false.
+    fn changes(&self) -> Option<Result<Vec<BlockChange>, String>> {
+        None
+    }
+    /// The person read these changes: (block, [`BlockChange::version`]). A change with another
+    /// version by now stays; the document does not change.
+    fn read_changes(&self, read: &[(String, String)]) -> Result<(), String> {
+        let _ = read;
+        Ok(())
+    }
     /// What the host can start when the agent is silent or gone, and the run it started. The
     /// window asks when it opens, after every change and as time passes, so keep it cheap.
     /// `None`: the host calls nobody, and the window has no such button.
@@ -210,6 +225,8 @@ struct Inner {
     unfinished: Option<Vec<Unfinished>>,
     /// Why it cannot be kept now.
     broken: Option<String>,
+    /// The agent's unread changes; `None`: this host does not follow them.
+    changes: Option<Vec<BlockChange>>,
     calling: Option<Calling>,
     /// The calls the person made, and what each one gets.
     calls: Vec<Call>,
@@ -237,6 +254,7 @@ impl MemoryHost {
                 instructions: false,
                 unfinished: None,
                 broken: None,
+                changes: None,
                 calling: None,
                 calls: Vec::new(),
                 answer: Ok(()),
@@ -335,6 +353,15 @@ impl MemoryHost {
     /// From now on the input cannot be kept, for this reason; `None`: it can again.
     pub fn break_unfinished(&self, why: Option<&str>) {
         self.lock().broken = why.map(str::to_owned);
+    }
+
+    /// The document is `doc` now, and these changes of the agent in it are unread
+    /// ([`Host::changes`]).
+    pub fn set_changes(&self, doc: Document, changes: Vec<BlockChange>) {
+        self.change(|i| {
+            i.doc = doc;
+            i.changes = Some(changes);
+        });
     }
 
     /// The tasks of the document, through a desk of the test's own ([`Host::tasks`]).
@@ -470,6 +497,18 @@ impl Host for MemoryHost {
         if let Some(all) = &mut i.unfinished {
             all.retain(|o| o.place != *place);
         }
+        Ok(())
+    }
+
+    fn changes(&self) -> Option<Result<Vec<BlockChange>, String>> {
+        self.lock().changes.clone().map(Ok)
+    }
+
+    fn read_changes(&self, read: &[(String, String)]) -> Result<(), String> {
+        self.change(|i| {
+            let is = |c: &BlockChange| read.iter().any(|(b, v)| *b == c.block && *v == c.version);
+            i.changes.iter_mut().for_each(|all| all.retain(|c| !is(c)));
+        });
         Ok(())
     }
 

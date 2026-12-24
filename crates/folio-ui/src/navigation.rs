@@ -6,9 +6,10 @@
 
 use std::cell::{Cell, RefCell};
 
-use folio_core::{Document, Readiness, SuggestionStatus};
+use folio_core::{ChangeKind, Document, Readiness, SuggestionStatus};
 use rune::{El, ElementInfo, Key, KeyEvent, LiveRegion, ScrollPos, ScrollSource, Tx};
 
+use crate::changes::Gone;
 use crate::host::Host;
 use crate::look::Look;
 use crate::parts::block_key;
@@ -21,7 +22,7 @@ use crate::win::Window;
 pub(crate) const WIDE: f32 = 900.0;
 
 /// The room above a place the page scrolled to.
-const ABOVE: f32 = 12.0;
+pub(crate) const ABOVE: f32 = 12.0;
 
 /// What the host turned on, asked once.
 #[derive(Clone, Copy, Debug, Default)]
@@ -132,13 +133,16 @@ pub(crate) struct Entry {
     /// Under a section's title.
     pub inside: bool,
     pub waits: bool,
+    /// An answer the person has not looked at, or a block the document says is new.
     pub new: bool,
+    /// What the agent did to it, not read yet.
+    pub change: Option<ChangeKind>,
 }
 
 /// A place the window takes the person to: it can have the focus, but neither Tab nor a click
 /// gives it.
 pub(crate) fn place(s: &Window, e: El, look: Look) -> El {
-    if !s.nav.can.any() {
+    if !s.nav.can.any() && !s.changes.on {
         return e;
     }
     e.focusable(true)
@@ -150,7 +154,15 @@ pub(crate) fn place(s: &Window, e: El, look: Look) -> El {
 impl Window {
     pub(crate) fn entries(&self) -> Vec<Entry> {
         let d = &self.snap.document;
-        let mut out = Vec::new();
+        let gone = |g: &Gone, inside: bool| Entry {
+            target: Target::Gone(g.block.clone()),
+            words: self.gone_words(g),
+            inside,
+            waits: false,
+            new: false,
+            change: self.changes.kind(&g.block),
+        };
+        let mut out: Vec<Entry> = self.gone_alone().into_iter().map(|g| gone(g, false)).collect();
         for (sec, r) in groups(&d.blocks) {
             if let Some(sec) = sec {
                 out.push(Entry {
@@ -159,18 +171,22 @@ impl Window {
                     inside: false,
                     waits: false,
                     new: false,
+                    change: None,
                 });
             }
-            out.extend(d.blocks[r].iter().map(|b| {
+            for b in &d.blocks[r] {
+                out.extend(self.gone_at(&b.id, true).into_iter().map(|g| gone(g, sec.is_some())));
                 let mut mine = d.threads.iter().filter(|t| t.block() == b.id);
-                Entry {
+                out.push(Entry {
                     target: Target::Block(b.id.clone()),
                     words: entry_words(b, self.decision_parts()),
                     inside: sec.is_some(),
                     waits: self.snap.readiness.waiting.contains(&b.id),
-                    new: !b.seen || mine.any(|t| self.fresh(t)),
-                }
-            }));
+                    new: (!self.changes.on && !b.seen) || mine.any(|t| self.fresh(t)),
+                    change: self.changes.kind(&b.id),
+                });
+                out.extend(self.gone_at(&b.id, false).into_iter().map(|g| gone(g, sec.is_some())));
+            }
         }
         out
     }
@@ -222,7 +238,7 @@ impl Window {
         let top = page[1] + ABOVE;
         let below = |t: &Target| edges(t).is_some_and(|(_, bottom)| bottom > top);
         let shows = |t: &Target| below(t) && edges(t).is_some_and(|(y, _)| y < page[1] + page[3]);
-        let all = order(d);
+        let all = self.order();
         let place = |t: &Target| index(d, &all, t);
         let kept = self.nav.at.as_ref().filter(|a| !self.nav.scrolled || shows(&a.target));
         let next = match kept.and_then(|a| Some((place(&a.target)?, a.next))) {
@@ -241,8 +257,13 @@ impl Window {
 
     /// Takes the page and the focus to a place; panels over the text close.
     pub(crate) fn go(&mut self, target: Target, tx: &mut Tx) {
+        self.go_showing(target, None, tx);
+    }
+
+    /// [`Window::go`], with the line the page starts at when it is not the place's own first one.
+    pub(crate) fn go_showing(&mut self, target: Target, line: Option<String>, tx: &mut Tx) {
         let d = &self.snap.document;
-        let mut all = order(d);
+        let mut all = self.order();
         let Some(at) = index(d, &all, &target) else {
             return self.say(Notice::Gone, tx);
         };
@@ -256,7 +277,7 @@ impl Window {
         self.uncover();
         self.arrive(Some(target));
         tx.focus(focus, true);
-        tx.scroll_key_to(show, ABOVE);
+        tx.scroll_key_to(line.unwrap_or(show), ABOVE);
     }
 
     /// The person is at `target` now; a closed thread there unfolds, and stays closed.
@@ -372,6 +393,7 @@ impl Window {
 
     /// Closes the top panel and gives the focus back.
     pub(crate) fn close_panel(&mut self, tx: &mut Tx) -> bool {
+        self.changes.sight.act(tx);
         if let Some(back) = self.nav.help.take().or_else(|| self.nav.over.take()) {
             back.restore(tx);
         } else if self.nav.search.open.is_some() {
@@ -429,6 +451,7 @@ impl Window {
     pub(crate) fn scrolled(&mut self, pos: ScrollPos, tx: &mut Tx) {
         let end = pos.max[1] > 0.5 && pos.offset[1] >= pos.max[1] - 1.0;
         let by_hand = !matches!(pos.source, ScrollSource::None | ScrollSource::Programmatic);
+        self.changes.sight.moved(by_hand, tx);
         if end == self.nav.end && (!by_hand || self.nav.scrolled) {
             return tx.live_only();
         }
@@ -436,20 +459,20 @@ impl Window {
         self.nav.scrolled |= by_hand;
     }
 
-    /// A new snapshot came in place of `old`: a place that went gives way to the next one after it
+    /// A new snapshot came in place of `old`, whose places were `was`: a place that went gives way to the next one after it
     /// that is still there.
-    pub(crate) fn reload_nav(&mut self, old: &Document, old_lang: texts::Lang) {
-        if !self.nav.can.any() {
+    pub(crate) fn reload_nav(&mut self, old: &Document, was: &[Target], old_lang: texts::Lang) {
+        if !self.nav.can.any() && !self.changes.on {
             return;
         }
         let d = &self.snap.document;
-        let (was, now) = (order(old), order(d));
+        let now = self.order();
         if let Some(at) = self.nav.at.take() {
             self.nav.at = if let Some(i) = index(d, &now, &at.target) {
                 let target = now[i].clone();
                 Some(At { target, ..at })
             } else {
-                let from = index(old, &was, &at.target).map_or(was.len(), |i| i + 1);
+                let from = index(old, was, &at.target).map_or(was.len(), |i| i + 1);
                 let next = was[from..].iter().find(|t| index(d, &now, t).is_some());
                 next.map(|t| At {
                     target: t.clone(),

@@ -16,7 +16,7 @@ use serde_json::Value;
 
 pub use super::store::Fault;
 use super::store::{Paths, lock, write_atomic_by};
-use super::{HostError, Result};
+use super::{Result, unknown};
 
 /// The version of the file.
 const VERSION: u32 = 1;
@@ -162,11 +162,4 @@ impl Shelf {
         let go_on = |s| self.fault.as_ref().map_or(Ok(()), |f| f(s));
         Ok(write_atomic_by(&self.paths.unfinished(), &text, &go_on)?)
     }
-}
-
-fn unknown(path: &Path, why: &str) -> HostError {
-    HostError::Refused(format!(
-        "{} is not a file this folio can read ({why}); it stays as it is, move it away to go on",
-        path.display()
-    ))
 }

@@ -1,4 +1,4 @@
-//! Ops on blocks: write, revise, add, edit, seen (ported from CM's draft_apply.rs).
+//! Ops on blocks: write, revise, add, remove, edit, seen (ported from CM's draft_apply.rs).
 
 use std::collections::BTreeSet;
 
@@ -128,6 +128,40 @@ impl Changes {
                 content,
             },
         );
+        Ok(())
+    }
+
+    /// Nothing that points at the block may be left behind: neither a thread, open or closed,
+    /// nor a `depends_on`.
+    pub(super) fn remove(&mut self, id: &str, base: ContentVersion, by: Author) -> Result<()> {
+        let decided = self
+            .block_at(id, Some(base))?
+            .content
+            .decision()
+            .is_some_and(|d| d.confirmed());
+        if by != Author::Person && decided {
+            return Err(Error::refused(
+                "decision.person_decided",
+                "the person decided this; only they remove it",
+            ));
+        }
+        let d = &mut self.document;
+        if let Some(t) = d.threads.iter().find(|t| t.block() == id) {
+            return Err(Error::refused(
+                "remove.thread",
+                format!("block {id} has thread {}; its discussion would be lost", t.id),
+            ));
+        }
+        let needs = |b: &&Block| b.id != id && b.depends_on.iter().any(|x| x == id);
+        if let Some(b) = d.blocks.iter().find(needs) {
+            return Err(Error::refused(
+                "remove.depends_on",
+                format!("block {} depends on {id}; revise its depends_on first", b.id),
+            ));
+        }
+        d.blocks.retain(|b| b.id != id);
+        self.removed.push(id.to_string());
+        self.text_changed = true;
         Ok(())
     }
 

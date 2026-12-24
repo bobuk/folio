@@ -305,6 +305,10 @@ pub fn of_change(before: &Document, after: &Document, by: Author, at: i64) -> Ve
         }
         out.push(e);
     }
+    // A block taken out has no words any more: its event has only the id.
+    for b in before.blocks.iter().filter(|b| after.block(&b.id).is_none()) {
+        out.push(Event::new(EventKind::Edited, at).on_block(after, &b.id));
+    }
     if after.done() && !before.done() {
         let mut e = Event::new(EventKind::Done, at);
         e.result = Some(Box::new(after.outcome()));

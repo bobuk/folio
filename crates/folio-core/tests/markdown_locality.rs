@@ -189,7 +189,14 @@ fn tldr(_: &Document) -> Op {
     })
 }
 
-const CASES: [Case; 10] = [
+fn remove(d: &Document, id: &str) -> Op {
+    Op::agent(Kind::Remove {
+        block: id.into(),
+        base: version(d, id),
+    })
+}
+
+const CASES: [Case; 12] = [
     (answer, "{#t0001.1", Some("## План")),
     (ask, "## План", Some("### р1")),
     (pick, "## План", Some("- own:")),
@@ -200,6 +207,8 @@ const CASES: [Case; 10] = [
     (close, "{#t0001.1", Some("q> а почему")),
     (suggest, "{#t0001.1", Some("## План")),
     (tldr, "owner:", Some("---\n")),
+    (|d| remove(d, "p1"), "## План", Some("### р1")),
+    (|d| remove(d, "tail"), "## Tail", None),
 ];
 
 #[rstest]
@@ -207,7 +216,7 @@ fn every_op_rewrites_only_its_lines(
     #[values(false, true)] crlf: bool,
     #[values(false, true)] bom: bool,
     #[values(false, true)] final_newline: bool,
-    #[values(0, 1, 2, 3, 4, 5, 6, 7, 8, 9)] case: usize,
+    #[values(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11)] case: usize,
 ) {
     let src = variant(crlf, bom, final_newline);
     let parsed = parse(&src);
@@ -242,6 +251,23 @@ fn every_op_rewrites_only_its_lines(
     }
     assert_eq!(out.starts_with('\u{feff}'), bom);
     assert_eq!(canonical(&parse(&out).doc), canonical(&new));
+}
+
+#[test]
+fn a_block_added_beside_a_removed_one_takes_only_its_place() {
+    let parsed = parse(BASE);
+    let policy = Policy::standalone();
+    let doc = apply(&parsed.doc, add(&parsed.doc), &policy).unwrap().document;
+    let doc = apply(&doc, remove(&doc, "p1"), &policy).unwrap().document;
+    let out = parsed.write(&doc).unwrap();
+    assert_eq!(canonical(&parse(&out).doc), canonical(&doc));
+    let owned = lines(BASE, "а почему", Some("### р1"));
+    assert!(
+        changed(BASE, &out)
+            .iter()
+            .all(|c| owned.start <= c.start && c.end <= owned.end),
+        "{out}"
+    );
 }
 
 #[test]

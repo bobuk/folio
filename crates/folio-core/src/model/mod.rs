@@ -4,6 +4,7 @@
 
 mod anchor;
 mod block;
+mod change;
 mod decision;
 mod ids;
 mod instruction;
@@ -17,7 +18,8 @@ use serde::{Deserialize, Serialize};
 
 pub use anchor::{Anchor, CONTEXT_CHARS, Resolution, byte_range, char_range};
 pub use block::{Attrs, Block, Content, Section};
-pub use decision::{Decision, DecisionOption, WaitReason};
+pub use change::{BlockChange, Body, ChangeKind, Choice, Passage, Question, Reason};
+pub use decision::{Decision, DecisionOption, WaitReason, pair_options};
 pub use ids::{ID_SPACE, MessageId, OptionId, SuggestionId, ThreadId};
 pub use instruction::{Activation, InstructionState, MessageKind, Report, ReportOutcome};
 pub use part::{Part, PartKind, PartText};

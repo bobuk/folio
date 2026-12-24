@@ -13,7 +13,7 @@ use folio_core::{Author, Block, Document, Kind, Op};
 use super::events::{self, Event, EventKind};
 use super::status::{self, FRESH, Progress, Status, Work};
 use super::store::{self, Lock, Paths};
-use super::{HostError, Me, Result, apply_locked, owner, read};
+use super::{Because, HostError, Me, Result, apply_locked, owner, read};
 
 /// The cause of a `rewrite` mark folio did not see made (typed in the file). No block has it
 /// as an id; only a revision takes such a mark.
@@ -115,7 +115,7 @@ pub(super) struct Effect {
     by: Author,
     /// The block whose change marks the ones that depend on it.
     changed: Option<String>,
-    /// The block whose words the op writes anew.
+    /// The block whose words the op writes anew, or takes out.
     rewritten: Option<String>,
     /// The agent's call about one event or block.
     addressed: bool,
@@ -128,7 +128,7 @@ impl Effect {
             Kind::Pick { block, .. } | Kind::Own { block, .. } => (Some(block.clone()), None),
             Kind::Edit { block, .. } => (Some(block.clone()), Some(block.clone())),
             Kind::Accept { suggestion, .. } => (accepted(suggestion), accepted(suggestion)),
-            Kind::Revise { block, .. } => (None, Some(block.clone())),
+            Kind::Revise { block, .. } | Kind::Remove { block, .. } => (None, Some(block.clone())),
             _ => (None, None),
         };
         let kind = matches!(
@@ -136,6 +136,7 @@ impl Effect {
             Kind::Answer { .. }
                 | Kind::Suggest { .. }
                 | Kind::Revise { .. }
+                | Kind::Remove { .. }
                 | Kind::Settle { .. }
                 | Kind::Report { .. }
         );
@@ -186,7 +187,7 @@ impl Effect {
         }
         s.rewrites.retain(|id, _| after.block(id).is_some_and(|b| b.rewrite));
         if let Some(block) = &self.rewritten
-            && after.block(block).is_some_and(|b| !b.rewrite)
+            && after.block(block).is_none_or(|b| !b.rewrite)
         {
             for p in s.picks.values_mut() {
                 let Some(w) = p.work.as_mut().filter(|w| w.blocks.contains(block)) else {
@@ -309,7 +310,7 @@ fn complete(
             decision: block.to_string(),
             blocks: settled,
         });
-        apply_locked(held, file, op, now)?;
+        apply_locked(held, file, op, &Because::default(), now)?;
     }
     status::update(held, paths, |s| {
         s.rewrites.extend(kept);

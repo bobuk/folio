@@ -11,6 +11,7 @@
 pub mod binding;
 #[cfg(all(unix, feature = "window"))]
 pub mod call;
+pub mod changes;
 pub mod events;
 #[cfg(all(unix, feature = "window"))]
 pub mod launch;
@@ -36,6 +37,7 @@ use folio_core::{
     Author, Changes, ContentVersion, Document, InstructionState, Kind, MessageId, Op, Outcome, Policy, Readiness,
 };
 
+pub use changes::Because;
 pub use events::{Event, EventKind, Pending};
 pub use owner::Me;
 pub use reader::Reader;
@@ -165,6 +167,8 @@ pub struct Applied {
     pub conflict: Option<PathBuf>,
     /// Parts of folio's last version the file had lost.
     pub lost: Vec<String>,
+    /// Why the change is not kept for the person to see ([`changes`]); the file is written.
+    pub untracked: Option<String>,
 }
 
 fn core(doc: &Document, op: Op) -> Result<Changes> {
@@ -181,19 +185,30 @@ pub fn apply(file: &Path, op: Op, now: i64) -> Result<Applied> {
 
 /// [`apply`] for `me`: an op of an agent is refused while another one answers the document.
 pub fn apply_as(me: &Me, file: &Path, op: Op, now: i64) -> Result<Applied> {
+    apply_because(me, file, op, &Because::default(), now)
+}
+
+/// [`apply_as`] with the agent's reasons, which the window shows with the change. A reason that is
+/// not true in the document refuses the op.
+pub fn apply_because(me: &Me, file: &Path, op: Op, why: &Because, now: i64) -> Result<Applied> {
     let paths = Paths::of(file);
     let held = store::lock(&paths)?;
     owner::check(me, &paths, &read(file)?.doc, &op)?;
-    apply_locked(&held, file, op, now)
+    apply_locked(&held, file, op, why, now)
 }
 
-/// [`apply`] for a caller that holds the lock.
-fn apply_locked(held: &store::Lock, file: &Path, op: Op, now: i64) -> Result<Applied> {
+/// [`apply_because`] for a caller that holds the lock.
+fn apply_locked(held: &store::Lock, file: &Path, op: Op, why: &Because, now: i64) -> Result<Applied> {
     let paths = &Paths::of(file);
     let disk = writable(file, read(file)?)?;
     // Words of a part are checked in the file as it is now: in an older version they may be
-    // there and in the file gone, or their option may have no id there.
-    let on_part = matches!(op.kind, Kind::AskPart { .. } | Kind::ReanchorPart { .. });
+    // there and in the file gone, or their option may have no id there. So is a block to remove:
+    // by hand it may have got a thread, or another block that depends on it.
+    let on_disk = matches!(
+        op.kind,
+        Kind::AskPart { .. } | Kind::ReanchorPart { .. } | Kind::Remove { .. }
+    );
+    let by = changes::By::of(&op, why.find(&disk.doc, op.by)?);
     let base = std::fs::read_to_string(paths.base())
         .ok()
         .filter(|b| b != disk.source())
@@ -204,7 +219,7 @@ fn apply_locked(held: &store::Lock, file: &Path, op: Op, now: i64) -> Result<App
     let mut lost = Vec::new();
     let ours = base
         .as_ref()
-        .filter(|_| !on_part)
+        .filter(|_| !on_disk)
         .and_then(|b| folio_core::apply(&b.doc, op.clone(), &POLICY).ok());
     let (changes, doc) = match (base, ours) {
         (Some(b), Some(c)) => {
@@ -218,6 +233,8 @@ fn apply_locked(held: &store::Lock, file: &Path, op: Op, now: i64) -> Result<App
             if let (Some(what), Some(kept)) = (m.clashes.first(), &conflict) {
                 // What did not clash is written: a choice beside the clash still is an event.
                 let document = write_doc(paths, &disk, &m.doc)?;
+                // The clash is what the caller must hear, not a change that could not be kept.
+                let _ = changes::follow(held, paths, (&disk.doc, &document), &by);
                 effect.record(held, paths, (&disk.doc, &document), c.text_changed, now)?;
                 return Err(HostError::Clash {
                     what: what.clone(),
@@ -241,6 +258,7 @@ fn apply_locked(held: &store::Lock, file: &Path, op: Op, now: i64) -> Result<App
         }
     };
     let document = write_doc(paths, &disk, &doc)?;
+    let followed = changes::follow(held, paths, (&disk.doc, &document), &by);
     let events = effect.record(held, paths, (&disk.doc, &document), changes.text_changed, now)?;
     Ok(Applied {
         document,
@@ -248,6 +266,7 @@ fn apply_locked(held: &store::Lock, file: &Path, op: Op, now: i64) -> Result<App
         events,
         conflict,
         lost,
+        untracked: followed.err().map(|e| e.to_string()),
     })
 }
 
@@ -267,10 +286,11 @@ fn write_doc(paths: &Paths, disk: &Parsed, doc: &Document) -> Result<Document> {
 /// Writes new text over the file under its lock (`folio fmt`, `folio new`), as the base too.
 pub fn replace(file: &Path, text: &str) -> Result<()> {
     let paths = Paths::of(file);
-    let _lock = store::lock(&paths)?;
+    let held = store::lock(&paths)?;
+    let before = std::fs::read_to_string(&paths.file).ok().map(|t| parse(&t).doc);
     store::write_atomic(&paths.file, text)?;
     store::write_atomic(&paths.base(), text)?;
-    Ok(())
+    changes::replaced(&held, &paths, before.as_ref(), &parse(text).doc)
 }
 
 /// Every pending question and open instruction of the file.
@@ -352,6 +372,35 @@ pub fn working_as(me: &Me, file: &Path, to: &MessageId, note: Option<&str>, now:
         s.active = Some(now);
     })?;
     Ok(())
+}
+
+/// Option `option` of decision `block`: by its label, its id or its number from 1.
+pub fn option_index(doc: &Document, block: &str, option: &str) -> Result<usize> {
+    let d = doc
+        .block(block)
+        .ok_or_else(|| HostError::NotFound(format!("block {block} does not exist")))?
+        .content
+        .decision()
+        .ok_or_else(|| HostError::Refused(format!("block {block} is text, not a decision")))?;
+    let named = |o: &folio_core::DecisionOption| o.id.as_ref().is_some_and(|id| id.as_str() == option);
+    if let Some(i) = d.options.iter().position(|o| o.label == option) {
+        return Ok(i);
+    }
+    if let Some(i) = d.options.iter().position(named) {
+        return Ok(i);
+    }
+    match option.parse::<usize>() {
+        Ok(n) if (1..=d.options.len()).contains(&n) => Ok(n - 1),
+        _ => Err(HostError::NotFound(format!("block {block} has no option {option}"))),
+    }
+}
+
+/// One of folio's own files that this folio cannot read is never written over.
+fn unknown(path: &Path, why: &str) -> HostError {
+    HostError::Refused(format!(
+        "{} is not a file this folio can read ({why}); it stays as it is, move it away to go on",
+        path.display()
+    ))
 }
 
 /// Where the relative paths of a document start: the project it is in (the nearest folder up

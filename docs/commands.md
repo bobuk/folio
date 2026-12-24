@@ -17,6 +17,7 @@
 | `folio report FILE --to MSG --activation N [--not-performed] TEXT` | The agent says what it did about an instruction, or why it did not |
 | `folio suggest FILE --to MSG --base V TEXT` | The agent suggests new words for the quote |
 | `folio revise FILE BLOCK --base V TEXT` | The agent rewrites a block (a decision's body as the file has it) |
+| `folio remove FILE BLOCK --base V` | Takes a block out; refused while something points at it ([below](#what-the-agent-changed-and-why)) |
 | `folio add FILE BLOCK [--after B] [--decision] [--waits W] TEXT` | Adds a block |
 | `folio pick FILE BLOCK OPTION\|--own TEXT [--base V]` | Chooses an option (label or number) |
 | `folio accept\|reject FILE SUGGESTION` | The person decides a suggestion |
@@ -75,6 +76,39 @@ folio ask plan.md store --part reason --range 0..5 "Why?"
 
 Tab and ⇧Tab move between the buttons and rows, Enter and Space press them. A press on a line of
 what holds Done goes to its place.
+
+## What the agent changed, and why
+
+```sh
+folio revise plan.md steps --base <version> "1. Export the notes." --reason "The import comes later"
+folio revise plan.md steps --base <version> - --reason-decision store --reason-choice b
+folio add plan.md risks --after steps "Large files are slow." --reason-message t0002.1
+folio remove plan.md old --base <version> --reason-decision store --reason-choice b
+```
+
+- `folio remove` is refused, with nothing written, while the block has a thread, also a closed one, or while
+  another block has it in `depends_on` (exit 4, the message names them), when the version is not the current
+  one (exit 5), and to the agent when the person made that decision (exit 4). It looks at the file as
+  it is now, with what was edited by hand.
+- `revise`, `add` and `remove` take reasons. Each is what the agent says; folio never guesses one:
+
+| Flag | The reason | Refused when |
+|---|---|---|
+| `--reason-decision BLOCK --reason-choice OPTION\|own` | the answer of a decision: an option by its label, id or number, or the own answer | it is not the answer now (exit 5) |
+| `--reason-message MSG` | an instruction of the person | the message is not one (exit 4) |
+| `--reason TEXT` | a few words, 300 characters at most | it is blank or longer (exit 2) |
+
+- They may stand together. A block edited again keeps the different reasons it has, until the person
+  reads the change. `--as person` takes none.
+- The window marks what the agent changed since the person read it, also while it was closed: changed,
+  added and removed blocks, their number in the bar, and «Next» to go through them. An edit of the
+  person, a choice, an accepted suggestion and an edit by hand are no such changes.
+- A press on the mark shows the old words against the new ones with the reasons, and the change is read. It is
+  read also when its place was on the screen for a second in the active window, after the person pressed,
+  typed or scrolled. «Mark all read» reads all that the page shows.
+- folio keeps this in `.folio/` ([format.md](format.md#what-the-agent-changed)). When it cannot, the edit
+  is made all the same, and the command says on stderr that the window will not mark it.
+- No command prints the changes, and reading them changes nothing the agent sees.
 
 ## What the agent says about a choice
 

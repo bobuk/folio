@@ -1,7 +1,7 @@
 //! The op commands: each builds one folio op with its precondition and applies it to the
 //! file under its lock. On success they print what the op made, one per line: `message
 //! <id>`, `instruction <id> <activation> <state>`, `suggestion <id> <status>`, `thread <id>`,
-//! `block <id> <version>`.
+//! `block <id> <version>`, `removed <id>`.
 
 use std::io::Read;
 use std::path::Path;
@@ -12,9 +12,9 @@ use folio_core::{
     ReportOutcome, Resolution, SuggestionId, ThreadId,
 };
 
-use crate::cli::{Command, KindArg, Who};
+use crate::cli::{Command, KindArg, ReasonArgs, Who};
 use crate::commands::parts::Words;
-use crate::host::{self, HostError, Result, events};
+use crate::host::{self, Because, HostError, Result, events, option_index};
 
 /// The words of a text argument; `-` reads stdin. A trailing line break goes.
 pub fn text(arg: &str) -> Result<String> {
@@ -93,26 +93,6 @@ fn who(cli: Option<Who>, default: Author) -> Author {
         Some(Who::Person) => Author::Person,
         Some(Who::Agent) => Author::Agent,
         None => default,
-    }
-}
-
-pub fn option_index(doc: &Document, block: &str, option: &str) -> Result<usize> {
-    let d = doc
-        .block(block)
-        .ok_or_else(|| HostError::NotFound(format!("block {block} does not exist")))?
-        .content
-        .decision()
-        .ok_or_else(|| HostError::Refused(format!("block {block} is text, not a decision")))?;
-    let named = |o: &folio_core::DecisionOption| o.id.as_ref().is_some_and(|id| id.as_str() == option);
-    if let Some(i) = d.options.iter().position(|o| o.label == option) {
-        return Ok(i);
-    }
-    if let Some(i) = d.options.iter().position(named) {
-        return Ok(i);
-    }
-    match option.parse::<usize>() {
-        Ok(n) if (1..=d.options.len()).contains(&n) => Ok(n - 1),
-        _ => Err(HostError::NotFound(format!("block {block} has no option {option}"))),
     }
 }
 
@@ -260,6 +240,10 @@ pub fn op(cmd: &Command, doc: &Document, cli: Option<Who>, now: i64) -> Result<O
                 heading: heading.clone(),
             })
         }
+        Command::Remove { block, base, .. } => agent(Kind::Remove {
+            block: block.clone(),
+            base: version(base)?,
+        }),
         Command::Add {
             block,
             after,
@@ -351,10 +335,29 @@ pub fn op(cmd: &Command, doc: &Document, cli: Option<Who>, now: i64) -> Result<O
     }))
 }
 
+/// The reasons an op command gives; none for a command that takes none.
+pub fn because(cmd: &Command) -> Result<Because> {
+    let why = match cmd {
+        Command::Revise { why, .. } | Command::Add { why, .. } | Command::Remove { why, .. } => why,
+        _ => return Ok(Because::default()),
+    };
+    let ReasonArgs {
+        reason,
+        reason_message,
+        reason_decision,
+        reason_choice,
+    } = why;
+    Ok(Because {
+        decision: reason_decision.clone().zip(reason_choice.clone()),
+        message: reason_message.as_deref().map(message).transpose()?,
+        text: reason.clone(),
+    })
+}
+
 /// Applies an op command and prints what it made.
-pub fn run(file: &Path, op: Op, now: i64) -> Result<i32> {
+pub fn run(file: &Path, op: Op, why: &Because, now: i64) -> Result<i32> {
     let before = host::read(file)?.doc;
-    let a = host::apply_as(&host::Me::from_env(), file, op, now)?;
+    let a = host::apply_because(&host::Me::from_env(), file, op, why, now)?;
     for t in &a.document.threads {
         let old = before.thread(&t.id);
         if old.is_none() {
@@ -384,8 +387,14 @@ pub fn run(file: &Path, op: Op, now: i64) -> Result<i32> {
             println!("block {} {v}", b.id);
         }
     }
+    for id in &a.changes.removed {
+        println!("removed {id}");
+    }
     if a.document.done() && !before.done() {
         println!("done");
+    }
+    if let Some(why) = &a.untracked {
+        eprintln!("folio: the change is made, but the window will not mark it: {why}");
     }
     if let Some(c) = &a.conflict {
         eprintln!(

@@ -208,3 +208,52 @@ fn every_applied_op_grows_the_revision_by_one() {
     assert_eq!(d.revision, 3);
     assert!(apply(&d, edit("nope", "x"), &policy).is_err());
 }
+
+fn remove(doc: &Document, block: &str) -> Kind {
+    Kind::Remove {
+        block: block.into(),
+        base: version(doc, block),
+    }
+}
+
+#[test]
+fn a_block_is_removed_only_at_the_version_that_was_read() {
+    let policy = Policy::standalone();
+    let d = written(None, &policy);
+    let late = remove(&d, "p1");
+    let moved = ok(&d, edit("p1", "Mine."), &policy);
+    assert_eq!(
+        apply(&moved, Op::agent(late.clone()), &policy).unwrap_err().rule(),
+        "stale"
+    );
+    let c = apply(&d, Op::agent(late), &policy).unwrap();
+    assert_eq!(ids(&c.document), ["goal", "store"]);
+    assert_eq!((c.removed, c.text_changed), (vec!["p1".to_string()], true));
+}
+
+#[test]
+fn a_block_with_a_thread_or_a_dependent_is_not_removed() {
+    let policy = Policy::standalone();
+    let d = written(None, &policy);
+    let refused = |d: &Document, id: &str| apply(d, Op::agent(remove(d, id)), &policy).unwrap_err();
+    assert_eq!(refused(&d, "store").rule(), "remove.depends_on");
+    let asked = ok(&d, ask("p1", 0, 7, "why?"), &policy);
+    assert_eq!(refused(&asked, "p1").rule(), "remove.thread");
+    let closed = ok(&asked, Op::person(Kind::CloseThread { thread: t(1) }), &policy);
+    assert_eq!(
+        refused(&closed, "p1").rule(),
+        "remove.thread",
+        "a closed one is kept too"
+    );
+}
+
+#[test]
+fn only_the_person_removes_what_they_decided() {
+    let policy = Policy::standalone();
+    let d = written(None, &policy);
+    let d = ok(&d, Op::agent(remove(&d, "p1")), &policy);
+    let d = ok(&d, pick("store", 1), &policy);
+    let err = apply(&d, Op::agent(remove(&d, "store")), &policy).unwrap_err();
+    assert_eq!(err.rule(), "decision.person_decided");
+    assert_eq!(ids(&ok(&d, Op::person(remove(&d, "store")), &policy)), ["goal"]);
+}

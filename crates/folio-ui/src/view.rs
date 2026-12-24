@@ -10,7 +10,7 @@ use crate::navigation::place;
 use crate::places::{self, section_key};
 use crate::search::{self, Field};
 use crate::win::Window;
-use crate::{agent, blocks, call, composer, instructions, panels, status, tasks, unfinished};
+use crate::{agent, blocks, call, changes, composer, instructions, panels, status, tasks, unfinished};
 
 pub fn root(s: &Window, cx: &mut Cx<Window>) -> El {
     let look = Look::of(s, cx);
@@ -21,7 +21,9 @@ pub fn root(s: &Window, cx: &mut Cx<Window>) -> El {
     if let (Some(page), Some(footer)) = (tasks::page(s, look), tasks::footer(s, look)) {
         let window = col().w_full().h_full().child(bar(s, cx, look)).child(page);
         let window = window.children(agent::line(s, look)).child(footer);
-        return rune_kit::root(window, parts.overlay(s, look));
+        let root = rune_kit::root(window, parts.overlay(s, look));
+        s.changes.sight.away(cx.window_focused());
+        return watched(s, root);
     }
     // CM's Draft window: the text on the left, up to the look's width.
     let space = &look.page.space;
@@ -48,9 +50,12 @@ pub fn root(s: &Window, cx: &mut Cx<Window>) -> El {
         .fill(k.c.bg_base)
         .scroll(ScrollSpec::default())
         .child(text_row);
+    if s.nav.can.any() || s.changes.on {
+        page = page.on_scroll_offset_state(Window::scrolled);
+    }
     if s.nav.can.any() {
         // Always in a row, so the page keeps its scroll when the outline comes and goes.
-        page = page.min_w(0.0).h_full().on_scroll_offset_state(Window::scrolled);
+        page = page.min_w(0.0).h_full();
         page = row()
             .key("main")
             .w_full()
@@ -70,8 +75,25 @@ pub fn root(s: &Window, cx: &mut Cx<Window>) -> El {
         .child(footer(s, look));
     let mut layer: Vec<El> = composer::floating(s, look).into_iter().collect();
     layer.extend(panels::over(s, &entries, look, cx.window_size()));
-    layer.extend(parts.overlay(s, look));
-    rune_kit::root(window, layer)
+    let over = parts.overlay(s, look);
+    let covered = over.is_some() || s.nav.help.is_some() || (s.nav.over.is_some() && !s.nav.wide.get());
+    layer.extend(over);
+    let root = rune_kit::root(window, layer);
+    s.changes.sight.draw(cx.window_focused(), covered);
+    watched(s, root)
+}
+
+/// The window tells what the person does in it, where the host follows changes.
+fn watched(s: &Window, root: El) -> El {
+    if !s.changes.on {
+        return root;
+    }
+    root.on_window_focus(|s: &mut Window, on, tx: &mut Tx| s.changes.sight.focus(on, tx))
+        .on_any_press(|s: &mut Window, _, _, tx: &mut Tx| s.changes.sight.act(tx))
+        .on_key_preview(|s: &mut Window, _, tx: &mut Tx| {
+            s.changes.sight.act(tx);
+            false
+        })
 }
 
 /// The window's own bar under the traffic lights, as CM's Draft window: the text scrolls below
@@ -117,7 +139,8 @@ fn head(s: &Window, look: Look) -> El {
     }
     h = h
         .children(unfinished::error(s, look))
-        .children(unfinished::lost(s, look));
+        .children(unfinished::lost(s, look))
+        .children(changes::trouble(s, look));
     if let Some(t) = tldr(s, look) {
         h = h.child(t);
     }
@@ -143,7 +166,11 @@ fn head(s: &Window, look: Look) -> El {
             row().child(
                 Button::new(look.tf("seen_all", &[("n", &n.to_string())]))
                     .variant(ButtonVariant::Ghost)
-                    .on_press(|s: &mut Window| s.look_all())
+                    .on_press(|s: &mut Window, tx: &mut Tx| {
+                        // A press of assistive technology comes with no pointer.
+                        s.changes.sight.act(tx);
+                        s.look_all();
+                    })
                     .build(k)
                     .key("seen-all"),
             ),
@@ -206,9 +233,16 @@ fn document(s: &Window, look: Look) -> El {
         .selection_group(true)
         .on_selection_change(composer::take_selection);
     let d = &s.snap.document;
+    let gone = |all: Vec<&changes::Gone>| all.into_iter().map(|g| changes::gone(s, g, look)).collect::<Vec<_>>();
+    doc = doc.children(gone(s.gone_alone()));
     for (sec, range) in places::groups(&d.blocks) {
         let first = range.start;
-        let blocks = d.blocks[range].iter().map(|b| blocks::block(s, b, look));
+        let blocks = d.blocks[range].iter().flat_map(|b| {
+            let mut all = gone(s.gone_at(&b.id, true));
+            all.push(blocks::block(s, b, look));
+            all.extend(gone(s.gone_at(&b.id, false)));
+            all
+        });
         let Some(sec) = sec else {
             doc = doc.children(blocks);
             continue;
@@ -217,7 +251,7 @@ fn document(s: &Window, look: Look) -> El {
         let mut title = text(look.tr(section_words(sec)))
             .font(look.page.text.section)
             .color(k.c.text_strong);
-        if s.nav.can.any() {
+        if s.nav.can.any() || s.changes.on {
             title = place(s, title.key(format!("{key}-title")), look);
         }
         doc = doc.child(

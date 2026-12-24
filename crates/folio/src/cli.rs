@@ -59,6 +59,25 @@ pub enum KindArg {
     Instruction,
 }
 
+/// Why the agent changes a block. The window shows it with the change until the person has read
+/// it; the document does not keep it. folio never guesses a reason.
+#[derive(clap::Args, Clone, Debug, Default, PartialEq, Eq)]
+pub struct ReasonArgs {
+    /// Why, in a few words (at most 300 characters).
+    #[arg(long, value_name = "TEXT")]
+    pub reason: Option<String>,
+    /// The person's instruction that asked for it, by its message id.
+    #[arg(long, value_name = "MSG")]
+    pub reason_message: Option<String>,
+    /// The decision whose answer asks for it.
+    #[arg(long, value_name = "BLOCK", requires = "reason_choice")]
+    pub reason_decision: Option<String>,
+    /// That answer: the chosen option by its label, id or number, or `own` for an own answer.
+    /// Refused when it is not the answer of the decision now.
+    #[arg(long, value_name = "OPTION", requires = "reason_decision")]
+    pub reason_choice: Option<String>,
+}
+
 /// A text argument: the words, or `-` for stdin.
 pub type Text = String;
 
@@ -190,7 +209,20 @@ pub enum Command {
         /// Blocks it depends on, comma separated.
         #[arg(long)]
         depends_on: Option<String>,
+        #[command(flatten)]
+        why: ReasonArgs,
         text: Text,
+    },
+    /// Take out a block read at version BASE. Refused while it has a thread, open or closed, or
+    /// another block depends on it, and to the agent when the person decided it.
+    Remove {
+        file: PathBuf,
+        block: String,
+        /// The block's content version, from `show`.
+        #[arg(long)]
+        base: String,
+        #[command(flatten)]
+        why: ReasonArgs,
     },
     /// Add a block; TEXT is its body as the file has it.
     Add {
@@ -214,6 +246,8 @@ pub enum Command {
         product: bool,
         #[arg(long)]
         depends_on: Option<String>,
+        #[command(flatten)]
+        why: ReasonArgs,
         text: Text,
     },
     /// Choose an option of a decision (its label or number), or write an own answer.

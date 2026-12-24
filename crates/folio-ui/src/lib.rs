@@ -19,6 +19,7 @@ mod agent;
 pub mod anchor;
 mod blocks;
 pub mod call;
+pub mod changes;
 mod composer;
 mod decision;
 pub mod edit;
@@ -89,6 +90,7 @@ pub fn spec() -> AppSpec<Window> {
 /// ([`composer::on_key`]) and the panels'; ⌘W closes, ⌘D is Done (only when nothing holds it; else
 /// it leads to what does, where the host has that). Esc closes the question about calling the agent.
 pub fn on_key(s: &mut Window, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    s.changes.sight.act(tx);
     if s.parts().on_key(s, ev, tx) {
         return true;
     }

@@ -275,11 +275,9 @@ fn marks(s: &Window, b: &Block, dec: &Decision, at: &Drawn, src: &str, look: Loo
     };
     let paint = |alpha: f32| Highlight::new().bg(look.accent.alpha(alpha)).radius(3.0);
     let threads = s.snap.document.threads.iter();
-    let mut out: Vec<_> = threads
-        .filter(|t| t.block() == b.id && !t.closed())
-        .filter_map(|t| found(&t.anchor))
-        .map(|r| (vec![r], paint(0.12)))
-        .collect();
+    let mut out = s.changed_words(&b.id, Some(at));
+    let open = threads.filter(|t| t.block() == b.id && !t.closed());
+    out.extend(open.filter_map(|t| found(&t.anchor)).map(|r| (vec![r], paint(0.12))));
     let written = s.composer.as_ref().filter(|c| c.block == b.id);
     if let Some(words) = written.and_then(|c| c.words.as_ref())
         && let Ok((option, a)) = words.find(b)

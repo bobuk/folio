@@ -3,7 +3,8 @@
 use folio_core::markdown::locate;
 use folio_core::{CharRange, Document, PartKind, PartRange, Resolution};
 
-use super::ops::{char_range, option_index, usage};
+use super::ops::{char_range, usage};
+use crate::host::option_index;
 use crate::host::{HostError, Result};
 
 /// How the words are given: `--quote` or `--range`.

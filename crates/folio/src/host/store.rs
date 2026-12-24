@@ -1,6 +1,7 @@
 //! Files of the file host (SPEC §4): the document, its lock `<file>.lock`, and the folder
 //! `.folio/` next to it with `<name>.base`, `<name>.events`, `<name>.status.json`, conflict
-//! files, `<file>.unfinished.json` and `<file>.tasks.json`. Every write is a temp file, fsync, rename.
+//! files, `<file>.unfinished.json`, `<file>.changes.json` and `<file>.tasks.json`. Every write is a
+//! temp file, fsync, rename.
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
@@ -57,6 +58,11 @@ impl Paths {
     /// `plan.md` and `plan.txt` never share it.
     pub fn unfinished(&self) -> PathBuf {
         self.whole(".unfinished.json")
+    }
+
+    /// What the agent changed since the person read it; by the file's whole name too.
+    pub fn changes(&self) -> PathBuf {
+        self.whole(".changes.json")
     }
 
     fn whole(&self, suffix: &str) -> PathBuf {

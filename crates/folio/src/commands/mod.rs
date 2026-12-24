@@ -88,7 +88,7 @@ pub fn run(cli: &Cli) -> Result<i32> {
             let file = file_of(cmd);
             let doc = host::read(file)?.doc;
             let op = ops::op(cmd, &doc, cli.who, now)?.expect("an op command");
-            ops::run(file, op, now)
+            ops::run(file, op, &ops::because(cmd)?, now)
         }
     }
 }
@@ -206,6 +206,7 @@ fn file_of(cmd: &Command) -> &Path {
         | Command::Suggest { file, .. }
         | Command::Revise { file, .. }
         | Command::Add { file, .. }
+        | Command::Remove { file, .. }
         | Command::Pick { file, .. }
         | Command::Accept { file, .. }
         | Command::Reject { file, .. }

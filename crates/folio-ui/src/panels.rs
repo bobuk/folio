@@ -6,6 +6,7 @@
 use rune::{Cx, El, Icon, KeyEvent, Tx, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant};
 
+use crate::changes;
 use crate::icons;
 use crate::look::{Look, field};
 use crate::navigation::{Can, Entry, WIDE};
@@ -19,7 +20,7 @@ const EDGE: f32 = 8.0;
 const READING: f32 = 32.0;
 
 /// A control of the panels: Tab reaches it, Enter and Space press it, and the focus shows.
-fn control(e: El, look: Look) -> El {
+pub(crate) fn control(e: El, look: Look) -> El {
     e.focusable(true)
         .tab_always(true)
         .press_on_return()
@@ -51,7 +52,7 @@ pub(crate) fn tools(s: &Window, look: Look) -> (Option<El>, Vec<El>) {
             |s: &mut Window, tx: &mut Tx| s.toggle_outline(tx),
         )
     });
-    let mut right = Vec::new();
+    let mut right: Vec<El> = changes::next_button(s, look).into_iter().collect();
     if can.attention {
         let n = s.attention().len();
         let next = Button::new(look.tf("next", &[("n", &n.to_string())]))
@@ -99,7 +100,7 @@ pub(crate) fn track(s: &Window, cx: &mut Cx<Window>) -> Vec<Entry> {
     let above = |e: &Entry| cx.window_layout_with(&place_key(d, &e.target), move |r| r[1] <= line) == Some(true);
     let scrolled = entries.iter().rposition(above);
     let came = s.came_to().and_then(|t| match t {
-        Target::Section(..) => entries.iter().position(|e| &e.target == t),
+        Target::Section(..) | Target::Gone(_) => entries.iter().position(|e| &e.target == t),
         t => {
             let block = Target::Block(block_of(d, t)?);
             entries.iter().position(|e| e.target == block)
@@ -139,10 +140,10 @@ fn entry(s: &Window, e: &Entry, on: bool, look: Look) -> El {
     let id = s.row_key(&e.target);
     let title = matches!(e.target, Target::Section(..));
     let mut label = e.words.clone();
-    for (is, key) in [(e.waits, "row_waits"), (e.new, "row_new")] {
-        if is {
-            label = format!("{label}, {}", look.tr(key));
-        }
+    let changed = e.change.map(changes::row_words);
+    let said = [e.waits.then_some("row_waits"), changed, e.new.then_some("row_new")];
+    for key in said.into_iter().flatten() {
+        label = format!("{label}, {}", look.tr(key));
     }
     let mut r = row()
         .key(id.clone())
@@ -166,6 +167,9 @@ fn entry(s: &Window, e: &Entry, on: bool, look: Look) -> El {
         );
     if e.waits {
         r = r.child(icons::ic(&icons::WARN, 12.0, look.holds).key(format!("{id}-waits")));
+    }
+    if let Some(kind) = e.change {
+        r = r.child(changes::sign(kind, look).key(format!("{id}-change")));
     }
     if e.new {
         let dot = el().size(7.0, 7.0).radius(4.0).fill(look.accent);

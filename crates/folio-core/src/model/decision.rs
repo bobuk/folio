@@ -117,6 +117,43 @@ impl Decision {
     }
 }
 
+/// The options `was` of a decision beside the ones it has `now`, in the order of now, a gone one
+/// after what stood before it: `(then, now)`. An option is the same one by its id, else by its
+/// label, else by its text, else when it stands in the place of one that went.
+pub fn pair_options(was: &[DecisionOption], now: &[DecisionOption]) -> Vec<(Option<usize>, Option<usize>)> {
+    type Same = fn(&DecisionOption, &DecisionOption) -> bool;
+    let rules: [Same; 3] = [
+        |a, b| a.id.is_some() && a.id == b.id,
+        |a, b| a.label == b.label,
+        |a, b| !a.text.trim().is_empty() && a.text == b.text,
+    ];
+    let mut then: Vec<Option<usize>> = vec![None; now.len()];
+    let other = |i: usize, j: usize| was[i].id.is_some() && now[j].id.is_some() && was[i].id != now[j].id;
+    let free = |then: &[Option<usize>], i: usize, j: usize| !then.contains(&Some(i)) && !other(i, j);
+    for same in rules {
+        for j in 0..now.len() {
+            if then[j].is_none() {
+                then[j] = (0..was.len()).find(|&i| free(&then, i, j) && same(&was[i], &now[j]));
+            }
+        }
+    }
+    for j in 0..now.len() {
+        let place = match j.checked_sub(1) {
+            None => Some(0),
+            Some(before) => then[before].map(|i| i + 1),
+        };
+        if then[j].is_none() {
+            then[j] = place.filter(|&i| i < was.len() && free(&then, i, j));
+        }
+    }
+    let mut out: Vec<_> = then.iter().enumerate().map(|(j, i)| (*i, Some(j))).collect();
+    for i in (0..was.len()).filter(|i| !then.contains(&Some(*i))) {
+        let after = i.checked_sub(1).and_then(|i| out.iter().position(|p| p.0 == Some(i)));
+        out.insert(after.map_or(0, |at| at + 1), (Some(i), None));
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use rstest::rstest;
@@ -188,5 +225,34 @@ mod tests {
         let mut d = decision(Some(0), None);
         d.own = Some("Mine.".into());
         assert_eq!(d.text(), "Mine.");
+    }
+
+    /// Options from `label:text`, or `1label:text` with id 1.
+    fn options(all: &[&str]) -> Vec<DecisionOption> {
+        let option = |o: &&str| {
+            let id = o.chars().next().and_then(|c| c.to_digit(10));
+            let (label, text) = o[usize::from(id.is_some())..].split_once(':').unwrap();
+            DecisionOption {
+                id: id.and_then(OptionId::from_number),
+                label: label.into(),
+                text: text.into(),
+            }
+        };
+        all.iter().map(option).collect()
+    }
+
+    type Pairs = &'static [(Option<usize>, Option<usize>)];
+
+    #[rstest]
+    #[case::moved(&["a:x", "b:y"], &["b:y", "a:x"], &[(Some(1), Some(0)), (Some(0), Some(1))])]
+    #[case::replaced(&["a:x", "b:y"], &["a:x", "c:z"], &[(Some(0), Some(0)), (Some(1), Some(1))])]
+    #[case::gone_and_added(
+        &["a:x", "b:y", "c:z"], &["a:x", "c:z", "d:w"],
+        &[(Some(0), Some(0)), (Some(1), None), (Some(2), Some(1)), (None, Some(2))]
+    )]
+    #[case::by_id(&["1a:x", "b:y"], &["b:y", "1q:z"], &[(Some(1), Some(0)), (Some(0), Some(1))])]
+    #[case::another_id(&["1a:x", "b:y"], &["2a:x", "b:y"], &[(Some(0), None), (None, Some(0)), (Some(1), Some(1))])]
+    fn options_are_followed_by_what_names_them(#[case] was: &[&str], #[case] now: &[&str], #[case] want: Pairs) {
+        assert_eq!(pair_options(&options(was), &options(now)), want);
     }
 }

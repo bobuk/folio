@@ -52,6 +52,27 @@ pub static DOWN: Icon = Icon {
     body: r#"<path d="M4 6l4 4 4-4" stroke="currentColor" stroke-width="1.55" fill="none" stroke-linecap="round" stroke-linejoin="round"/>"#,
 };
 
+/// A block with other words.
+pub static CHANGED: Icon = Icon {
+    name: "folio-changed",
+    view: 16.0,
+    body: r#"<path d="M3 13h2.6l7-7L10 3.4l-7 7zM8.6 4.8l2.6 2.6" stroke="currentColor" stroke-width="1.55" fill="none" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+
+/// A new block.
+pub static ADDED: Icon = Icon {
+    name: "folio-added",
+    view: 16.0,
+    body: r#"<path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.55" fill="none" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+
+/// A block that is gone.
+pub static REMOVED: Icon = Icon {
+    name: "folio-removed",
+    view: 16.0,
+    body: r#"<path d="M3 8h10" stroke="currentColor" stroke-width="1.55" fill="none" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+
 /// Closes a panel.
 pub static CLOSE: Icon = Icon {
     name: "folio-close",

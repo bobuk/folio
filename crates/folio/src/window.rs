@@ -4,7 +4,7 @@
 //! from CM's prefs file (read only) and watches that file too, so the window restyles when the
 //! person picks another theme in CM's Settings. A `path:line` in the words opens from the
 //! project the file is in ([`files_root`]). What the person typed and did not send it keeps in
-//! `.folio/` ([`Shelf`]).
+//! `.folio/` ([`Shelf`]), and what the agent changed since they read it ([`changes`]).
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use std::time::SystemTime;
 
-use folio_core::{Changes, Document, Error, MessageId, Op};
+use folio_core::{BlockChange, Changes, Document, Error, MessageId, Op};
 use folio_look::Saved;
 use folio_ui::{AgentStatus, Host, Notify, PickWork, Place, Rewriting, Snapshot, TaskDesk, Unfinished, Working};
 #[cfg(unix)]
@@ -27,7 +27,7 @@ use crate::host::call::Calls;
 pub use crate::host::files_root;
 use crate::host::tasks::desk::WindowDesk;
 use crate::host::unfinished::Shelf;
-use crate::host::{self, Event, HostError, Paths, events, picks, status};
+use crate::host::{self, Event, HostError, Paths, changes, events, picks, status};
 
 /// One Markdown file as the window's document.
 pub struct FileHost {
@@ -239,6 +239,16 @@ impl Host for FileHost {
 
     fn discard_unfinished(&self, place: &Place) -> Result<(), String> {
         self.shelf.discard(place).map_err(|e| e.to_string())
+    }
+
+    fn changes(&self) -> Option<Result<Vec<BlockChange>, String>> {
+        Some(changes::list(&self.path).map_err(|e| e.to_string()))
+    }
+
+    fn read_changes(&self, read: &[(String, String)]) -> Result<(), String> {
+        let out = changes::acknowledge(&self.path, read);
+        FileHost::tell(&self.watchers);
+        out.map_err(|e| e.to_string())
     }
 
     #[cfg(unix)]
