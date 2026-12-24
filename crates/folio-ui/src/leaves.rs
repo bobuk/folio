@@ -73,7 +73,7 @@ pub struct Drawn {
 #[derive(Default)]
 struct Para {
     words: bool,
-    /// Links and emphasis open now.
+    /// Links, emphasis and images that are not blocks of their own, open now.
     styles: usize,
 }
 
@@ -155,7 +155,7 @@ pub fn drawn(src: &str) -> Drawn {
                 | Event::SoftBreak
                 | Event::HardBreak
                 | Event::Start(Tag::Emphasis | Tag::Strong | Tag::Strikethrough | Tag::Link { .. } | Tag::Image { .. })
-                | Event::End(TagEnd::Emphasis | TagEnd::Strong | TagEnd::Strikethrough | TagEnd::Link)
+                | Event::End(TagEnd::Emphasis | TagEnd::Strong | TagEnd::Strikethrough | TagEnd::Link | TagEnd::Image)
         );
         if inline && top.holds == Holds::Blocks {
             let p = para.get_or_insert_default();
@@ -179,9 +179,7 @@ pub fn drawn(src: &str) -> Drawn {
             continue;
         }
         // Any other event ends the words before it.
-        if !matches!(event, Event::TaskListMarker(_) | Event::End(TagEnd::Image))
-            && para.take().is_some_and(|p| p.words)
-        {
+        if !matches!(event, Event::TaskListMarker(_)) && para.take().is_some_and(|p| p.words) {
             out.places.push(top.child("b"));
         }
         match event {
@@ -311,6 +309,23 @@ mod tests {
         assert_eq!(d.pictures[2].address, "d.png");
     }
 
+    #[rstest]
+    #[case::in_a_link("[![badge](a.png)](url) ![pic](b.png) after")]
+    #[case::in_emphasis("**![icon](a.png)** ![pic](b.png) after")]
+    #[case::with_no_address("![empty]() ![pic](b.png) after")]
+    fn an_image_after_one_that_is_not_a_block_is_a_block(#[case] src: &str) {
+        let d = drawn(src);
+        let refs: Vec<_> = d.pictures.iter().map(|p| &src[p.range.clone()]).collect();
+        assert_eq!(refs, ["![pic](b.png)"]);
+        assert_eq!(d.pictures[0].address, "b.png");
+        let rendered = Rendered::new(src);
+        let texts: Vec<_> = rendered.texts().map(str::trim).collect();
+        assert_eq!(d.places.len(), texts.len());
+        // The words before the picture, its own, and the words after it.
+        assert_eq!(number(src, "b2", texts.len()), Some(2));
+        assert_eq!(texts[1..], ["pic", "after"]);
+    }
+
     #[test]
     fn a_fence_is_known_with_its_marks_also_in_a_list() {
         let src = "```rust\nlet a;\n```\n\n- item\n\n  ~~~\n  плюс\n    two\n  ~~~\n\n```diff\n+a\n```\n\n    indented\n\n```mermaid\ngraph TD\n```";
@@ -335,12 +350,13 @@ mod tests {
         /// Every mix of the things a block may have draws as many texts as it has places, so a
         /// selected text is always found by its place.
         #[test]
-        fn each_drawn_text_has_a_place(parts in proptest::collection::vec(0usize..14, 1..7)) {
-            const PARTS: [&str; 14] = [
+        fn each_drawn_text_has_a_place(parts in proptest::collection::vec(0usize..17, 1..7)) {
+            const PARTS: [&str; 17] = [
                 "word", "word ![pic](a.png) word", "![pic](a.png)", "![](a.png)", "a [![x](b.png)](c) d",
                 "- one\n- ![pic](a.png) two\n- three\n\n  four", "```rust\nfn a() {}\n```", "> quote\n>\n> ![pic](q.png)",
                 "| a | ![c](d.png) |\n|---|---|\n| word | x |", "# head ![pic](a.png)", "---", "1. **bold**\n   - `code`",
                 "a\\\n![pic](a.png)\nb", "- [ ] task\n- [x] ![pic](a.png)",
+                "[![x](b.png)](c) ![pic](a.png) d", "**![x](b.png)** ![pic](a.png) d", "![x]() ![pic](a.png) d",
             ];
             let src = parts.iter().map(|&i| PARTS[i]).collect::<Vec<_>>().join("\n\n");
             proptest::prop_assert_eq!(drawn(&src).places.len(), Rendered::new(&src).texts().count(), "{}", src);
