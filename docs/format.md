@@ -49,7 +49,9 @@ q> How many is that?
   number), `- own: …` the person's own answer, the text after the list the reason.
 - The question, an option's text, the own answer and the reason are Markdown and may have many
   lines. What is indented under an option or `own:` is its text: nested lists, paragraphs after a
-  blank line, tables, code. A nested task item is no option. The braces of an option stand at the
+  blank line, tables, code. A nested task item is no option. Blank lines between
+  the options are fine. The list ends at `- own:`: keep that line when the reason starts with a task
+  item, or the item may be read as an option. The braces of an option stand at the
   end of its first line.
 - A question on words of a decision names their part in its first id line: `part=question`,
   `option_label`, `option_text`, `own` or `reason`; `ctx` and `at` count in that part. The two parts

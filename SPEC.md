@@ -198,7 +198,12 @@ a> Потому что так им можно пользоваться и вне
   such a file reads with the own answer, and the next choice takes the old mark away. Attributes: `waits=…`, `by=person@<content_version>` or `by=agent`, `.product`.
 - **Parts of more than one line**: what is indented under an option or `own:` is its text (nested lists,
   paragraphs after a blank line, tables, code); a nested task item is no option. The question is what stands
-  before the first option, the reason what stands after the list. `{rec}`, `{label=…}` and the option's id
+  before the first option, the reason what stands after the list. Blank lines (or a thread) between the options
+  end no list: it goes on to the next box while it is loose (a blank line inside or between its items), has one
+  item, or has its `- own:` still ahead, and always ends at `- own:`. A list of plain
+  bullets before the first box is the question's. After a tight list with no `- own:` a task
+  list is the reason, as in older files; a write that puts such a reason after a list with no own line adds
+  `- own:` before it. `{rec}`, `{label=…}` and the option's id
   stand in one brace at the end of the option's first line: `{rec #o0001}`.
 - **Part anchors**: the first id line of a thread has `part=` (`question`, `option_label`, `option_text`,
   `own`, `reason`) and, for the two of an option, `option=o0001`; `ctx` and `at` count in that part. A question

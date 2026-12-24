@@ -53,7 +53,7 @@ folio check plan.md
 - A decision is a heading with `.decision` and a task list of 2 to 6 options. Mark your
   recommendation with `{rec}`.
 - The question, each option, the own answer and the reason are Markdown: use lists, tables and code
-  where they help. Indent what belongs to an option under it.
+  where they help. Indent what belongs to an option under it, and keep `- own:` after the last option.
 - Keep `{#o0001}` at the end of an option's first line when you rewrite a decision: the person's
   questions hold on to it. Do not write such ids yourself.
 - Decide yourself what can be undone and stays in the task's scope:

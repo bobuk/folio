@@ -106,6 +106,29 @@ fn end_of(lines: &[BodyLine], from: usize, h: &Head) -> usize {
     last
 }
 
+/// Only items with a box stand between the one at `at` and an `own:` line.
+fn own_ahead(lines: &[BodyLine], mut at: usize) -> bool {
+    while let Some(h) = lines.get(at).and_then(head) {
+        if h.own() {
+            return true;
+        }
+        if h.checked.is_none() {
+            return false;
+        }
+        at = end_of(lines, at, &h) + 1;
+        while lines.get(at).is_some_and(|l| l.text.trim().is_empty()) {
+            at += 1;
+        }
+    }
+    false
+}
+
+/// `text` starts with an item that a list with no `own:` before it could take for its own.
+pub fn joins_the_list(text: &str) -> bool {
+    let text = text.split('\n').next().unwrap_or_default();
+    head(&BodyLine { text, code: false }).is_some_and(|h| h.own() || h.checked.is_some())
+}
+
 /// The items of the list whose first item is at `from`, and whether it is a decision's list:
 /// it has a box or `own:`.
 fn run<'a>(lines: &[BodyLine<'a>], from: usize) -> (Vec<Item<'a>>, bool) {
@@ -125,14 +148,19 @@ fn run<'a>(lines: &[BodyLine<'a>], from: usize) -> (Vec<Item<'a>>, bool) {
         let Some(next) = (last + 1..lines.len()).find(|&i| !lines[i].text.trim().is_empty()) else {
             break;
         };
-        // Over a blank line the list goes on only to a box or `own:`, and only where it was
-        // not whole yet: a list after it is the reason, as in older files.
+        // Over a blank line the list goes on only to `own:` or a box, and to a box only where
+        // the list is loose, not whole yet or has its `own:` still ahead: a task list after a
+        // tight list is the reason, as in older files. Plain items before the first box are a
+        // list of the question.
         if next > last + 1 {
-            let goes_on =
-                head(&lines[next]).is_some_and(|n| n.own() || (n.checked.is_some() && (loose || items.len() < 2)));
+            let goes_on = head(&lines[next]).is_some_and(|n| {
+                let whole = !loose && items.len() > 1 && !own_ahead(lines, next);
+                n.own() || (n.checked.is_some() && marked && !whole)
+            });
             if own || !goes_on {
                 break;
             }
+            loose = true;
         }
         at = next;
     }
@@ -172,8 +200,16 @@ mod tests {
     #[case("- [ ] a\n\n  second\n\n  third\n- [ ] b", &[(0, 4), (5, 5)])]
     #[case("- [ ] a\n\n  second\n\n- [ ] b\n\nreason", &[(0, 2), (4, 4)])]
     #[case("- [ ] a\n- [ ] b\n\n- [ ] of the reason", &[(0, 0), (1, 1)])]
+    #[case("- [ ] a\n\n- [ ] b\n\n- [ ] c\n\n- own:\n\n- [ ] of the reason", &[(0, 0), (2, 2), (4, 4), (6, 6)])]
+    #[case("- [ ] a\n  - in a\n\n- [ ] b\n  - in b\n\n- [ ] c\n\nreason", &[(0, 1), (3, 4), (6, 6)])]
+    #[case("- [ ] a\n- [ ] b\n\n- [ ] c\n- [x] own: d", &[(0, 0), (1, 1), (3, 3), (4, 4)])]
+    #[case("- [ ] a\n- [ ] b\n\n- [ ] of the reason\n\nwords\n\n- own: d", &[(0, 0), (1, 1)])]
+    #[case("- [ ] a\n\n- [ ] b\n\n- of the reason", &[(0, 0), (2, 2)])]
     #[case("- [ ] a\n- [ ] b\n- own:\n\n  indented reason", &[(0, 0), (1, 1), (2, 2)])]
     #[case("- of the\n- question\n\n- [ ] a\n- [ ] b", &[(3, 3), (4, 4)])]
+    #[case("- of the\n- question\n\n- [ ] a\n- [ ] b\n- own:", &[(3, 3), (4, 4), (5, 5)])]
+    #[case("- of the question\n\n- [ ] a\n\n- [ ] b\n\n- own:", &[(2, 2), (4, 4), (6, 6)])]
+    #[case("- of the\n\n  question\n- too\n\n- [ ] a\n- [ ] b", &[(5, 5), (6, 6)])]
     #[case(" - [ ] a\n - [ ] b\n   - in b", &[(0, 0), (1, 2)])]
     #[case("- [ ] a\n\t- in a\n- [ ] b", &[(0, 1), (2, 2)])]
     fn lines_indented_under_an_item_are_inside_it(#[case] body: &str, #[case] want: &[Lines]) {

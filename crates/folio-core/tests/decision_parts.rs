@@ -4,6 +4,8 @@
 mod common;
 #[path = "decision_parts/file.rs"]
 mod file;
+#[path = "decision_parts/loose.rs"]
+mod loose;
 #[path = "decision_parts/multiline.rs"]
 mod multiline;
 

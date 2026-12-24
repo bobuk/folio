@@ -77,6 +77,8 @@
   chose; the result names the `part` too. New: `folio ask FILE BLOCK --part PART [--option O]`.
 - Options, `own:`, the question and the reason keep all their lines: nested lists, blank lines,
   tables. Before, an option ended at a blank line, and a nested task item was an option.
+- Blank lines between the options, or a thread there, no longer end the list: the third option and the ones
+  after it, and `- own:`, stay in the decision.
 - folio-core: `PartKind`, `Part`, `OptionId`, `Anchor::part`, `DecisionOption::id`, `Block::resolve`, ops
   `AskPart` and `ReanchorPart`. folio-ui: `Host::decision_parts` (off by default: a host that says
   nothing has the page it had), `MemoryHost::with_decision_parts`. folio-cm refuses to convert a

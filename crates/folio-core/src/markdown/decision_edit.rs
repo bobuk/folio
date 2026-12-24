@@ -8,6 +8,7 @@ use super::Seg;
 use super::attrs::AttrList;
 use super::decision::{self, Layout, Lines};
 use super::lines::Line;
+use super::list;
 use super::print::Out;
 use crate::model::Decision;
 
@@ -108,11 +109,14 @@ pub(super) fn edit(out: &mut Out, a: &Decision, b: &Decision, ds: &DecisionSpan)
         replace(out, q, &decision::render_question(b));
     }
     options(out, a, b, ds);
-    if a.own != b.own {
-        match &ds.own {
-            Some(p) => replace(out, p, &decision::render_own(b)),
-            None => out.insert(ds.list_end, &decision::render_own(b), false),
-        }
+    // A reason that starts with a task item needs an own line before it: with none, the list
+    // could take that item for an option.
+    let words = |d: &Decision| -> Vec<String> { d.options.iter().map(|o| o.text.clone()).collect() };
+    let bound = list::joins_the_list(&b.reason) && (a.reason != b.reason || words(a) != words(b));
+    match &ds.own {
+        Some(p) if a.own != b.own => replace(out, p, &decision::render_own(b)),
+        None if a.own != b.own || bound => out.insert(ds.list_end, &decision::render_own(b), false),
+        _ => {}
     }
     if a.reason != b.reason {
         let lines = decision::render_reason(b);
