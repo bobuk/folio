@@ -1,6 +1,7 @@
 //! Diagrams and images: their places, their pictures, and why there is none.
 
-use folio_ui::{LookChoice, Mode, Reason};
+use folio_core::{Content, Kind, Op};
+use folio_ui::{Host, LookChoice, Mode, Reason};
 use rstest::rstest;
 use rune::{Key, Mods};
 
@@ -195,4 +196,112 @@ fn a_picture_in_an_option_opens_and_chooses_nothing() {
         m.frames(60);
     }
     assert_eq!(m.w.host.applied(), []);
+}
+
+const RED: &str = "images/red.png";
+const OPEN: &str = "media-md-goal-p0-open";
+
+/// The bytes of a picture that ends too early.
+fn damaged() -> Vec<u8> {
+    png(40, 40, [1, 2, 3])[..50].to_vec()
+}
+
+/// The agent writes the block again, with no picture: only the window over it shows one.
+fn without_the_block(m: &mut MediaWin) {
+    let d = m.w.host.document();
+    let op = Kind::Revise {
+        block: "goal".into(),
+        base: d.block("goal").unwrap().content_version(),
+        content: Content::Text {
+            text: "Only words.".into(),
+        },
+        depends_on: None,
+        heading: None,
+    };
+    m.w.host.apply(Op::agent(op)).unwrap();
+    m.all();
+    assert!(!m.w.has(OPEN) && m.w.has("media-zoom"));
+}
+
+/// So long that the files are looked at again; the jobs of that wait.
+fn next_look(m: &mut MediaWin) {
+    m.frames(140);
+    assert!(m.held.len() > 0, "nobody looked at the file");
+}
+
+#[rstest]
+#[case::it_is_gone(None)]
+#[case::it_is_damaged(Some(damaged()))]
+fn an_open_picture_whose_block_left_closes_when_its_file_is_lost(#[case] file: Option<Vec<u8>>) {
+    let mut m = text(PICTURE);
+    m.all();
+    m.press(OPEN);
+    m.all();
+    m.press("image-preview-zoom-in");
+    without_the_block(&mut m);
+    match file {
+        Some(bytes) => m.files.put(RED, bytes, 2),
+        None => m.files.files.lock().unwrap().clear(),
+    }
+    next_look(&mut m);
+    assert!(m.w.has("media-zoom"), "nobody knows yet");
+    m.all();
+    assert!(!m.w.has("media-zoom"));
+    // For good, also when the file is back.
+    m.files.put(RED, png(300, 150, [200, 30, 30]), 3);
+    m.frames(140);
+    m.all();
+    assert!(!m.w.has("media-zoom"));
+}
+
+#[test]
+fn the_picture_of_the_page_shows_until_the_large_one_is_made() {
+    let mut m = text(PICTURE);
+    m.all();
+    m.press(OPEN);
+    assert!(m.held.len() > 0, "the large one is not made yet");
+    assert!(m.w.has("media-zoom"));
+}
+
+#[test]
+fn an_error_of_the_same_file_keeps_the_picture_of_the_page_and_one_of_another_file_closes_it() {
+    let mut m = text(PICTURE);
+    m.all();
+    // The stamp is the one the picture of the page has.
+    m.files.put(RED, damaged(), 1);
+    m.press(OPEN);
+    m.all();
+    assert!(m.w.has("media-zoom"));
+    without_the_block(&mut m);
+    // The same words of the error, of another file.
+    m.files.put(RED, damaged(), 2);
+    next_look(&mut m);
+    m.all();
+    assert!(!m.w.has("media-zoom"));
+}
+
+#[test]
+fn a_file_that_came_back_keeps_the_picture_open_until_the_next_error() {
+    let mut m = text(PICTURE);
+    m.all();
+    m.press(OPEN);
+    m.all();
+    // The large one is asked for first. It waits while the page looks at the file once more.
+    next_look(&mut m);
+    assert_eq!(m.held.len(), 2);
+    m.held.go(1);
+    next_look(&mut m);
+    assert_eq!(m.held.len(), 2);
+    let file = m.files.files.lock().unwrap().remove(RED).unwrap();
+    m.held.go(0);
+    m.files.put(RED, file.bytes, 2);
+    m.held.go(0);
+    m.rest();
+    assert!(m.w.has("media-zoom"), "the picture of the page is newer than the error");
+    // The next look at the file for the window ends as the one before: nothing new to show.
+    assert_eq!(m.held.len(), 1);
+    m.files.files.lock().unwrap().clear();
+    m.held.go(0);
+    m.rest();
+    assert!(!m.w.has("media-zoom"));
 }

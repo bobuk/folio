@@ -661,7 +661,8 @@ and Linux; `docs/commands.md` has the commands, the call protocol, the limits of
   - It is made again only when what it depends on changed: code with its source; a diagram with its source, the
     theme and the width (in steps of 64 pixels); an image with its address, the width and its file, whose stamp is
     asked for every 2 seconds while it is near the page or open over the window. The open picture changes with
-    its file and the theme too; when its file is gone it closes, and the page says why.
+    its file and the theme too; when its file is gone or damaged it closes, also when its block is no longer
+    near the page, and the page says why.
   - What is done shows when the page stood still for 0.15 s: scrolling is never interrupted. The first words
     on the page stay where they are when a picture above them takes more room; at the very top of the page the
     picture comes into view. A place keeps the size its picture had. The selection and what is typed stay.

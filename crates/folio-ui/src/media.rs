@@ -182,10 +182,19 @@ impl schedule::Made for Made {
     fn same(&self, old: &Made) -> bool {
         match (self, old) {
             (Made::Broken, Made::Broken) => true,
-            (Made::Picture { picture: Err(a), .. }, Made::Picture { picture: Err(b), .. }) => a == b,
-            (Made::Picture { picture: Ok(a), .. }, Made::Picture { picture: Ok(b), .. }) => {
-                Arc::ptr_eq(&a.made, &b.made)
-            }
+            (
+                Made::Picture {
+                    picture: a, stamp: now, ..
+                },
+                Made::Picture {
+                    picture: b, stamp: was, ..
+                },
+            ) => match (a, b) {
+                (Ok(a), Ok(b)) => Arc::ptr_eq(&a.made, &b.made),
+                // Of another file it is another one: the open picture closes by it.
+                (Err(a), Err(b)) => a == b && now == was,
+                _ => false,
+            },
             _ => false,
         }
     }
@@ -431,7 +440,8 @@ impl Media {
             wait(until - now);
         }
         let still = now - self.scrolled;
-        let ready = self.schedule.get_mut().ready();
+        // An error that only got a newer round is not ready: it may close the open picture too.
+        let ready = self.schedule.get_mut().ready() || self.lost();
         if ready && still < STILL {
             wait(STILL - still);
         }
@@ -446,30 +456,44 @@ impl Media {
     }
 
     /// The picture for the whole window; the one of the page until that is made, or while that one
-    /// is of an older file or theme.
+    /// is of an older file or theme. None when the file that is there now gives no picture.
     pub fn opened(&self) -> Option<Picture> {
         let open = self.open.as_ref()?;
         let schedule = self.schedule.borrow();
-        let ready = |source: &Source| match schedule.get(source).map(|(v, m)| (*v, &**m)) {
-            Some((v, Made::Picture { picture, stamp, .. })) => Some((v, *stamp, picture.clone().ok()?)),
+        let made = |source: &Source| match schedule.get(source).map(|(v, m)| (*v, &**m)) {
+            Some((v, Made::Picture { picture, stamp, .. })) => Some((v, *stamp, picture.clone())),
             _ => None,
         };
-        let (full, small) = (ready(&Source::Full(Box::new(open.source.clone()))), ready(&open.source));
-        let old = |(v, stamp, _): &(Variant, Option<u64>, Picture)| {
-            small.as_ref().is_some_and(|(now, file, _)| {
-                (v.palette != now.palette && now.palette == self.palette.get())
-                    || (stamp != file && v.round < now.round)
-            })
+        let small = made(&open.source).and_then(|(v, stamp, p)| Some((v, stamp, p.ok()?)));
+        let Some((v, stamp, full)) = made(&Source::Full(Box::new(open.source.clone()))) else {
+            return small.map(|(.., p)| p);
         };
-        full.filter(|f| !old(f)).or(small.clone()).map(|(.., p)| p)
+        let Some((now, file, small)) = small else {
+            return full.ok();
+        };
+        match full {
+            Ok(_) if v.palette != now.palette && now.palette == self.palette.get() => Some(small),
+            Ok(_) if stamp != file && v.round < now.round => Some(small),
+            Ok(full) => Some(full),
+            // In one round too: the same error of a later round is not shown again.
+            Err(_) if stamp != file && v.round >= now.round => None,
+            Err(_) => Some(small),
+        }
     }
 
-    /// Lets the view have what was made. True when there was any.
+    /// The open picture was made and there is none to show any more: its file is gone or damaged.
+    fn lost(&self) -> bool {
+        let made = |o: &Zoomed| self.made(&Source::Full(Box::new(o.source.clone()))).is_some();
+        self.open.as_ref().is_some_and(made) && self.opened().is_none()
+    }
+
+    /// Lets the view have what was made, and closes the open picture that is lost. True when there
+    /// was any.
     fn show(&mut self) -> bool {
-        let schedule = self.schedule.get_mut();
-        if !schedule.show() {
+        if !self.schedule.get_mut().show() && !self.lost() {
             return false;
         }
+        let schedule = self.schedule.get_mut();
         let sizes = self.sizes.get_mut();
         // Sizes of what left the document long ago.
         if sizes.len() > 4096 {
@@ -482,9 +506,8 @@ impl Media {
                 sizes.insert(s.clone(), p.size);
             }
         }
-        // Its file is gone: the page under it says why.
-        let gone = |o: &Zoomed| self.made(&Source::Full(Box::new(o.source.clone()))).is_some();
-        if self.open.as_ref().is_some_and(gone) && self.opened().is_none() {
+        // The page under it says why.
+        if self.lost() {
             self.open = None;
             self.zoom.reset();
         }
