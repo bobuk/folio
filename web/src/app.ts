@@ -32,23 +32,29 @@ class App {
     await this.route();
   }
 
-  /** A connection for each computer, and for none that is not there any more. */
+  /** A connection for each computer, where it is now, and for none that is not there any more. */
   private async connect(): Promise<Computer[]> {
     const computers = await this.store.computers();
     for (const [id, sync] of this.syncs) {
-      if (computers.some((c) => c.id === id)) continue;
+      if (computers.some((c) => c.id === id && c.relay === sync.link.computer.relay)) continue;
       sync.close();
       this.syncs.delete(id);
     }
     for (const c of computers) {
       if (this.syncs.has(c.id)) continue;
-      this.syncs.set(c.id, new Sync(this.store, c, {
+      const sync = new Sync(this.store, c, {
         link: () => this.view?.drawBar(),
         unkept: (snap) => {
           if (this.view?.doc === snap.id) this.view.show(snap);
         },
         failed: () => this.view?.failed(),
-      }));
+      });
+      this.syncs.set(c.id, sync);
+      // The document on the screen goes on over the new connection.
+      if (this.view && this.syncOf(this.view.doc) === sync) {
+        sync.watch(this.view.doc, this.view.version);
+        this.view.drawBar();
+      }
     }
     return computers;
   }

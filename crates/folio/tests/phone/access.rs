@@ -7,10 +7,10 @@ use folio::window::FileHost;
 use rqrr::PreparedImage;
 use serde_json::{Value, json};
 
-use crate::browser::{Browser, Engine, Person, Size, block, input, key};
+use crate::browser::{Browser, Engine, Person, Size, block, field, input, key};
 use crate::common::window::Win;
 use crate::example;
-use crate::world::{World, ask, document, engines, enter, names, person, read, retext, until, world};
+use crate::world::{World, ask, document, engines, enter, names, person, read, retext, served, until, world};
 
 /// The picture as a photo of the screen: a bitmap file, in hex.
 fn photo(rgba: &[u8], width: usize) -> String {
@@ -275,5 +275,76 @@ pub fn two_computers() {
         person(&doc, ask(&doc, "bring", None, "From the window"));
         assert!(document(&doc).threads.len() > had);
         p.sees_text(&block("bring", ".message"), "From the window");
+    });
+}
+
+/// The computer goes to another service, and a new code in the open tab takes the browser there: with
+/// its key, with what waits, and in its other tab too. Nothing is loaded again.
+pub fn another_address() {
+    engines(|b, size| {
+        let mut w = world();
+        let doc = w.shared("picnic.md", &example::text());
+        let p = w.reader(b, "reader", size, "picnic.md");
+        let tab = p.other_tab("second", &format!("{}#{}", w.url, w.id(&doc)));
+        tab.sees(&block("goal", ".text"));
+        tab.online();
+        let before = p.kept()["computers"][0].clone();
+
+        // The old service ends, so nobody is at the old address any more.
+        let (service, wire) = served();
+        w.service = service;
+        w.computer.linked(Link::Lost);
+        for t in [&p, &tab] {
+            t.offline();
+        }
+        tab.choose("place", 1);
+        tab.press(&block("bring", &key("ask-block")));
+        tab.fill(&input("ask:bring"), "Not finished yet");
+        tab.written("ask:bring");
+        tab.waiting(1);
+        retext(&doc, "goal", "Twelve", "Thirteen");
+        let new = format!("ws://127.0.0.1:{}", wire.port);
+        w.computer.ok(&["address", &new]);
+        w.computer.linked(Link::Connected);
+        let lines = || {
+            p.asked()
+                .iter()
+                .filter(|a| a.starts_with(&format!("WS {new}/")))
+                .count()
+        };
+        assert_eq!(lines(), 0);
+
+        p.press_key("home");
+        w.enter(&p, "picnic.md");
+        for t in [&p, &tab] {
+            t.online();
+            t.sees_text(&block("goal", ".text"), "Thirteen");
+        }
+        tab.delivered();
+        assert_eq!(names(&doc), ["pick"], "what waited came once");
+        assert_eq!(tab.value(&input("ask:bring")), "Not finished yet");
+        // Both go on hearing what is new.
+        retext(&doc, "goal", "Thirteen", "Fourteen");
+        for t in [&p, &tab] {
+            t.sees_text(&block("goal", ".text"), "Fourteen");
+        }
+        tab.press(&field("ask:bring", &key("send")));
+        until("the question came", || names(&doc) == ["pick", "question"]);
+
+        // The same browser, as the page and the computer know it.
+        let kept = p.kept();
+        let after = &kept["computers"][0];
+        assert_eq!(kept["computers"].as_array().unwrap().len(), 1);
+        assert_eq!((&after["relay"], &after["priv"]), (&json!(new), &before["priv"]));
+        assert_ne!(after["relay"], before["relay"]);
+        assert_eq!(w.computer.share.state().unwrap().devices.len(), 1);
+
+        // One line for the pairing and one for each tab. A code of the same address adds its own only.
+        assert_eq!(lines(), 3);
+        w.shared("other.md", &example::text());
+        p.press_key("home");
+        w.enter(&p, "other.md");
+        assert_eq!(lines(), 4, "the connection stays");
+        assert_eq!(p.errors(), [""; 0]);
     });
 }

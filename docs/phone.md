@@ -113,6 +113,9 @@ The document opens. A code is good for one browser, once, for five minutes, and 
 document needs a code of its own. The browser keeps its key, so it is let in only once. Before that the page has
 nothing to show: neither documents nor their names.
 
+When you give folio another service (`folio share address`), enter a new invitation in the page, also in one that
+is open: the browser goes to the new address with its key, its documents and what it did not deliver yet.
+
 You can close the window: the helper of folio keeps the connection while the document is shared.
 
 **On an iPhone** Safari may erase what a page keeps when you did not open it for seven days. Add the page to the home

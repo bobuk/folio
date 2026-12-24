@@ -62,8 +62,7 @@ export class Field {
     };
     for (const kind of ['question', 'instruction'] as const) {
       this.kinds.append(button(`kind-${kind}`, t(`kind_${kind}`), () => {
-        this.kind = kind;
-        this.showKind();
+        this.turn(kind);
         if (this.input.value) this.save();
       }));
     }
@@ -79,14 +78,20 @@ export class Field {
 
   private readonly confirm: () => void;
 
+  /** A question or an instruction from now on. */
+  turn(kind: MessageKind): void {
+    this.kind = kind;
+    this.showKind();
+  }
+
   private showKind(): void {
+    this.input.setAttribute('aria-label', t(this.what === 'own' ? 'own' : `kind_${this.kind}`));
     for (const b of this.kinds.children) {
       b.setAttribute('aria-pressed', String((b as HTMLElement).dataset['key'] === `kind-${this.kind}`));
     }
   }
 
   showTarget(): void {
-    this.input.setAttribute('aria-label', t(this.what === 'own' ? 'own' : `kind_${this.kind}`));
     this.head.replaceChildren(...(this.what === 'ask' && this.target ? [quote(quoteOf(this.target), this.target.part?.kind)] : []));
   }
 

@@ -50,10 +50,16 @@ mod world;
 
 #[test]
 fn browser_actions_match_window_state_anchors_events_and_outcome() {
-    relay_common::cases(&[(
-        "every act on the page is the act of the window",
-        actions::the_same_as_in_the_window,
-    )]);
+    relay_common::cases(&[
+        (
+            "every act on the page is the act of the window",
+            actions::the_same_as_in_the_window,
+        ),
+        (
+            "an open field shows the kind it sends",
+            actions::an_open_field_shows_the_kind_it_sends,
+        ),
+    ]);
 }
 
 #[test]
@@ -191,6 +197,7 @@ fn access_is_checked_before_replay_and_revocation_clears_local_work() {
         ),
         ("the last document is off", access::the_last_document_is_off),
         ("two computers do not know each other's browser", access::two_computers),
+        ("another address takes the browser with it", access::another_address),
     ]);
 }
 

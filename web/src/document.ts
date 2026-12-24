@@ -71,6 +71,11 @@ export class DocumentView {
     return this.unkept ?? this.all?.kept.snapshot ?? null;
   }
 
+  /** The version on the screen. */
+  get version(): string | undefined {
+    return this.snap?.version;
+  }
+
   private get queue(): q.Action[] {
     return this.all?.queue ?? [];
   }
@@ -326,7 +331,8 @@ export class DocumentView {
     const had = this.fields.get(fieldKey('ask', target.block));
     if (had) {
       // What is typed there goes on about the words picked now.
-      [had.target, had.kind] = [target, kind];
+      had.target = target;
+      had.turn(kind);
       if (had.input.value) had.save();
     }
     this.clear();

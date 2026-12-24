@@ -9,7 +9,7 @@ use crate::browser::{Browser, Person, Size, block, field, input, key};
 use crate::common::window::Win;
 use crate::example;
 use crate::twins::{self, Twins, twins};
-use crate::world::{agent, answer, ask, document, enter, events, everywhere, part, person, served, until};
+use crate::world::{agent, answer, ask, document, enter, events, everywhere, part, person, served, until, world};
 
 fn put(f: &DocFile) {
     std::fs::write(&**f, example::text()).unwrap();
@@ -251,4 +251,60 @@ fn done(x: &mut Pair) {
         "{}",
         out.out
     );
+}
+
+/// The open field takes the words picked now and the kind of the button pressed for them: its own
+/// buttons, its label and what is sent say the same, and what is typed stays.
+pub fn an_open_field_shows_the_kind_it_sends() {
+    let w = world();
+    everywhere(|b, size| {
+        let name = format!("{}-{}.md", b.engine.name(), size.name());
+        let doc = w.shared(&name, &example::text());
+        let p = w.reader(b, "reader", size, &name);
+        let at = "ask:goal";
+        let shows = |kind: &str, label: &str| {
+            for k in ["question", "instruction"] {
+                let pressed = p.attribute(&field(at, &key(&format!("kind-{k}"))), "aria-pressed");
+                assert_eq!(pressed, (k == kind).to_string(), "{k} while it is a {kind}");
+            }
+            assert_eq!(p.attribute(&input(at), "aria-label"), label);
+        };
+        let ways = [
+            ("ask", ["question", "instruction"], "instruct", MessageKind::Instruction),
+            ("instruct", ["instruction", "question"], "ask", MessageKind::Question),
+        ];
+        for (n, (first, [was, now], then, sent)) in ways.into_iter().enumerate() {
+            let label = |kind: &str| if kind == "question" { "Question" } else { "Instruction" };
+            let text = block("goal", ".text");
+            p.select(&text, "outdoors", "outdoors");
+            p.press_key(first);
+            shows(was, label(was));
+            let words = format!("About the place, {n}");
+            p.fill(&input(at), &words);
+            p.written(at);
+            // The buttons of the field itself, there and back.
+            p.press(&field(at, &key(&format!("kind-{now}"))));
+            shows(now, label(now));
+            p.press(&field(at, &key(&format!("kind-{was}"))));
+            shows(was, label(was));
+
+            p.select(&text, "Łukasz", "李雷");
+            p.press_key(then);
+            p.sees_text(&field(at, &key("quote")), "Łukasz and 李雷");
+            shows(now, label(now));
+            assert_eq!(p.value(&input(at)), words);
+            p.press(&field(at, &key("send")));
+            p.no_more(&input(at));
+            let there = || document(&doc).threads.iter().any(|t| t.messages[0].text == words);
+            until("it is in the document", there);
+            let all = document(&doc);
+            let t = all.threads.iter().find(|t| t.messages[0].text == words).unwrap();
+            assert_eq!(
+                (t.messages[0].kind.unwrap(), t.anchor.quote.as_str()),
+                (sent, "Łukasz and 李雷")
+            );
+            p.delivered();
+        }
+        assert_eq!(p.errors(), [""; 0]);
+    });
 }
