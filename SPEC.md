@@ -557,9 +557,10 @@ and Linux; `docs/commands.md` has the commands, the call protocol, the limits of
     The window never sends it by itself.
   - A question and a reply keep their kind too, so an unsent instruction opens again as one.
   - An edit and an own answer open on the version they were typed on, so on a block changed since the
-    first save is refused, also in a new window. A question finds its quote by the anchor (§2); on a
-    quote that is gone or stands in several places, or a whole block that changed, it shows what the
-    block said, and it never goes to other words.
+    first save is refused, also in a new window. As soon as the block changes, the field shows what the
+    block (the question with its options, and the own answer) said when it opened. A question finds its
+    quote by the anchor (§2); on a quote that is gone or stands in several places, or a whole block that
+    changed, it shows what the block said, and it never goes to other words.
   - When the block or the thread is gone, or the thread closed, the words stand on top of the page with
     what the place said, to read, copy and drop.
   - The window says when the host could not keep the words or read them, and tries again.

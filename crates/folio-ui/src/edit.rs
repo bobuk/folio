@@ -2,8 +2,8 @@
 //! double click on a text block's words opens its editor, «Свой вариант…» under a decision's
 //! options opens the field of an own answer. ⌘Enter or «Сохранить» sends Edit or Own on the
 //! version the field was opened on; Esc or «Отмена» closes it. When the block changed
-//! meanwhile, the field stays with the typed words, the block's new words show above it, and a
-//! second save writes over them.
+//! meanwhile, the field stays with the typed words, the block's new words show above it (with
+//! what it said before, when the host keeps unfinished input), and a second save writes over them.
 
 use folio_core::{ContentVersion, Error, Kind};
 use rune::{El, Key, TextEdit, Tx, col, row, text};
@@ -42,7 +42,8 @@ pub struct Editor {
     /// The words the field opened with.
     pub start: String,
     pub edit: TextEdit,
-    /// The block changed after the field opened: its new words show above the field.
+    /// The person was told that the block changed after the field opened: by a refused save, or
+    /// as they opened words typed on an older version.
     pub stale: bool,
 }
 
@@ -147,18 +148,28 @@ impl Window {
     pub fn editor_on(&self, id: &str, writes: Writes) -> Option<&Editor> {
         self.editor.as_ref().filter(|e| e.block == id && e.writes == writes)
     }
+
+    /// The block is not what it was when the field opened. It only shows: the base moves by a
+    /// refused save alone, so a change seen in time is still written over by a second save.
+    fn changed_under(&self, e: &Editor) -> bool {
+        let now = self.snap.document.block(&e.block);
+        e.stale || now.is_some_and(|b| b.content_version() != e.base)
+    }
 }
 
-/// The field: the block's new words when it changed meanwhile, the field (⌘Enter saves, Esc
-/// closes), the refusal, «Сохранить» and «Отмена».
+/// The field: when the block changed meanwhile, what it said and its new words (`now`: a
+/// decision's are its own answer, its question and options stand above), the field (⌘Enter
+/// saves, Esc closes), the refusal, «Сохранить» and «Отмена».
 pub fn editor(s: &Window, e: &Editor, now: Option<String>, look: Look) -> El {
     let k = look.k;
     let (ty, space) = (&look.page.text, &look.page.space);
     let what = e.writes.key();
     let mut c = col().key(format!("{what}-{}", e.block)).w_full().gap(space.block);
-    if e.stale
-        && let Some(now) = now
-    {
+    let changed = s.changed_under(e);
+    if let Some(rec) = s.kept.field.as_ref().filter(|_| changed) {
+        c = c.child(unfinished::was(rec, &format!("{what}-was"), look));
+    }
+    if let Some(now) = now.filter(|_| changed) {
         let style = MarkdownStyle::from_kit(k).body_font(ty.small).text(k.c.text_muted);
         c = c.child(
             look.page

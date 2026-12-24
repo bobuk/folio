@@ -93,9 +93,15 @@ pub fn on_block(s: &Window, b: &Block, look: Look) -> Vec<El> {
     closed.enumerate().map(one).collect()
 }
 
-/// What the place said when the field opened.
+/// What the place said when the field opened, with the own answer a decision had then.
 pub fn was(rec: &Unfinished, key: &str, look: Look) -> El {
     let (ty, space) = (&look.page.text, &look.page.space);
+    let said = match &rec.place {
+        Place::Own(_) if !rec.start.is_empty() => {
+            format!("{}\n\n{}: {}", rec.source, look.tr("own_label"), rec.start)
+        }
+        _ => rec.source.clone(),
+    };
     col()
         .key(key.to_owned())
         .w_full()
@@ -107,7 +113,7 @@ pub fn was(rec: &Unfinished, key: &str, look: Look) -> El {
                 .wrap(),
         )
         .child(
-            text(&rec.source)
+            text(said)
                 .font(ty.note)
                 .color(look.k.c.text_muted)
                 .wrap()

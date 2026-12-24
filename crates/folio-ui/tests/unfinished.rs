@@ -2,6 +2,8 @@
 //! and an edit, over Esc, another place, and a new window; it goes only when it was sent or
 //! dropped. A host that keeps none has the window as it was.
 
+#[path = "unfinished/changed.rs"]
+mod changed;
 mod common;
 
 use common::*;
@@ -119,6 +121,16 @@ impl Input {
             Input::Reply => "reply-t0001",
             Input::Own => "own-field",
             Input::Edit => "edit-field",
+        }
+    }
+
+    /// What the place said when the field opened, once it says something else.
+    fn was(self) -> &'static str {
+        match self {
+            Input::Ask => "ask-was",
+            Input::Own => "own-was",
+            Input::Edit => "edit-was",
+            Input::Reply => unreachable!("a thread shows all it said"),
         }
     }
 
@@ -328,12 +340,17 @@ fn dropped_words_do_not_come_back(#[case] input: Input) {
     assert_eq!(host.applied(), []);
 }
 
-/// The block changed between two windows: its new words show, the first save is refused, and
-/// only a second one writes over them.
+/// The block changed between two windows: what it said shows with its new words, the first save
+/// is refused, and only a second one writes over them.
 #[rstest]
-#[case::own(Input::Own, "cups")]
-#[case::edit(Input::Edit, "one")]
-fn words_on_a_changed_block_are_saved_only_on_a_second_save(#[case] input: Input, #[case] block: &str) {
+#[case::own(Input::Own, "cups", ["Which cups?", "a) Glass", "b) Clay"], "Which cups now?")]
+#[case::edit(Input::Edit, "one", [ONE; 3], "The agent's words.")]
+fn words_on_a_changed_block_are_saved_only_on_a_second_save(
+    #[case] input: Input,
+    #[case] block: &str,
+    #[case] was: [&str; 3],
+    #[case] now: &str,
+) {
     let first = host();
     let mut w = window(&first);
     input.open(&mut w);
@@ -348,9 +365,18 @@ fn words_on_a_changed_block_are_saved_only_on_a_second_save(#[case] input: Input
     changed.threads.clear();
     let host = carried(&first, changed);
     let old = host.document().block(block).unwrap().content_version();
+    let both_show = |w: &Win| {
+        let said = w.words(input.was());
+        assert!(was.iter().all(|t| said.contains(t)), "what the block said: {said}");
+        assert!(!said.contains(now), "the new words stand as the old ones: {said}");
+        let block = w.words(&format!("block-{block}"));
+        assert!(block.contains(now), "what it says now: {block}");
+    };
     let mut w = window(&host);
     input.reopen(&mut w);
+    both_show(&w);
     w.cmd(Key::Enter);
+    both_show(&w);
     assert_eq!(host.applied(), [], "the first save wrote over new words");
     assert!(w.has(input.field()), "the words closed on a refusal");
     assert_eq!(input.text(&w).as_deref(), Some("my words"));
