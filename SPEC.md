@@ -23,8 +23,9 @@ person can open a standalone file in a plain editor and lose nothing at the agen
     `Policy` the host gives (standalone allows open threads at Done; CM does not, decisions 157/166).
   - `markdown`: parse and print the file format (§3), span-based and lossless.
   - `result`: the immutable outcome (CM's Spec is built from it).
-  - `tasks`: the tasks of a finished document (§9): the rules that find them, the person's edits, the
-    preview and the exact words that go out. It sends nothing.
+  - `lookup`: where the words of a thread are now (§2, «Lookup»): one answer for all who ask.
+  - `tasks`: the tasks of a finished document (§9): the rules, the person's edits, the preview and the
+    exact words that go out. It sends nothing.
 - `folio-look`: CM's look as a library (moved from CM.app: decisions 149, 297, 300): 13 built-in themes
   as tokens, light and dark, theme files (CM tokens, VS Code, base16), the mode, the text size, the
   rune-kit Kit of each, and CM.app's saved look (its prefs keys and file). CM.app and folio-ui both draw
@@ -110,15 +111,23 @@ temp folder, no sleeps for timing, files under 600 lines (aim for 300).
   of the earlier activations) and `inherited`. `remaining: true` is work still to do. Done freezes it: no kind, report or
   withdrawal after it until the document is opened again.
 - **Anchor**: block, quote, a short prefix and suffix (up to 24 chars each), character offsets at the time.
-  Resolving it against the current block gives `whole_block` (no quote), `resolved(range)`, `ambiguous`
-  (the quote with its context matches more than once) or `orphaned` (not found). A suggestion on an
-  `ambiguous` or `orphaned` anchor cannot be accepted until the thread is anchored again; it never widens to
-  the whole block.
-- **Anchor on a part**: also the part and, for a label or a text, the option's id; the quote, its context and
-  the offsets are of that part's text. It resolves in that part of that option only: a part that is gone, an
-  option that is gone or a quote that is not there is `orphaned`, a quote that fits more than once is
-  `ambiguous`; it never falls back to another part or to the whole decision. An anchor with no part means what
-  it meant: the words of the answer (the chosen option's text or the own answer), or the whole decision.
+- **Lookup** (`Document::find`): the block, part and characters where an anchor's words are now, or `whole_block` (no
+  quote), `ambiguous` (they fit several places) or `orphaned` (none is good enough). First the exact words with their
+  whole context in the anchor's block; then the same or almost the same words there; only then the text of other
+  blocks, by stricter rules. A place needs enough agreement of words and context and a clear lead over every other
+  one; the offsets never choose. The limits are constants of `folio_core::lookup`, listed in docs/format.md («Where a
+  thread's words are found»). No thread moves into a decision by itself.
+- **One place for all**: the window, `folio check` and `pending`, the preview of a suggestion and `accept` ask the
+  lookup. `accept` puts the new words at that place alone, never over the whole block; it is refused, with nothing
+  changed, when the place is uncertain (`suggestion.anchor`) or the suggestion is stale. A thread that goes to another
+  block, by itself or by hand, makes its open suggestions `stale` for good, also at an equal version.
+- **Ops `Reanchor` and `ReanchorPart`** move a thread by hand, in its block or to `block`; `Reanchor` with `base` is
+  refused when that block changed since the words were picked. All else of the thread stays, its ids too.
+- **Anchor on a part**: also the part and, for a label or a text, the option's id; the quote, its context and the
+  offsets are of that part's text. The lookup stays in that part of that option: when the part, the option or the
+  quote is gone it is `orphaned`, when the quote fits more than once `ambiguous`; it never falls back to another part
+  or to the whole decision. An anchor with no part means what it meant: the words of the answer (the chosen option's
+  text or the own answer), or the whole decision.
 - **Op `AskPart`** (and `ReanchorPart`) brings the words as the person saw them: the part, its text, the range
   and, for an option, the option. They are looked for in the document as it is now, so a change after the
   words were picked moves the question with them or refuses it (`part.text`, `part.option`, `part.gone`,
@@ -197,6 +206,9 @@ a> Потому что так им можно пользоваться и вне
   id (`option.duplicate`) and a part that does not name itself whole (`anchor.part`: an unknown name, an
   option missing or not wanted) are errors; an id that is none (`option.id`), and quotes that are gone or
   doubled in their part, are warnings. A file with no ids and no parts opens as it is and is not rewritten.
+- **Anchors that moved**: reading a file writes nothing. The file host shows each thread where its words are now, and
+  the next save of any op writes the certain places down (quote, `ctx`, `at`, the thread's lines under their new
+  block). An uncertain anchor stays as it was written. Done documents stay as they are.
 - **No guessing**: folio writes no words of a language into the file. States are attributes; the window
   draws «принято», «закрыто» and the like in the person's language from its settings.
 - **Lossless**: the parser keeps byte spans; an op rewrites only the lines it owns, so CRLF, a BOM, a file
@@ -215,17 +227,16 @@ a> Потому что так им можно пользоваться и вне
   the same message with the same text is a no-op (idempotent); `report` the message id and the activation.
   A failed precondition is exit 5 with the
   current version, and nothing is written.
-- **A plain editor** ignores the lock. folio keeps the last version it wrote or read
-  (`.folio/<name>.base`, next to the file, git-ignored by `folio new`). When the file on disk differs from it,
-  the next op first merges three ways (base, disk, the op's result) by blocks and thread messages; a clash
-  keeps both versions (the disk one wins, folio's lands in `.folio/<name>.conflict-<time>.md`) and the window
-  says so. Kinds and states merge with their message: two different changes of one message are a clash,
-  and a file whose state lost what folio's last version said is one too, so a report never goes in
-  silence. Limit, said plainly: an editor that saves an old copy over a newer file can lose what was written
-  in between; folio sees it and keeps the lost part in the conflict file, but cannot stop it.
-
+- **A plain editor** ignores the lock. folio keeps the last version it wrote or read (`.folio/<name>.base`, next to
+  the file, git-ignored by `folio new`). When the file on disk differs from it, the next op first merges three ways
+  (base, disk, the op's result) by blocks and thread messages; a clash keeps both versions (the disk one wins, folio's
+  lands in `.folio/<name>.conflict-<time>.md`) and the window says so. A thread's place merges apart from its messages
+  and state, so a move and a reply made at the same time both stay. Kinds and states merge with their message: two
+  different changes of one message are a clash, and a file whose state lost what folio's last version said is one too,
+  so a report never goes in silence. Limit, said plainly: an editor that saves an old copy over a newer file can lose
+  what was written in between; folio sees it and keeps the lost part in the conflict file, but cannot stop it.
 - **`remove`** is checked on the file as it is on the disk, edits by hand included: a question or a
-  `depends_on` that somebody wrote there meanwhile refuses it.
+  `depends_on` that somebody wrote there meanwhile refuses it. A thread counts at the block its words are in now.
 - **What the agent changed and the person has not read** (§7) is in `.folio/<file>.changes.json`, apart from
   the merge base, with the file's whole name. It is written under the document's lock, after the document,
   and only for what was really written: a refused op, a stale one, a repeat and a clash that kept the disk's
@@ -245,7 +256,6 @@ a> Потому что так им можно пользоваться и вне
   - A document with no such file has no changes. A file this folio cannot read is never written over: the
     agent's edit goes through, the command warns, and the window says so. No history of reading is kept,
     and there is no undo.
-
 - **Unfinished input** (§7) is in `.folio/<file>.unfinished.json`, with the file's whole name. It is the
   window's own note: no command reads it, no event says it, and typing changes neither the document nor
   the event log. Each change is made under the document's lock on what the file holds now, and written
@@ -422,6 +432,14 @@ and Linux; `docs/commands.md` has the commands, the call protocol, the limits of
 
 - One window per document. Rendered Markdown block by block; decisions as option rows (pick by click; the
   recommended one marked; waiting ones highlighted); threads under their block, closed ones folded.
+- **Threads beside their words** (`Host::threads_beside`, off by default, on in the file host). In a wide page an open
+  thread is a card on the right, at the first line of its quote or under the card before it; in a narrow one it stands
+  after the paragraph (or the list, table, part of a decision) of its quote. The order is that of the quotes; a thread
+  on the whole block comes after them. The pointer on a card lights its words and the pointer on words lights their
+  cards. Closed threads are one count at the block, with the instructions open in them; a press opens them, to read
+  and to reopen. A thread with no certain place stays at its block with its quote and the reason. «Указать место» lets
+  the person select words in any block or part of a decision; «Перенести» moves the thread, «Отмена» or Esc changes
+  nothing; when the text changed after the selection, the thread stays and they select again.
 - Select words → a small composer at the selection with the quote → ⌘Enter sends. The quote stays painted.
   The composer takes neither the selection nor the focus, so ⌘C copies the words; a click into its field
   or Tab starts the question, and a click elsewhere or Esc closes one nobody typed in. A selection over
@@ -464,9 +482,8 @@ and Linux; `docs/commands.md` has the commands, the call protocol, the limits of
   conversation is asked apart. When nothing can be started the panel says why and copies the request. While
   the run lives, also after Done, the line says how far it is, with «Остановить»; after a failure it says
   what happened and what to do, and the button is «Позвать ещё раз».
-- A suggestion shows as a diff
-  with «Принять» and «Отклонить», disabled with the reason when the anchor is ambiguous or orphaned or the
-  base is stale.
+- A suggestion shows as a diff with «Принять» and «Отклонить»; «Принять» is disabled with the reason when `accept`
+  would refuse it (§2).
 - Marks on the margin for answers and block changes since the person last looked.
 - **What the agent changed since the person read it**, where the host follows it (`Host::changes`; the file
   host does), also what it changed while the window was closed:

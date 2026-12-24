@@ -17,6 +17,7 @@ use rune::{TextEdit, TextMark, Tx, Waker};
 use folio_look::Saved;
 
 use crate::agent;
+use crate::beside::{self, Beside};
 use crate::call::{Calling, Panel};
 use crate::changes::{self, Changes};
 use crate::decision::Waiting;
@@ -144,6 +145,8 @@ pub struct Window {
     pub(crate) call_error: Option<String>,
     /// The preview of the tasks, where the host has one ([`Host::tasks`]).
     pub(crate) tasks: Option<Tasks>,
+    /// The threads beside their words, where the host wants them ([`Host::threads_beside`]).
+    pub(crate) beside: Beside,
 }
 
 impl Window {
@@ -168,6 +171,7 @@ impl Window {
             .unwrap_or_default();
         let (snap, told) = changes::take(&host);
         let mut w = Window {
+            beside: Beside::new(host.threads_beside()),
             snap,
             cm,
             path: host.document_path(),
@@ -292,6 +296,7 @@ impl Window {
         let old = std::mem::replace(&mut self.snap, snap);
         self.take_changes(told, Some(&old.document));
         self.keep_change_place(&was);
+        self.beside.reload(&self.snap.document);
         let old_lang = self.lang();
         self.follow_tasks(old.document.done());
         self.reread_calling();
@@ -541,6 +546,16 @@ impl Window {
             || self.replies.values().any(|e| !e.text.trim().is_empty())
             || self.editor.as_ref().is_some_and(|e| e.edit.text != e.start)
     }
+}
+
+/// What the host has now. Where the threads stand beside their words, the window draws them where
+/// those words are now; the host's document stays as it is.
+pub(crate) fn snapshot(host: &dyn Host) -> Snapshot {
+    let mut snap = host.snapshot();
+    if host.threads_beside() {
+        beside::arrange(&mut snap.document);
+    }
+    snap
 }
 
 /// A refusal in the person's words; the rule's own words for the rest.

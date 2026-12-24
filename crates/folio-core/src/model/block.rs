@@ -96,17 +96,10 @@ impl Block {
         self.content.text()
     }
 
-    /// Where `anchor` is now: in the part it was made on and in no other, or, with no part,
-    /// in the block's words.
+    /// Where `anchor` is now in this block alone: in the part it was made on and in no other,
+    /// or, with no part, in the block's words. [`crate::Document::find`] looks further.
     pub fn resolve(&self, anchor: &Anchor) -> Resolution {
-        let Some(part) = &anchor.part else {
-            return anchor.resolve(&self.text());
-        };
-        match self.content.decision().map(|d| d.part_text(part)) {
-            Some(PartText::Text(text)) => anchor.resolve(text),
-            Some(PartText::Repeated(count)) => Resolution::Ambiguous { count },
-            Some(PartText::Gone) | None => Resolution::Orphaned,
-        }
+        crate::lookup::within(self, anchor)
     }
 
     /// The text `anchor` counts its characters in; `None` when its part is gone.

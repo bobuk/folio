@@ -3,12 +3,12 @@
 //! its row; a drag or a double click selects words and chooses nothing, so the choice waits
 //! until a second click can no longer come. The saved own answer opens by its own button.
 
-use folio_core::markdown::resolve_in;
-use folio_core::{Anchor, Block, ContentVersion, Decision, Kind, PartKind, Resolution, byte_range};
+use folio_core::{Block, ContentVersion, Decision, Kind, PartKind, byte_range};
 use rune::{El, TextSelection, Tx, col, el, row, text};
 use rune_kit::markdown::Highlight;
 use rune_kit::{Button, ButtonVariant, ControlSize, Markdown, MarkdownStyle};
 
+use crate::beside;
 use crate::edit::{self, Writes};
 use crate::look::Look;
 use crate::navigation::place;
@@ -95,6 +95,7 @@ pub fn decision(s: &Window, b: &Block, dec: &Decision, look: Look) -> El {
     let mut c = col().key(format!("decision-{}", b.id)).w_full().gap(space.block);
     if !dec.question.trim().is_empty() {
         c = c.child(part(s, b, dec, PartKind::Question, None, look));
+        c = c.children(beside::after(s, b, PartKind::Question, None, look));
     }
     c = c.children(standing(s, b, dec, look));
     let current = dec.chosen.filter(|_| dec.own.is_none());
@@ -104,8 +105,12 @@ pub fn decision(s: &Window, b: &Block, dec: &Decision, look: Look) -> El {
         .on(col().key(format!("options-{}", b.id)).w_full().gap(space.tight));
     for i in 0..dec.options.len() {
         list = list.child(option(s, b, dec, i, current == Some(i), look));
+        for kind in [PartKind::OptionLabel, PartKind::OptionText] {
+            list = list.children(beside::after(s, b, kind, Some(i), look));
+        }
     }
     list = list.child(own(s, b, dec, look));
+    list = list.children(beside::after(s, b, PartKind::Own, None, look));
     if !dec.reason.trim().is_empty() {
         list = list.child(
             col()
@@ -115,6 +120,7 @@ pub fn decision(s: &Window, b: &Block, dec: &Decision, look: Look) -> El {
                 .pb(space.tight)
                 .child(part(s, b, dec, PartKind::Reason, None, look)),
         );
+        list = list.children(beside::after(s, b, PartKind::Reason, None, look));
     }
     c = c.child(list);
     if let Some(e) = s.editor_on(&b.id, Writes::Own) {
@@ -234,11 +240,13 @@ fn part(s: &Window, b: &Block, dec: &Decision, kind: PartKind, option: Option<us
         .highlights(marks(s, b, dec, &at, src, look));
     // Its words are in the page's one selection, not in one of their own: a drag into another
     // part takes words of both, so the window can say that it is no question.
-    crate::links::wire(md, look.accent)
+    let md = crate::links::wire(md, look.accent)
         .build(look.k)
         .selection_group(false)
         .key(at.key())
-        .w_full()
+        .w_full();
+    let ids = beside::quotes(s, b, Some(&at)).into_iter().map(|(t, _)| t.id.clone());
+    beside::follow(s, md, &at.key(), ids.collect())
 }
 
 /// The name a part has in the search.
@@ -260,30 +268,19 @@ fn field(at: &Drawn, dec: &Decision) -> Option<Field> {
 /// The painted quotes of a part, and what the search found in it: the quotes of its open threads lightly, the one of the question
 /// being written strongly. A thread with no part is on the answer's words, so it shows there.
 fn marks(s: &Window, b: &Block, dec: &Decision, at: &Drawn, src: &str, look: Look) -> Marks {
-    let part = at.part(dec);
-    let answer = match dec.own {
-        Some(_) => at.kind == PartKind::Own,
-        None => at.kind == PartKind::OptionText && at.option == dec.chosen,
-    };
-    let here = |a: &Anchor| match &a.part {
-        Some(p) => part.as_ref() == Some(p),
-        None => answer,
-    };
-    let found = |a: &Anchor| match resolve_in(b, a) {
-        Resolution::Resolved { start, end } if here(a) => Some(byte_range(src, start..end)),
-        _ => None,
-    };
-    let paint = |alpha: f32| Highlight::new().bg(look.accent.alpha(alpha)).radius(3.0);
-    let threads = s.snap.document.threads.iter();
     let mut out = s.changed_words(&b.id, Some(at));
-    let open = threads.filter(|t| t.block() == b.id && !t.closed());
-    out.extend(open.filter_map(|t| found(&t.anchor)).map(|r| (vec![r], paint(0.12))));
+    let threads = beside::quotes(s, b, Some(at)).into_iter();
+    out.extend(threads.map(|(t, r)| (vec![byte_range(src, r)], beside::mark(s, &t.id, look))));
     let written = s.composer.as_ref().filter(|c| c.block == b.id);
-    if let Some(words) = written.and_then(|c| c.words.as_ref())
-        && let Ok((option, a)) = words.find(b)
-        && (words.part, option) == (at.kind, at.option)
-    {
-        out.push((vec![byte_range(src, a.start..a.end)], paint(0.3)));
+    let written = written.and_then(|c| c.words.as_ref());
+    let moved = s.beside.moving.as_ref().and_then(|m| m.in_part(b));
+    for words in written.into_iter().chain(moved) {
+        if let Ok((option, a)) = words.find(b)
+            && (words.part, option) == (at.kind, at.option)
+        {
+            let paint = Highlight::new().bg(look.accent.alpha(0.3)).radius(3.0);
+            out.push((vec![byte_range(src, a.start..a.end)], paint));
+        }
     }
     out.extend(field(at, dec).iter().flat_map(|f| search::marks(s, f)));
     out

@@ -60,6 +60,8 @@ q> How many is that?
 - `folio check` finds two options with one id, a part that has no such name, and an option that is
   missing or not wanted (errors); an id that is none, and a quote that is gone from its part or is
   there more than once (warnings). A quote is never looked for in another part.
+- You may change and move the words of a question: folio finds them again
+  ([below](#where-a-threads-words-are-found)).
 - One `[x]` in a decision. An own answer takes it from the option (`- [x] own: On paper`); choosing
   an option takes it back and leaves `- own:` empty; `{rec}` does not move. A file with `[x]` at
   both, as folio 0.1.0 wrote it, means the own answer; the next choice takes the other mark away.
@@ -113,6 +115,44 @@ block of the section `.what`, or one with no section and the id `steps` or `step
 - `depends_on` with a step block puts these tasks after those; with a decision it adds the answer to them.
   Nothing else makes a dependency.
 - `url: https://…` in the front matter is the address of the document for others; the tasks link to it.
+
+## Where a thread's words are found
+
+Everything that asks where a thread is gets one answer: the window, `folio check`, `folio pending`,
+a suggestion and its acceptance. The steps, the first certain one wins:
+
+1. A question on a whole block stays at that block.
+2. In its own block: the exact words with their whole context (`ctx`, up to 24 characters on each side),
+   when that is one place.
+3. There too: every place with the same words, also with other spaces or marks (`**`, `` ` ``), and every
+   place where the words changed a little.
+4. Only when step 3 finds nothing: the text of the other blocks. No thread goes into a decision by itself, and
+   one on a part of a decision, or on its answer, never leaves it.
+
+A place counts with enough agreement. All numbers are percents of letters, in whole numbers, so the
+same file gives the same answer everywhere:
+
+| Limit | Value | What it means |
+|---|---|---|
+| `SAME_CONTEXT` | 25 | The same words need this much of their context beside them, or less than this much of it is left in the whole text |
+| `LONG_WORDS`, `LONG_LETTERS` | 3, 12 | A quote with this many words and letters is found in its block with any context |
+| `SURE_LETTERS` | 30 | A shorter quote is refused where its old neighbours stand better in another place |
+| `EDITED_WORDS` | 60 | Changed words agree at least this much with the quote |
+| `EDITED_CONTEXT` | 75 | And their context this much, on both sides |
+| `MOVED_CONTEXT` | 50 | In another block the context agrees this much, on both sides |
+| `MOVED_LETTERS` | 20 | And the quote with that context has this many letters |
+| `MOVED_EDITED` | 70 | Changed words in another block agree this much, with the context of `EDITED_CONTEXT` |
+| `MOVED_EDITED_LETTERS` | 16 | And this many letters of that context agree |
+| `LEAD` | 20 | The best place leads every other one by this much, words and context together (of 200) |
+
+- `at=` never chooses between two places, and neither does a sign or the edge of a text beside them.
+  The same words with the same text around them are `ambiguous`; nothing good enough is `orphaned`.
+  folio does not guess: the person says where such a thread belongs.
+- Opening a file writes nothing. The next save, of any op, writes the certain places down: the quote, `ctx`
+  and `at` as they are now, and the thread's lines under their new block. An uncertain quote stays as it was.
+- A thread that went to another block makes its open suggestions `status=stale` for good. A
+  suggestion of an uncertain thread cannot be accepted before the thread has a place again.
+- Two copies of the file merge: a thread one side moved and a reply the other side wrote both stay.
 
 ## Beside the file
 

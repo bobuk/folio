@@ -115,6 +115,14 @@ pub trait Host: 'static {
     fn decision_parts(&self) -> bool {
         false
     }
+    /// The window keeps open threads beside the words they are on: at the right of them in a wide
+    /// window, right after their paragraph in a narrow one. Closed threads are a count at each
+    /// block that opens their history, and a thread whose words cannot be told is anchored again
+    /// by the person (`Kind::Reanchor` with a block). `false`: every thread stands under its
+    /// block, a closed one as a line.
+    fn threads_beside(&self) -> bool {
+        false
+    }
     /// Where the agent finds the document, when it follows it with folio's commands. The window
     /// then says on one line whether the agent listens, and offers to copy a request to go on.
     /// `None`: the host watches its agent itself, and the window has no such line.
@@ -219,6 +227,7 @@ struct Inner {
     root: Option<PathBuf>,
     path: Option<PathBuf>,
     parts: bool,
+    beside: bool,
     navigation: bool,
     instructions: bool,
     /// The unfinished input; `None`: this host keeps none.
@@ -250,6 +259,7 @@ impl MemoryHost {
                 root: None,
                 path: None,
                 parts: false,
+                beside: false,
                 navigation: false,
                 instructions: false,
                 unfinished: None,
@@ -317,6 +327,12 @@ impl MemoryHost {
     /// The document is at `path` for the agent ([`Host::document_path`]).
     pub fn with_document_path(self, path: impl Into<PathBuf>) -> MemoryHost {
         self.lock().path = Some(path.into());
+        self
+    }
+
+    /// Threads stand beside their words ([`Host::threads_beside`]).
+    pub fn with_threads_beside(self) -> MemoryHost {
+        self.lock().beside = true;
         self
     }
 
@@ -450,6 +466,10 @@ impl Host for MemoryHost {
 
     fn decision_parts(&self) -> bool {
         self.lock().parts
+    }
+
+    fn threads_beside(&self) -> bool {
+        self.lock().beside
     }
 
     fn document_path(&self) -> Option<PathBuf> {

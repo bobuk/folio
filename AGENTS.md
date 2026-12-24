@@ -6,8 +6,9 @@ you change first.
 
 - `crates/folio-core`: the model, `apply` (pure ops with preconditions), readiness by a
   `Policy`, the result, and `markdown` (feature, on by default): the file format parsed and
-  printed span by span; `tasks`: the tasks of a finished document (SPEC §9). No GUI, no async
-  runtime, no IO; it reads no environment and never prints.
+  printed span by span; `lookup`: where a thread's words are now (SPEC §2); `tasks`: the tasks of
+  a finished document (SPEC §9). No GUI, no async runtime, no IO; it reads no environment and
+  never prints.
 - `crates/folio-cm`: CM's Draft on folio-core: CM's JSON (`wire`), the conversion, CM's op
   kinds and its own parts (Request, planned Ticket, auto-accept with Undo), op-log replay, and
   the compatibility suite with fixtures copied from CM's snapshots.

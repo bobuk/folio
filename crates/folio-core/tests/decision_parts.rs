@@ -350,6 +350,7 @@ fn a_thread_moves_to_a_part_by_the_same_rules() {
     let op = Op::agent(Kind::ReanchorPart {
         thread: t(1),
         words: words(&d, PartKind::Question, None, "база", 0),
+        block: None,
     });
     let d = ok(&d, op, &Policy::standalone());
     assert_eq!(place(&d), Ok((13, "база".into())));

@@ -1,7 +1,8 @@
 //! Where a thread points in its block (SPEC §2, CM decision 257): positions count
 //! characters in the block's text at the time; after a rewrite the quote is the source
-//! of truth and its context tells repeated quotes apart. An anchor never widens to the whole block: a quote
-//! that is gone is `orphaned`, one found more than once is `ambiguous`.
+//! of truth and its context tells repeated quotes apart. How it is found is [`crate::lookup`].
+//! An anchor never widens to the whole block: a quote that is gone is `orphaned`, one found
+//! more than once is `ambiguous`.
 //!
 //! An anchor with a [`Part`] is on one part of a decision and counts characters in the text of
 //! that part; `Block::resolve` reads it there and nowhere else. With no part an anchor is on
@@ -48,16 +49,13 @@ pub enum Resolution {
     Resolved { start: usize, end: usize },
     /// The quote with its context is there `count` times.
     Ambiguous { count: usize },
-    /// The quote is not there.
+    /// The quote is not there, or not with enough agreement.
     Orphaned,
 }
 
-/// One place of the quote and how far the context agrees there.
+/// One place of the quote and whether its context is there.
 struct Place {
     start: usize,
-    /// Characters of the prefix and the suffix that agree, from the quote outwards.
-    before: usize,
-    after: usize,
     /// All of the prefix is there; one shorter than the limit is the start of the text.
     whole_before: bool,
     /// All of the suffix is there; one shorter than the limit is the end of the text.
@@ -130,13 +128,22 @@ impl Anchor {
                 let after = agree(&mut chars[end..].iter().zip(&suffix));
                 Place {
                     start,
-                    before,
-                    after,
                     whole_before: before == prefix.len() && (!from_start || start == before),
                     whole_after: after == suffix.len() && (suffix.len() >= CONTEXT_CHARS || end + after == chars.len()),
                 }
             })
             .collect()
+    }
+
+    /// Every place of the exact quote in the source of `text`, by its first character.
+    pub(crate) fn raw_places(&self, text: &str) -> Vec<usize> {
+        self.places(text).into_iter().map(|p| p.start).collect()
+    }
+
+    /// The places of the exact quote whose whole context is there on both sides.
+    pub(crate) fn whole_places(&self, text: &str) -> Vec<usize> {
+        let whole = |p: &Place| p.whole_before && p.whole_after;
+        self.places(text).into_iter().filter(whole).map(|p| p.start).collect()
     }
 
     fn at(&self, start: usize) -> Resolution {
@@ -146,29 +153,9 @@ impl Anchor {
         }
     }
 
-    /// Finds the quote in the text of a part. One place resolves. Of several, only one whose
-    /// context is all there on both sides, else on one side, resolves; of places with the same
-    /// whole context the anchor's own offsets tell. Nothing else is guessed.
-    fn resolve_part(&self, text: &str) -> Resolution {
-        let places = self.places(text);
-        if let [] | [_] = places.as_slice() {
-            return places.first().map_or(Resolution::Orphaned, |p| self.at(p.start));
-        }
-        let exact = |p: &&Place| p.whole_before && p.whole_after;
-        if places.iter().filter(exact).any(|p| p.start == self.start) && !self.no_context() {
-            return self.at(self.start);
-        }
-        self.known(&places)
-            .unwrap_or(Resolution::Ambiguous { count: places.len() })
-    }
-
-    fn no_context(&self) -> bool {
-        self.prefix.is_empty() && self.suffix.is_empty()
-    }
-
     /// The one place the context names.
     fn known(&self, places: &[Place]) -> Option<Resolution> {
-        if self.no_context() {
+        if self.prefix.is_empty() && self.suffix.is_empty() {
             return None;
         }
         let one = |keep: &dyn Fn(&&Place) -> bool| {
@@ -198,27 +185,10 @@ impl Anchor {
     }
 
     /// Finds the quote in `text`, the words it was made in (of a block, or of its part: see
-    /// `Block::resolve`). With no part: one place resolves. Of several, the context decides:
-    /// the places whose prefix and suffix agree with the most characters win; of those,
-    /// one alone resolves, and the one at the anchor's own offsets wins a tie (the text
-    /// there did not move). Otherwise the anchor is ambiguous.
+    /// `Block::resolve`), by the rules of [`crate::lookup`]. The offsets of the anchor never
+    /// choose between two places.
     pub fn resolve(&self, text: &str) -> Resolution {
-        if self.is_whole_block() {
-            return Resolution::WholeBlock;
-        }
-        if self.part.is_some() {
-            return self.resolve_part(text);
-        }
-        let places = self.places(text);
-        let score = |p: &Place| p.before + p.after;
-        let best = places.iter().map(score).max().unwrap_or(0);
-        let best: Vec<usize> = places.iter().filter(|p| score(p) == best).map(|p| p.start).collect();
-        match best.as_slice() {
-            [] => Resolution::Orphaned,
-            [one] => self.at(*one),
-            many if many.contains(&self.start) => self.at(self.start),
-            many => Resolution::Ambiguous { count: many.len() },
-        }
+        crate::lookup::in_text(self, text, true)
     }
 }
 

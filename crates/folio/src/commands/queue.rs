@@ -116,7 +116,7 @@ fn follow(file: &Path, reader: &mut Reader, out: &mut dyn Write, mut stopping: i
             }
             reader.delivered(&e)?;
             if e.event == EventKind::Done {
-                let doc = host::read(file)?.doc;
+                let doc = host::document(file)?;
                 let result = json!({"event": "result", "cursor": e.id, "result": doc.outcome()});
                 let _ = say_to(out, &result.to_string());
                 return Ok(0);

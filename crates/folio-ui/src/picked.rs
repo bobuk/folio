@@ -8,7 +8,7 @@ use folio_core::{CharRange, Decision, Document, Part, PartKind, PartRange, PartT
 use rune::{SelectedText, TextSelection};
 use rune_kit::markdown::Rendered;
 
-use crate::leaves;
+use crate::{leaves, pieces};
 
 /// The key of a part's Markdown starts with it: `part-<kind>-<option>-<block>`.
 const PART: &str = "part-";
@@ -60,14 +60,6 @@ impl Drawn {
             },
         }
     }
-
-    /// The part a thread names, when the option has an id.
-    pub fn part(&self, d: &Decision) -> Option<Part> {
-        match self.option {
-            Some(i) => Some(Part::option(self.kind, d.options.get(i)?.id.clone()?)),
-            None => Some(Part::of(self.kind)),
-        }
-    }
 }
 
 /// What a selection over a page with parts means.
@@ -111,9 +103,7 @@ pub fn picked<'a>(sel: &TextSelection, doc: &Document, drawn: impl Fn(&str) -> O
         let rest = |i: usize| parts[i].as_ref().map_or("", |(_, rest)| *rest);
         let last = texts.len() - 1;
         let place = |i: usize| source(src, rest(i), texts[i], drawn(texts[i].path())?);
-        let first = place(0)?;
-        let end = place(last)?.end;
-        let r = char_range(src, first.start..end);
+        let r = char_range(src, place(0)?.start..place(last)?.end);
         let range = CharRange {
             start: r.start,
             end: r.end,
@@ -129,6 +119,50 @@ pub fn picked<'a>(sel: &TextSelection, doc: &Document, drawn: impl Fn(&str) -> O
             words,
         },
         _ => Picked::Unclear,
+    }
+}
+
+/// What a selection over the words of text blocks means.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum InText {
+    /// It touches no block's words.
+    Nothing,
+    /// It goes over more than one block.
+    Blocks,
+    /// Words of one block; `None`: which ones in its source is not clear.
+    Words { block: String, range: Option<CharRange> },
+}
+
+/// The words of `sel` in the text of its block, also when the block is drawn in pieces.
+pub(crate) fn in_text<'a>(sel: &TextSelection, doc: &Document, drawn: impl Fn(&str) -> Option<&'a str>) -> InText {
+    let texts: Vec<_> = sel.texts().iter().filter(|t| !t.text().trim().is_empty()).collect();
+    let places: Vec<_> = texts.iter().map(|t| pieces::of_path(t.path())).collect();
+    let Some(id) = places.iter().flatten().map(|p| p.0).next() else {
+        return InText::Nothing;
+    };
+    if !places.iter().all(|p| p.as_ref().is_some_and(|p| p.0 == id)) {
+        return InText::Blocks;
+    }
+    let Some(full) = doc.block(id).map(|b| b.text()) else {
+        return InText::Nothing;
+    };
+    let place = |i: usize| {
+        let (_, piece, rest) = places[i].clone()?;
+        let piece = piece.unwrap_or(0..full.len());
+        let r = source(full.get(piece.clone())?, rest, texts[i], drawn(texts[i].path())?)?;
+        Some(piece.start + r.start..piece.start + r.end)
+    };
+    let bytes = || Some(place(0)?.start..place(texts.len() - 1)?.end);
+    let range = bytes().filter(|r| r.start < r.end).map(|r| {
+        let r = char_range(&full, r);
+        CharRange {
+            start: r.start,
+            end: r.end,
+        }
+    });
+    InText::Words {
+        block: id.to_owned(),
+        range,
     }
 }
 

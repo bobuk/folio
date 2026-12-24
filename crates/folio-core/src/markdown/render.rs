@@ -3,6 +3,7 @@
 //! `by=person@<version>` or `by=agent`, `depends_on=a,b`, `author=person` (an agent's block
 //! needs none). No words of a language: the window names states in the person's language.
 
+use super::ThreadSpan;
 use super::attrs::{AttrList, Tok};
 use super::decision;
 use super::front;
@@ -134,16 +135,26 @@ pub fn message(t: &Thread, m: &Message, base: Option<&AttrList>) -> Vec<String> 
     out
 }
 
-pub fn suggestion(s: &Suggestion) -> Vec<String> {
-    let mut out = vec![format!("s> {}", suggestion_attrs(s, None).render())];
+/// A suggestion, over the attributes it has in the file (`base`).
+pub fn suggestion(s: &Suggestion, base: Option<&AttrList>) -> Vec<String> {
+    let mut out = vec![format!("s> {}", suggestion_attrs(s, base).render())];
     out.extend(text_lines("s>", &s.text));
     out
 }
 
-/// A whole thread: its messages, then its suggestions.
-pub fn thread(t: &Thread) -> Vec<String> {
-    let mut out: Vec<String> = t.messages.iter().flat_map(|m| message(t, m, None)).collect();
-    out.extend(t.suggestions.iter().flat_map(suggestion));
+/// A whole thread: its messages, then its suggestions. `was`: where the file has it now, so the
+/// attributes folio does not know go with it.
+pub fn thread(t: &Thread, was: Option<&ThreadSpan>) -> Vec<String> {
+    let mut out = Vec::new();
+    for m in &t.messages {
+        let span = was.and_then(|w| w.messages.iter().find(|s| s.id == m.id));
+        let base = span.and_then(|s| s.id_line.as_ref()).map(|(_, a)| a);
+        out.extend(message(t, m, base));
+    }
+    for s in &t.suggestions {
+        let span = was.and_then(|w| w.suggestions.iter().find(|x| x.id == s.id));
+        out.extend(suggestion(s, span.map(|x| &x.id_line.1)));
+    }
     out
 }
 
@@ -157,7 +168,7 @@ pub fn block(b: &Block, level: usize, threads: &[&Thread]) -> Vec<String> {
     }
     for t in threads {
         out.push(String::new());
-        out.extend(thread(t));
+        out.extend(thread(t, None));
     }
     out
 }

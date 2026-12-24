@@ -230,10 +230,13 @@ impl Window {
         let d = &self.snap.document;
         let rect = |k: &str| elements.iter().find(|e| e.key.as_deref() == Some(k)).map(|e| e.rect);
         let page = rect("page").unwrap_or_default();
-        // The top and bottom of a place on the page; a folded thread stands for what is in it.
+        // The top and bottom of a place on the page; a folded thread stands for what is
+        // in it, and the count of a block's closed threads for each of them.
         let edges = |t: &Target| {
             let folded = || rect(&place_key(d, &Target::Thread(thread_of(d, t)?)));
-            rect(&place_key(d, t)).or_else(folded).map(|r| (r[1], r[1] + r[3]))
+            let counted = || rect(&format!("closed-{}", d.thread(&thread_of(d, t)?)?.block()));
+            let r = rect(&place_key(d, t)).or_else(folded).or_else(counted);
+            r.map(|r| (r[1], r[1] + r[3]))
         };
         let top = page[1] + ABOVE;
         let below = |t: &Target| edges(t).is_some_and(|(_, bottom)| bottom > top);

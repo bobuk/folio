@@ -17,6 +17,7 @@
 
 mod agent;
 pub mod anchor;
+mod beside;
 mod blocks;
 pub mod call;
 pub mod changes;
@@ -35,7 +36,9 @@ mod panels;
 mod parts;
 mod pick;
 mod picked;
+mod pieces;
 mod places;
+mod reattach;
 pub mod sample;
 mod search;
 pub mod status;

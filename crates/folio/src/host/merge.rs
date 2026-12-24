@@ -1,6 +1,6 @@
 //! The three-way merge of SPEC §4: `base` is the last version folio wrote, `disk` what a
 //! plain editor left, `ours` the op applied to `base`. It goes by parts: the front matter,
-//! the preamble, each block, each thread's anchor and state, each message and suggestion.
+//! the preamble, each block, each thread's anchor, its state, each message and suggestion.
 //! A part one side changed takes that side; a part both changed differently is a clash and
 //! the disk wins. A part the disk dropped is lost: an editor may have saved an old copy. So is
 //! what a message said about its instruction (its kind, a report, a withdrawal).
@@ -161,16 +161,24 @@ fn move_new_threads(base: &Document, disk: &Document, ours: &mut Document) {
     }
 }
 
-fn thread(id: &ThreadId, b: Option<&Thread>, d: Option<&Thread>, o: Option<&Thread>, m: &mut Merged) -> Option<Thread> {
-    let head = |t: &Thread| (t.anchor.clone(), t.state);
+fn thread<'t>(
+    id: &ThreadId,
+    b: Option<&'t Thread>,
+    d: Option<&'t Thread>,
+    o: Option<&'t Thread>,
+    m: &mut Merged,
+) -> Option<Thread> {
     let name = || format!("thread {id}");
-    let h = pick3(
-        name,
-        b.map(head).as_ref(),
-        d.map(head).as_ref(),
-        o.map(head).as_ref(),
-        m,
-    )?;
+    let place = |t: Option<&'t Thread>| t.map(|t| &t.anchor);
+    let anchor = pick3(name, place(b), place(d), place(o), m)?;
+    // One side may move a thread while the other closes it. What is said about the thread as a
+    // whole is said above.
+    let mut heads = Merged::default();
+    let state = |t: Option<&'t Thread>| t.map(|t| &t.state);
+    let state = pick3(name, state(b), state(d), state(o), &mut heads)?;
+    if !heads.clashes.is_empty() && !m.clashes.contains(&name()) {
+        m.clashes.append(&mut heads.clashes);
+    }
     let mut ids: Vec<MessageId> = d
         .map(|t| t.messages.iter().map(|x| x.id.clone()).collect())
         .unwrap_or_default();
@@ -222,10 +230,14 @@ fn thread(id: &ThreadId, b: Option<&Thread>, d: Option<&Thread>, o: Option<&Thre
             suggestions.push(x);
         }
     }
+    // The suggestions were made for the block the thread was in, by whatever hand it moved.
+    if b.is_some_and(|b| b.block() != anchor.block) {
+        suggestions.iter_mut().for_each(Suggestion::expire);
+    }
     Some(Thread {
         id: id.clone(),
-        anchor: h.0,
-        state: h.1,
+        anchor,
+        state,
         messages,
         suggestions,
     })

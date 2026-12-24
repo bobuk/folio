@@ -2,8 +2,9 @@
 
 use super::{Changes, CharRange};
 use crate::error::{Error, Result, Thing};
+use crate::lookup::Found;
 use crate::model::{
-    Anchor, Author, Content, ContentVersion, Message, MessageId, MessageKind, Resolution, Suggestion, SuggestionId,
+    Anchor, Author, Content, ContentVersion, Message, MessageId, MessageKind, Suggestion, SuggestionId,
     SuggestionStatus, Thread, ThreadId, ThreadState,
 };
 
@@ -162,19 +163,17 @@ impl Changes {
         Ok(())
     }
 
-    /// Accepts a suggestion: its words replace the anchored ones, as the person's edit.
-    /// An ambiguous or orphaned anchor refuses it: it never widens to the whole block.
+    /// Accepts a suggestion: its words replace the ones its thread is on now, as the person's
+    /// edit. The place is the one [`Document::find`](crate::Document::find) gives, so it is the
+    /// one the person was shown. An uncertain place refuses it: it never widens to the whole
+    /// block. A stale suggestion stays stale, also when its block reads as it did.
     pub(super) fn accept(&mut self, id: &SuggestionId, base: ContentVersion) -> Result<()> {
         let (thread, s) = self.find_suggestion(id)?;
-        match s.status {
-            SuggestionStatus::Proposed => {}
-            SuggestionStatus::Stale => {}
-            _ => {
-                return Err(Error::refused(
-                    "suggestion.decided",
-                    "the suggestion is decided already",
-                ));
-            }
+        if matches!(s.status, SuggestionStatus::Accepted | SuggestionStatus::Rejected) {
+            return Err(Error::refused(
+                "suggestion.decided",
+                "the suggestion is decided already",
+            ));
         }
         let stale = |current: String| Error::Stale {
             what: Thing::Suggestion,
@@ -189,11 +188,16 @@ impl Changes {
             .thread(&thread)
             .map(|t| t.anchor.clone())
             .unwrap_or_else(|| Anchor::whole(""));
+        let place = self.document.find(&anchor);
         let b = self.block_at(&anchor.block, Some(s.base)).map_err(|e| match e {
             Error::Stale { current, .. } => stale(current),
             other => other,
         })?;
-        let place = b.resolve(&anchor);
+        // The words went to another block: the suggestion was not made for that one.
+        let elsewhere = place.block().is_some_and(|at| at != anchor.block);
+        if s.status == SuggestionStatus::Stale || elsewhere {
+            return Err(stale(b.content_version().to_string()));
+        }
         let Content::Text { text } = &mut b.content else {
             return Err(Error::refused(
                 "suggest.decision",
@@ -201,16 +205,16 @@ impl Changes {
             ));
         };
         let start = match place {
-            Resolution::WholeBlock => {
+            Found::WholeBlock { .. } => {
                 *text = s.text.clone();
                 None
             }
-            Resolution::Resolved { start, end } => {
-                let r = crate::model::byte_range(text, start..end);
+            Found::At(at) => {
+                let r = crate::model::byte_range(text, at.start..at.end);
                 text.replace_range(r, &s.text);
-                Some(start)
+                Some(at.start)
             }
-            Resolution::Ambiguous { .. } | Resolution::Orphaned => {
+            Found::Ambiguous { .. } | Found::Orphaned => {
                 return Err(Error::refused(
                     "suggestion.anchor",
                     "the thread's words are not found once; anchor the thread again first",
@@ -251,14 +255,16 @@ impl Changes {
         Ok(())
     }
 
+    /// Points a thread at the anchor `find` gives in `to`, or in the thread's own block.
     pub(super) fn reanchor(
         &mut self,
         id: &ThreadId,
+        to: Option<String>,
         find: impl FnOnce(&mut Self, &str) -> Result<Anchor>,
     ) -> Result<()> {
-        let block = self.thread_mut(id)?.block().to_string();
-        let anchor = find(self, &block)?;
-        self.thread_mut(id)?.anchor = anchor;
+        let own = self.thread_mut(id)?.block().to_string();
+        let anchor = find(self, &to.unwrap_or(own))?;
+        self.thread_mut(id)?.move_to(anchor);
         Ok(())
     }
 }

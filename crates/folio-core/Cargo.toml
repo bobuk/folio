@@ -25,4 +25,5 @@ thiserror.workspace = true
 insta.workspace = true
 similar.workspace = true
 proptest.workspace = true
+pulldown-cmark.workspace = true
 rstest.workspace = true

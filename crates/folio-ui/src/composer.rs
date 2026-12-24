@@ -10,12 +10,12 @@ use rune::{Align, Cx, El, ElementInfo, Key, KeyEvent, SelectionChange, Side, Tex
 use rune_kit::{Button, ButtonVariant};
 
 use crate::blocks::WORDS;
-use crate::instructions;
 use crate::look::{Look, field, main_button};
-use crate::picked::{Picked, in_parts, picked};
+use crate::picked::{InText, Picked, in_parts, in_text, picked};
 use crate::texts;
 use crate::unfinished::{self, Place};
 use crate::win::{Composer, Window};
+use crate::{instructions, reattach};
 
 /// Before the view: keep the last selection box; with no selection, paint the quote being asked
 /// about in its place.
@@ -56,6 +56,9 @@ pub fn take_selection(s: &mut Window, c: &SelectionChange, tx: &mut Tx) {
         return;
     }
     s.hint = None;
+    if s.beside.moving.is_some() {
+        return c.selection().into_iter().for_each(|sel| reattach::take(sel, tx));
+    }
     let Some(sel) = c.selection() else {
         // A press elsewhere; one into the question itself takes the selection too.
         if !s.in_ask {
@@ -76,6 +79,12 @@ pub fn take_selection(s: &mut Window, c: &SelectionChange, tx: &mut Tx) {
         let sel = sel.clone();
         // The whole of the drawn texts says where in them the words are.
         tx.read_elements(move |s: &mut Window, els, _| take_part(s, &sel, els));
+        return;
+    }
+    if s.beside.between() {
+        // The paragraphs stand apart between the cards: each one says where it is in the block.
+        let sel = sel.clone();
+        tx.read_elements(move |s: &mut Window, els, _| take_text(s, &sel, els));
         return;
     }
     let picked: Vec<_> = sel.texts().iter().filter(|t| t.is_selected()).collect();
@@ -118,6 +127,27 @@ pub fn take_selection(s: &mut Window, c: &SelectionChange, tx: &mut Tx) {
         .and_then(|r| Anchor::capture(&block, &full, r.start, r.end))
         .unwrap_or_else(|| Anchor::whole(&block));
     s.ask_at(Place::Ask(anchor), Some(first.mark()), s.last_rect.get());
+}
+
+/// A selection in the words of a block that may be drawn in pieces.
+fn take_text(s: &mut Window, sel: &TextSelection, els: &[ElementInfo]) {
+    let text = |path: &str| els.iter().find(|e| e.path == path).and_then(|e| e.text.as_deref());
+    let (block, range) = match in_text(sel, &s.snap.document, text) {
+        InText::Nothing => return,
+        InText::Blocks => return close_untouched(s),
+        InText::Words { block, range } => (block, range),
+    };
+    if s.editor.as_ref().is_some_and(|e| e.block == block) {
+        return;
+    }
+    let Some(full) = s.snap.document.block(&block).map(|b| b.text()) else {
+        return;
+    };
+    let anchor = range
+        .and_then(|r| Anchor::capture(&block, &full, r.start, r.end))
+        .unwrap_or_else(|| Anchor::whole(&block));
+    let mark = sel.texts().iter().find(|t| t.is_selected()).map(|t| t.mark());
+    s.ask_at(Place::Ask(anchor), mark, s.last_rect.get());
 }
 
 /// A selection with words of a decision's parts: a question when they are of one part, else what
@@ -174,6 +204,9 @@ fn hint(s: &Window, look: Look) -> Option<El> {
 /// While a selection has its question open and the field has no focus yet, Tab goes to the field,
 /// ⌘⇧I changes its kind and Esc closes it.
 pub fn on_key(s: &mut Window, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    if ev.key == Key::Escape && tx.focused().is_none() && s.stop_moving() {
+        return true;
+    }
     if tx.focused().is_some() || s.composer.as_ref().is_none_or(|c| c.mark.is_none()) {
         return false;
     }

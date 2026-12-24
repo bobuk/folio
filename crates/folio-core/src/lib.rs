@@ -2,6 +2,7 @@
 //!
 //! - [`model`]: Document, Block, Decision, Thread, Message, Suggestion, Anchor, ids, versions.
 //! - [`ops`]: [`apply`], pure: every op carries its preconditions.
+//! - [`lookup`]: where the words of a thread are now, one answer for every reader.
 //! - [`readiness`]: what still holds the document, by the host's [`Policy`].
 //! - [`result`]: the immutable outcome.
 //! - `markdown` (feature, on by default): the file format, parsed and printed losslessly.
@@ -10,6 +11,7 @@
 //! No GUI, no async runtime, no IO.
 
 pub mod error;
+pub mod lookup;
 #[cfg(feature = "markdown")]
 pub mod markdown;
 pub mod model;
@@ -21,6 +23,7 @@ pub mod result;
 pub mod tasks;
 
 pub use error::{Error, ExitCode, Result, Thing};
+pub use lookup::{Found, Target};
 pub use model::*;
 pub use ops::{Changes, CharRange, Kind, NewBlock, Op, PartRange, apply};
 pub use policy::Policy;

@@ -113,6 +113,26 @@ pub fn read(file: &Path) -> Result<Parsed> {
     Ok(p)
 }
 
+/// The document of `p` with every thread at its words. A plain editor may have moved them, so
+/// the agent, the window and an op get the place where they are; the file learns it at the next
+/// write. A done document stays as it was when it was done.
+pub fn settled(p: &Parsed) -> Document {
+    let mut doc = p.doc.clone();
+    settle(&mut doc);
+    doc
+}
+
+fn settle(doc: &mut Document) {
+    if !doc.done() {
+        doc.settle_anchors();
+    }
+}
+
+/// Reads the document of a file, its threads [`settled`]. Writes nothing.
+pub fn document(file: &Path) -> Result<Document> {
+    Ok(settled(&read(file)?))
+}
+
 /// The file has no errors: folio may write it.
 pub fn writable(file: &Path, p: Parsed) -> Result<Parsed> {
     if p.has_errors() {
@@ -129,7 +149,9 @@ pub fn writable(file: &Path, p: Parsed) -> Result<Parsed> {
 /// A document as the agent and the window see it.
 #[derive(Clone, Debug)]
 pub struct Snapshot {
+    /// The file as it is; its document has the threads where the file says.
     pub parsed: Parsed,
+    document: Document,
     pub readiness: Readiness,
     /// Content versions by block: the bases of `revise`, `suggest`, `pick`.
     pub versions: BTreeMap<String, ContentVersion>,
@@ -137,21 +159,26 @@ pub struct Snapshot {
 
 impl Snapshot {
     pub fn document(&self) -> &Document {
-        &self.parsed.doc
+        &self.document
+    }
+
+    pub fn into_document(self) -> Document {
+        self.document
     }
 }
 
 pub fn load(file: &Path) -> Result<Snapshot> {
     let parsed = read(file)?;
+    let document = settled(&parsed);
     Ok(Snapshot {
-        readiness: parsed.doc.readiness(&POLICY),
-        versions: parsed
-            .doc
+        readiness: document.readiness(&POLICY),
+        versions: document
             .blocks
             .iter()
             .map(|b| (b.id.clone(), b.content_version()))
             .collect(),
         parsed,
+        document,
     })
 }
 
@@ -201,12 +228,17 @@ pub fn apply_because(me: &Me, file: &Path, op: Op, why: &Because, now: i64) -> R
 fn apply_locked(held: &store::Lock, file: &Path, op: Op, why: &Because, now: i64) -> Result<Applied> {
     let paths = &Paths::of(file);
     let disk = writable(file, read(file)?)?;
-    // Words of a part are checked in the file as it is now: in an older version they may be
-    // there and in the file gone, or their option may have no id there. So is a block to remove:
-    // by hand it may have got a thread, or another block that depends on it.
+    // Words the person picked, or a suggestion they were shown, are checked in the file as it is
+    // now: in an older version they may be there and in the file gone, or their option may have
+    // no id there. So is a block to remove: by hand it may have got a thread, or another block that
+    // depends on it.
     let on_disk = matches!(
         op.kind,
-        Kind::AskPart { .. } | Kind::ReanchorPart { .. } | Kind::Remove { .. }
+        Kind::AskPart { .. }
+            | Kind::Reanchor { .. }
+            | Kind::ReanchorPart { .. }
+            | Kind::Accept { .. }
+            | Kind::Remove { .. }
     );
     let by = changes::By::of(&op, why.find(&disk.doc, op.by)?);
     let base = std::fs::read_to_string(paths.base())
@@ -244,7 +276,7 @@ fn apply_locked(held: &store::Lock, file: &Path, op: Op, why: &Because, now: i64
             (c, m.doc)
         }
         (base, _) => {
-            let c = core(&disk.doc, op)?;
+            let c = core(&settled(&disk), op)?;
             if let Some(b) = base {
                 lost = merge::merge3(&b.doc, &disk.doc, &b.doc).lost;
                 if !lost.is_empty() {
@@ -270,14 +302,18 @@ fn apply_locked(held: &store::Lock, file: &Path, op: Op, why: &Because, now: i64
     })
 }
 
-/// Writes `doc` over `disk` when it differs, and keeps the result as the base. Returns
-/// what the file reads as.
+/// Writes `doc` over `disk` when it differs, and keeps the result as the base. Threads whose
+/// words moved are written where they are now; that alone writes nothing. Returns what the file
+/// reads as.
 fn write_doc(paths: &Paths, disk: &Parsed, doc: &Document) -> Result<Document> {
-    if canonical(doc) == canonical(&disk.doc) {
+    let was = settled(disk);
+    let mut doc = doc.clone();
+    settle(&mut doc);
+    if canonical(&doc) == canonical(&was) {
         store::write_atomic(&paths.base(), disk.source())?;
-        return Ok(disk.doc.clone());
+        return Ok(was);
     }
-    let out = disk.write(doc)?;
+    let out = disk.write(&doc)?;
     store::write_atomic(&paths.file, &out)?;
     store::write_atomic(&paths.base(), &out)?;
     Ok(parse(&out).doc)
@@ -295,7 +331,7 @@ pub fn replace(file: &Path, text: &str) -> Result<()> {
 
 /// Every pending question and open instruction of the file.
 pub fn pending(file: &Path) -> Result<Vec<Pending>> {
-    Ok(events::pending(&read(file)?.doc))
+    Ok(events::pending(&document(file)?))
 }
 
 /// Logs what a plain editor did: a `question` event for each pending question the log has none
@@ -305,7 +341,7 @@ pub fn reconcile(file: &Path, now: i64) -> Result<()> {
     let paths = Paths::of(file);
     let held = store::lock(&paths)?;
     // Under the lock: a writer that came between would look like an editor.
-    let doc = read(file)?.doc;
+    let doc = document(file)?;
     let log = events::read(&paths.events());
     let known = |m: &MessageId| log.iter().any(|e| e.message.as_ref() == Some(m));
     let mut add: Vec<Event> = events::pending(&doc)
@@ -350,7 +386,7 @@ pub fn working_as(me: &Me, file: &Path, to: &MessageId, note: Option<&str>, now:
     let paths = Paths::of(file);
     let held = store::lock(&paths)?;
     owner::speaks(me, &paths, &status::read(&paths))?;
-    let doc = read(file)?.doc;
+    let doc = document(file)?;
     let m = doc
         .thread(&to.thread)
         .and_then(|t| t.message(to))

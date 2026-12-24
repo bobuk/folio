@@ -1,0 +1,475 @@
+# Synthetic documents before and after an edit. The words between [[ and ]] before the edit are
+# the ones a thread is on. Between [[ and ]] after it are the words a person says the thread
+# belongs to; a case with none after it («refuse») has no such words, and a place is a mistake.
+# The labels were written by hand from the edit, not from what folio answers.
+
+=== find | paragraph shift | a paragraph is put before it
+--- before
+## Storage {#a}
+
+The daemon keeps [[every draft]] in one local table.
+--- after
+## Storage {#a}
+
+This part is about where the data lives.
+
+The daemon keeps [[every draft]] in one local table.
+
+=== find | paragraph shift | the paragraph goes to the end of its block
+--- before
+## Garden {#a}
+
+Water the [[tomato beds]] each morning before eight.
+
+Prune the roses in March.
+
+Sweep the path on Fridays.
+--- after
+## Garden {#a}
+
+Prune the roses in March.
+
+Sweep the path on Fridays.
+
+Water the [[tomato beds]] each morning before eight.
+
+=== find | paragraph shift | a whole paragraph changes its place
+--- before
+## Garden {#a}
+
+[[The greenhouse stays closed at night.]]
+
+Prune the roses in March.
+--- after
+## Garden {#a}
+
+Prune the roses in March.
+
+[[The greenhouse stays closed at night.]]
+
+=== find | paragraph shift | the text around a long quote is all new
+--- before
+## Report {#a}
+
+Today we agreed that [[the summary is sent on Monday]] by the office.
+--- after
+## Report {#a}
+
+Nobody objected, so [[the summary is sent on Monday]], whatever happens.
+
+=== find | paragraph shift | nothing changed
+--- before
+## Report {#a}
+
+Rooms are booked for [[two hours]] at most.
+--- after
+## Report {#a}
+
+Rooms are booked for [[two hours]] at most.
+
+=== find | markup | a word becomes bold
+--- before
+## Rules {#a}
+
+The key is [[stored only once]] per account.
+--- after
+## Rules {#a}
+
+The key is [[stored **only** once]] per account.
+
+=== find | markup | the quote was made over bold words
+--- before
+## Rules {#a}
+
+The key is [[stored **only** once]] per account.
+--- after
+## Rules {#a}
+
+The key is [[stored only once]] per account.
+
+=== find | markup | a name becomes code
+--- before
+## Rules {#a}
+
+Set [[the retry limit]] in the settings file.
+--- after
+## Rules {#a}
+
+Set [[the `retry` limit]] in the settings file.
+
+=== find | markup | a word becomes a link
+--- before
+## Rules {#a}
+
+Read [[the opening guide]] before the first shift.
+--- after
+## Rules {#a}
+
+Read [[the [opening guide](guide.md)]] before the first shift.
+
+=== find | markup | the line is wrapped in another place
+--- before
+## Rules {#a}
+
+Visitors leave [[their bags at the desk]] and take a badge.
+--- after
+## Rules {#a}
+
+Visitors leave [[their bags
+at the desk]] and take a badge.
+
+=== find | markup | a sentence becomes an item and bold
+--- before
+## Rules {#a}
+
+Doors open at nine. [[The lift is for freight]]. Stairs are free.
+--- after
+## Rules {#a}
+
+- Doors open at nine.
+- [[The **lift** is for freight]].
+- Stairs are free.
+
+=== find | small edit | a word is put in
+--- before
+## Parcels {#a}
+
+The courier leaves [[the heavy parcels]] beside the back door.
+--- after
+## Parcels {#a}
+
+The courier leaves [[the very heavy parcels]] beside the back door.
+
+=== find | small edit | a word is taken out
+--- before
+## Parcels {#a}
+
+The courier leaves [[all the heavy wooden parcels]] beside the back door.
+--- after
+## Parcels {#a}
+
+The courier leaves [[all the heavy parcels]] beside the back door.
+
+=== find | small edit | a word in the middle is another one
+--- before
+## Parcels {#a}
+
+We count [[every damaged parcel twice]] before the van goes.
+--- after
+## Parcels {#a}
+
+We count [[every opened parcel twice]] before the van goes.
+
+=== find | small edit | the first word is another one
+--- before
+## Parcels {#a}
+
+Later [[clerks check the delivery list]] with the driver.
+--- after
+## Parcels {#a}
+
+Later [[guards check the delivery list]] with the driver.
+
+=== find | small edit | the last word is another one
+--- before
+## Parcels {#a}
+
+Later [[clerks check the delivery list]] with the driver.
+--- after
+## Parcels {#a}
+
+Later [[clerks check the delivery notes]] with the driver.
+
+=== find | small edit | one word takes another ending
+--- before
+## Parcels {#a}
+
+Each [[package]] has a printed label.
+--- after
+## Parcels {#a}
+
+Each [[packages]] has a printed label.
+
+=== find | small edit | a word changes and a paragraph is put before
+--- before
+## Parcels {#a}
+
+We count [[every damaged parcel twice]] before the van goes.
+--- after
+## Parcels {#a}
+
+This is the order of the evening.
+
+We count [[every opened parcel twice]] before the van goes.
+
+=== find | small edit | the whole text gets one word more
+--- before
+## Parcels {#a}
+
+[[The night shift closes the gate.]]
+--- after
+## Parcels {#a}
+
+[[The night shift always closes the gate.]]
+
+=== find | small edit | the words stay and their neighbour changes
+--- before
+## Parcels {#a}
+
+Put the [[blue tape]] on fragile boxes only.
+--- after
+## Parcels {#a}
+
+Put the [[blue tape]] on glass boxes only.
+
+=== find | move | a sentence with its paragraph goes to another block
+--- before
+## Kitchen {#a}
+
+Order flour on Monday.
+
+The baker tests [[a new oven]] during the first week.
+
+## Shop {#b}
+
+The counter opens at seven.
+--- after
+## Kitchen {#a}
+
+Order flour on Monday.
+
+## Shop {#b}
+
+The counter opens at seven.
+
+The baker tests [[a new oven]] during the first week.
+
+=== find | move | a whole paragraph goes to another block
+--- before
+## Kitchen {#a}
+
+Order flour on Monday.
+
+[[Leftover bread goes to the shelter every evening.]]
+
+## Shop {#b}
+
+The counter opens at seven.
+--- after
+## Kitchen {#a}
+
+Order flour on Monday.
+
+## Shop {#b}
+
+[[Leftover bread goes to the shelter every evening.]]
+
+The counter opens at seven.
+
+=== find | move | the block loses all its text to another one
+--- before
+## Kitchen {#a}
+
+The baker tests [[a new oven]] during the first week.
+
+## Shop {#b}
+
+The counter opens at seven.
+--- after
+## Kitchen {#a}
+
+## Shop {#b}
+
+The counter opens at seven. The baker tests [[a new oven]] during the first week.
+
+=== find | move | markup is put in on the way
+--- before
+## Kitchen {#a}
+
+The baker tests [[a new oven]] during the first week.
+
+## Shop {#b}
+
+The counter opens at seven.
+--- after
+## Kitchen {#a}
+
+Order flour on Monday.
+
+## Shop {#b}
+
+The baker tests [[a *new* oven]] during the first week.
+
+=== find | move and edit | a word is put in on the way
+--- before
+## Kitchen {#a}
+
+The baker tests [[the large stone oven]] during the first week.
+
+## Shop {#b}
+
+The counter opens at seven.
+--- after
+## Kitchen {#a}
+
+Order flour on Monday.
+
+## Shop {#b}
+
+The counter opens at seven.
+
+The baker tests [[the large old stone oven]] during the first week.
+
+=== find | move and edit | a word changes on the way
+--- before
+## Kitchen {#a}
+
+At noon the cook brings [[fresh soup and warm bread]] to the front counter.
+
+## Shop {#b}
+
+The counter opens at seven.
+--- after
+## Kitchen {#a}
+
+Order flour on Monday.
+
+## Shop {#b}
+
+At noon the cook brings [[fresh soup and dark bread]] to the front counter.
+
+=== find | repeated words | the context tells the second one
+--- before
+## Boats {#a}
+
+The red boat needs paint. The green [[boat]] needs a sail.
+--- after
+## Boats {#a}
+
+First of all: the red boat needs paint. The green [[boat]] needs a sail.
+
+=== find | repeated words | one more is put before it
+--- before
+## Boats {#a}
+
+The green [[boat]] needs a sail before June.
+--- after
+## Boats {#a}
+
+Every boat has a number. The green [[boat]] needs a sail before June.
+
+=== find | repeated words | the same word stands in the old place
+--- before
+## Boats {#a}
+
+The oars are new. [[The harbour is full]] in July.
+--- after
+## Boats {#a}
+
+The harbour is full of oars, says Ann. The oars are new. [[The harbour is full]] in July.
+
+=== find | repeated words | the quote was changed and its words are also elsewhere
+--- before
+## Boats {#a}
+
+Rent [[the small boat]] for the lake trip on Sunday.
+
+A child may steer when an adult is on board.
+--- after
+## Boats {#a}
+
+Rent [[the small blue boat]] for the lake trip on Sunday.
+
+A child may steer the small boat when an adult is on board.
+
+=== find | unicode | Cyrillic words after a new sentence
+--- before
+## Склад {#a}
+
+Ключи лежат [[в синей коробке]] у входа.
+--- after
+## Склад {#a}
+
+Склад открыт с девяти. Ключи лежат [[в синей коробке]] у входа.
+
+=== find | unicode | a Cyrillic word takes another ending
+--- before
+## Склад {#a}
+
+Сторож проверяет [[каждую закрытую дверь]] после смены.
+--- after
+## Склад {#a}
+
+Сторож проверяет [[каждые закрытые двери]] после смены.
+
+=== find | unicode | an emoji of several characters stands before
+--- before
+## Party {#a}
+
+Bring [[the paper lamps]] to the yard.
+--- after
+## Party {#a}
+
+👩‍👩‍👧 Café, naïve, ½. Bring [[the *paper* lamps]] to the yard.
+
+=== find | unicode | words with no spaces between them
+--- before
+## 仕事 {#a}
+
+毎朝[[新しい計画]]を読みます。
+--- after
+## 仕事 {#a}
+
+会議の前に。毎朝[[新しい**計画**]]を読みます。
+
+=== find | decision | the question gets a word
+--- before
+### 1. Paper {#d .decision waits=norec}
+
+Which paper do we [[order for the office]] this year?
+
+- [ ] a) white — plain sheets
+- [ ] b) grey — recycled sheets
+--- after
+### 1. Paper {#d .decision waits=norec}
+
+Which paper do we [[order again for the office]] this year?
+
+- [ ] a) white — plain sheets
+- [ ] b) grey — recycled sheets
+
+=== find | decision | the options change places
+--- before
+### 1. Paper {#d .decision waits=norec}
+
+Which paper?
+
+- [ ] a) plain sheets from [[the old supplier]] in town {#o0001}
+- [ ] b) recycled sheets from a mill {#o0002}
+--- after
+### 1. Paper {#d .decision waits=norec}
+
+Which paper?
+
+- [ ] a) recycled sheets from a mill {#o0002}
+- [ ] b) plain sheets from [[the old **supplier**]] in town {#o0001}
+
+=== find | decision | the reason is written again
+--- before
+### 1. Paper {#d .decision waits=norec}
+
+Which paper?
+
+- [ ] a) white
+- [ ] b) grey
+
+The grey one is [[cheaper by a third]] and prints well.
+--- after
+### 1. Paper {#d .decision waits=norec}
+
+Which paper?
+
+- [ ] a) white
+- [ ] b) grey
+
+We asked two shops. The grey one is [[cheaper by a third]] and prints well.

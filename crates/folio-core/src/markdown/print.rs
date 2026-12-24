@@ -265,7 +265,8 @@ fn edit_block(out: &mut Out, p: &Parsed, ob: &Block, nb: &Block, span: &BlockSpa
                     .iter()
                     .any(|b| b.id == nb.id && b.threads.iter().any(|s| s.id == t.id));
                 if !elsewhere && out.new_threads.insert(t.id.clone()) {
-                    out.insert(span.content_end, &render::thread(t), true);
+                    let was = p.map.blocks.iter().flat_map(|b| &b.threads).find(|s| s.id == t.id);
+                    out.insert(span.content_end, &render::thread(t, was), true);
                 }
             }
         }
@@ -320,7 +321,9 @@ fn edit_thread(out: &mut Out, p: &Parsed, t: &Thread, ts: &ThreadSpan) {
         let was = old.and_then(|o| o.suggestions.iter().find(|s| s.id == ss.id));
         match t.suggestions.iter().find(|s| s.id == ss.id) {
             None => out.replace(ss.lines, &[]),
-            Some(s) if was.map(|w| &w.text) != Some(&s.text) => out.replace(ss.lines, &render::suggestion(s)),
+            Some(s) if was.map(|w| &w.text) != Some(&s.text) => {
+                out.replace(ss.lines, &render::suggestion(s, Some(&ss.id_line.1)))
+            }
             Some(s) => {
                 let (r, base) = &ss.id_line;
                 let now = suggestion_attrs(s, Some(base));
@@ -338,7 +341,7 @@ fn edit_thread(out: &mut Out, p: &Parsed, t: &Thread, ts: &ThreadSpan) {
     }
     for s in &t.suggestions {
         if !ts.suggestions.iter().any(|x| x.id == s.id) {
-            added.extend(render::suggestion(s));
+            added.extend(render::suggestion(s, None));
         }
     }
     if !added.is_empty() {

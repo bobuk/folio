@@ -158,6 +158,10 @@ folio answer plan.md --to t0001.1 "Short answer, in the person's language."
   - Take out a block you wrote when nothing needs it: `folio remove plan.md old --base <version>`.
     It is refused while a thread or a `depends_on` points at the block.
   - The version is in the event (`version`) or in `folio show plan.md --json` (`versions`).
+- A thread follows its words when you change or move them; `block` in the event is where they are now.
+  Change the words of an open question only when the answer asks for it, and keep them recognizable: when they
+  are gone or stand in several places, the person must choose the place by hand, and nobody can accept a
+  suggestion there. A suggestion made before its thread went to another block is stale: make a new one.
 - Exit 5: the block changed meanwhile. Read it again (`folio show`) and redo on the new
   version. Exit 4 after Done: the result stands; `folio result plan.md --json` has it.
 

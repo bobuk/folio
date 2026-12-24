@@ -2,6 +2,7 @@
 //! the file; the window draws them). One table per language, in a file of its own: a new language
 //! is a new table and a new [`Lang`].
 
+mod anchor;
 mod call;
 mod en;
 mod ru;
@@ -52,12 +53,13 @@ impl Lang {
 
 type Table = &'static [(&'static str, &'static str)];
 
-/// The tables of a language: the window's, and those about calling the agent and the tasks.
-fn tables(lang: Lang) -> [Table; 3] {
+/// The tables of a language: the window's, and those about calling the agent, the tasks and the
+/// threads beside their words.
+fn tables(lang: Lang) -> [Table; 4] {
     match lang {
-        Lang::Ru => [RU, call::RU, tasks::RU],
-        Lang::En => [EN, call::EN, tasks::EN],
-        Lang::Uk => [UK, call::UK, tasks::UK],
+        Lang::Ru => [RU, call::RU, tasks::RU, anchor::RU],
+        Lang::En => [EN, call::EN, tasks::EN, anchor::EN],
+        Lang::Uk => [UK, call::UK, tasks::UK, anchor::UK],
     }
 }
 

@@ -10,13 +10,16 @@ use crate::navigation::place;
 use crate::places::{self, section_key};
 use crate::search::{self, Field};
 use crate::win::Window;
-use crate::{agent, blocks, call, changes, composer, instructions, panels, status, tasks, unfinished};
+use crate::{
+    agent, beside, blocks, call, changes, composer, instructions, panels, reattach, status, tasks, unfinished,
+};
 
 pub fn root(s: &Window, cx: &mut Cx<Window>) -> El {
     let look = Look::of(s, cx);
     let k = look.k;
     composer::track_selection(s, cx);
     let entries = panels::track(s, cx);
+    beside::track(s, cx, look);
     let parts = s.parts();
     if let (Some(page), Some(footer)) = (tasks::page(s, look), tasks::footer(s, look)) {
         let window = col().w_full().h_full().child(bar(s, cx, look)).child(page);
@@ -27,17 +30,17 @@ pub fn root(s: &Window, cx: &mut Cx<Window>) -> El {
     }
     // CM's Draft window: the text on the left, up to the look's width.
     let space = &look.page.space;
-    let mut column = col()
-        .key("column")
-        .grow(1.0)
-        .min_w(0.0)
-        .max_w(space.column_width)
-        .gap(space.parts)
-        .child(head(s, look));
-    if let Some(p) = parts.after_tldr(s, look) {
-        column = column.child(p);
+    let mut column = col().key("column").grow(1.0).min_w(0.0).gap(space.parts);
+    let text = [Some(head(s, look)), parts.after_tldr(s, look), Some(document(s, look))];
+    for part in text.into_iter().flatten() {
+        // The column of a page with cards may be wider than its text.
+        column = column.child(if s.beside.on {
+            part.max_w(space.column_width)
+        } else {
+            part
+        });
     }
-    column = column.child(document(s, look));
+    column = beside::column(s, cx, column, look);
     let mut text_row = row().w_full().padding(space.page).items_start().child(column);
     if let Some(side) = parts.side(s, look) {
         text_row = text_row.gap(space.page).child(side);
@@ -73,7 +76,12 @@ pub fn root(s: &Window, cx: &mut Cx<Window>) -> El {
         .children(call::panel(s, look, cx.window_size().1))
         .children(agent::line(s, look))
         .child(footer(s, look));
-    let mut layer: Vec<El> = composer::floating(s, look).into_iter().collect();
+    let mut layer: Vec<El> = match s.beside.moving {
+        Some(_) => reattach::floating(s, look),
+        None => composer::floating(s, look),
+    }
+    .into_iter()
+    .collect();
     layer.extend(panels::over(s, &entries, look, cx.window_size()));
     let over = parts.overlay(s, look);
     let covered = over.is_some() || s.nav.help.is_some() || (s.nav.over.is_some() && !s.nav.wide.get());
@@ -263,7 +271,7 @@ fn document(s: &Window, look: Look) -> El {
                 .children(blocks),
         );
     }
-    doc
+    doc.children(beside::homeless(s, look))
 }
 
 /// The words of what holds Done, block by block.

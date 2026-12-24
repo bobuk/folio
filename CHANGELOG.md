@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- A thread stays with its words. folio finds them again after a paragraph moved, the markup or the spaces changed,
+  some words changed, or the text went to another block. Where several places fit, or none does, it does
+  not guess: the thread stays at its block with its quote and the reason, and the person chooses the place in the
+  window. Opening a file writes nothing; the next save writes the new places down.
+- Threads stand beside their words in the window: on the right of them in a wide window, right after their paragraph in
+  a narrow one. The pointer on a card lights its words, and on the words their cards. Closed threads are a count at each
+  block that opens their history.
+- A suggestion replaces exactly the words of its quote where they are now. It cannot be accepted when that place is
+  uncertain, or when its thread went to another block after it, also after a save.
+- folio-core: `lookup` with `Document::find`, `Found`, `Target` and the limits; `Document::settle_anchors`;
+  `Reanchor` and `ReanchorPart` take a `block`, and `Reanchor` the version the words were picked in. The same words
+  with the same context on both sides are now `ambiguous` whatever their offsets say.
+- folio-ui: `Host::threads_beside`, off by default: the window of such a host is as it was.
+  `MemoryHost::with_threads_beside`.
 - The window shows what the agent changed since you read it, also what it changed while the window was
   closed: signs for changed, added and removed blocks on the margin and in the outline, a row where a
   removed block stood, their number in the bar and a button to the next one. Your own edits, choices and

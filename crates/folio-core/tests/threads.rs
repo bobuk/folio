@@ -140,6 +140,8 @@ fn a_suggestion_on_an_ambiguous_or_orphaned_anchor_cannot_be_accepted() {
     let reanchor = Op::person(Kind::Reanchor {
         thread: t(1),
         range: Some(CharRange { start: 2, end: 7 }),
+        block: None,
+        base: None,
     });
     let d = ok(&d, reanchor, &policy);
     assert!(apply(&d, accept(&d, &id), &policy).is_ok());

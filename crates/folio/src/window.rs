@@ -182,9 +182,9 @@ impl Host for FileHost {
         let conflict = self.paths.conflicts().last().map(|p| p.display().to_string());
         match host::load(&self.path) {
             Ok(s) => Snapshot {
-                agent: agent_status(&self.paths, &s.parsed.doc),
-                document: s.parsed.doc,
-                readiness: s.readiness,
+                agent: agent_status(&self.paths, s.document()),
+                readiness: s.readiness.clone(),
+                document: s.into_document(),
                 conflict,
             },
             Err(e) => Snapshot {
@@ -206,6 +206,10 @@ impl Host for FileHost {
     }
 
     fn decision_parts(&self) -> bool {
+        true
+    }
+
+    fn threads_beside(&self) -> bool {
         true
     }
 

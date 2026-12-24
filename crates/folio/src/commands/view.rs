@@ -168,7 +168,7 @@ pub fn check(file: &Path) -> Result<i32> {
 }
 
 pub fn result(file: &Path, json: bool) -> Result<i32> {
-    let doc = host::read(file)?.doc;
+    let doc = host::document(file)?;
     let out = doc.outcome();
     if json {
         println!("{}", serde_json::to_string_pretty(&out).unwrap_or_default());

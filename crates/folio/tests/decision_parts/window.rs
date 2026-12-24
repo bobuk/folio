@@ -87,6 +87,8 @@ impl Win {
 
     /// Drags over `words` in the drawn text of `part` that starts with `text`.
     fn select(&mut self, part: &str, text: &str, words: &str) {
+        // The card of the question before may still be coming in above these words.
+        self.settle();
         let els = self.rt.elements();
         let drawn = |e: &&rune::ElementInfo| {
             e.path.split('/').any(|p| p == part) && e.text.as_deref().is_some_and(|t| t.starts_with(text))

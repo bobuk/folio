@@ -4,7 +4,9 @@
 //! (where the host follows the changes, the mark opens what changed, [`crate::changes`]); a double click on a
 //! text block's words opens its editor ([`crate::edit`]).
 
-use folio_core::{Author, Block, Content, Resolution, byte_range};
+use std::ops::Range;
+
+use folio_core::{Author, Block, Content, Resolution, Thread, byte_range};
 use rune::{Color, El, Tx, col, el, row, text};
 use rune_kit::markdown::Highlight;
 use rune_kit::{Badge, BadgeVariant, Button, ButtonVariant, ControlSize, Markdown, MarkdownStyle};
@@ -12,9 +14,9 @@ use rune_kit::{Badge, BadgeVariant, Button, ButtonVariant, ControlSize, Markdown
 use crate::edit::{self, Writes};
 use crate::look::Look;
 use crate::navigation::place;
-use crate::search::{self, Field};
+use crate::search::{self, Field, Marks};
 use crate::win::Window;
-use crate::{agent, changes, composer, decision, pick, threads, unfinished};
+use crate::{agent, beside, changes, composer, decision, pick, pieces, threads, unfinished};
 
 /// The key of a block's words; a selection's path starts with it.
 pub const WORDS: &str = "md-";
@@ -58,7 +60,7 @@ pub fn block(s: &Window, b: &Block, look: Look) -> El {
     let content = match &b.content {
         Content::Text { text } => match s.editor_on(&b.id, Writes::Text) {
             Some(e) => edit::editor(s, e, Some(text.clone()), look),
-            None => editable(words(s, b, text, k.c.text_base, look), &b.id, look),
+            None => words(s, b, text, k.c.text_base, look),
         },
         Content::Decision(dec) if s.decision_parts() => decision::decision(s, b, dec, look),
         Content::Decision(dec) => pick::decision(s, b, dec, look),
@@ -105,8 +107,12 @@ pub fn block(s: &Window, b: &Block, look: Look) -> El {
         c = c.child(p);
     }
     c = c.children(unfinished::on_block(s, b, look));
-    for t in mine {
-        c = c.child(threads::thread(s, t, look));
+    if s.beside.on {
+        c = c.children(beside::under(s, b, look));
+    } else {
+        for t in mine {
+            c = c.child(threads::thread(s, t, look));
+        }
     }
     if let Some(cm) = s.composer.as_ref().filter(|c| c.block == b.id && c.under_block()) {
         c = c.child(composer::card(s, cm, look).key("ask-inline"));
@@ -130,39 +136,52 @@ fn mark(changed: bool, fresh: bool, look: Look) -> Option<String> {
 
 /// The words of a block as Markdown: selectable, keyed by the block id so a selection names its
 /// block. The quotes of its open threads are painted lightly, the quote of a question being
-/// written on it strongly.
-pub fn words(s: &Window, b: &Block, t: &str, color: Color, look: Look) -> El {
-    let k = look.k;
-    let style = MarkdownStyle::from_kit(k).body_font(look.page.text.body).text(color);
-    let at = |a: &folio_core::Anchor| match b.resolve(a) {
-        Resolution::Resolved { start, end } => Some(byte_range(t, start..end)),
-        _ => None,
-    };
-    let quiet = Highlight::new().bg(look.accent.alpha(0.12)).radius(3.0);
+/// written on it strongly. In a narrow page the cards of its threads stand between its paragraphs.
+fn words(s: &Window, b: &Block, t: &str, color: Color, look: Look) -> El {
+    let quotes = beside::quotes(s, b, None);
     let mut marks = s.changed_words(&b.id, None);
-    let threads = s.snap.document.threads.iter();
-    let open = threads.filter(|th| th.block() == b.id && !th.closed());
-    marks.extend(open.filter_map(|th| at(&th.anchor)).map(|r| (vec![r], quiet.clone())));
-    if let Some(r) = s
-        .composer
-        .as_ref()
-        .filter(|c| c.block == b.id)
-        .and_then(|c| at(&c.anchor))
-    {
-        marks.push((vec![r], Highlight::new().bg(look.accent.alpha(0.3)).radius(3.0)));
+    let paint = |(th, r): &(&Thread, _)| (vec![byte_range(t, Range::clone(r))], beside::mark(s, &th.id, look));
+    marks.extend(quotes.iter().map(paint));
+    let written = s.composer.as_ref().filter(|c| c.block == b.id);
+    let written = written.and_then(|c| match b.resolve(&c.anchor) {
+        Resolution::Resolved { start, end } => Some(start..end),
+        _ => None,
+    });
+    let moved = s.beside.moving.as_ref().and_then(|m| m.in_text(b));
+    for r in written.into_iter().chain(moved.map(|r| r.start..r.end)) {
+        let paint = Highlight::new().bg(look.accent.alpha(0.3)).radius(3.0);
+        marks.push((vec![byte_range(t, r)], paint));
     }
     marks.extend(search::marks(s, &Field::Body(b.id.clone())));
-    let md = Markdown::new(t.to_owned())
-        .selectable(true)
-        .style(style)
-        .highlights(marks);
-    crate::links::wire(md, look.accent)
-        .build(k)
-        .key(format!("{WORDS}{}", b.id))
-        .w_full()
-        // Markdown makes a group of its own; without it a selection goes on over the blocks of the
-        // page, whose group is the document's.
-        .selection_group(false)
+    let draw = |src: String, marks: Marks, key: String| {
+        let style = MarkdownStyle::from_kit(look.k)
+            .body_font(look.page.text.body)
+            .text(color);
+        let md = Markdown::new(src).selectable(true).style(style).highlights(marks);
+        let md = crate::links::wire(md, look.accent)
+            .build(look.k)
+            .key(key.clone())
+            .w_full()
+            // Markdown makes a group of its own; without it a selection goes on over the blocks of
+            // the page, whose group is the document's.
+            .selection_group(false);
+        let ids = quotes.iter().map(|(t, _)| t.id.clone()).collect();
+        editable(beside::follow(s, md, &key, ids), &b.id, look)
+    };
+    let key = format!("{WORDS}{}", b.id);
+    let cards = beside::between(s, b);
+    if cards.is_empty() {
+        return draw(t.to_owned(), marks, key);
+    }
+    let ends: Vec<usize> = cards.iter().map(|(_, end)| byte_range(t, 0..*end).end).collect();
+    let mut c = col().key(key).w_full().gap(look.page.space.block);
+    for p in pieces::split(t, &ends) {
+        let after = p.after.iter().map(|&i| cards[i].0).collect();
+        c = c
+            .child(draw(p.src.clone(), p.marks(&marks), p.key()))
+            .children(beside::cards(s, after, look));
+    }
+    c
 }
 
 /// A text block's words: a double click opens its editor (CM's Draft has no «Edit» button).

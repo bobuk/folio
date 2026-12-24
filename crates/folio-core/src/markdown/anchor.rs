@@ -1,35 +1,10 @@
 //! Finding a quote in a block's Markdown (CM.app's anchor fallback, decision 257): first in
 //! the source as it is, then as drawn, with the markup skipped. A quote found as drawn maps
-//! back to the source characters it covers. Never widens to the whole block.
+//! back to the source characters it covers. Never widens to the whole block. A thread's anchor
+//! is found by [`crate::lookup`].
 
-use pulldown_cmark::{Event, Options, Parser, TagEnd};
-
+use crate::lookup::shown;
 use crate::model::{Anchor, Block, Resolution, char_range};
-
-/// The drawn text of `src`, each character with the source bytes it came from.
-fn drawn(src: &str) -> Vec<(char, usize, usize)> {
-    let mut out = Vec::new();
-    let options = Options::ENABLE_TABLES | Options::ENABLE_TASKLISTS | Options::ENABLE_STRIKETHROUGH;
-    for (event, r) in Parser::new_ext(src, options).into_offset_iter() {
-        match event {
-            Event::Text(t) | Event::Code(t) => {
-                if let Some(at) = src[r.clone()].find(&*t) {
-                    let base = r.start + at;
-                    out.extend(t.char_indices().map(|(i, c)| (c, base + i, base + i + c.len_utf8())));
-                } else {
-                    out.extend(t.chars().map(|c| (c, r.start, r.end)));
-                }
-            }
-            Event::SoftBreak => out.push((' ', r.start, r.end)),
-            Event::HardBreak => out.push(('\n', r.start, r.end)),
-            Event::End(TagEnd::Paragraph | TagEnd::Heading(_) | TagEnd::Item | TagEnd::CodeBlock) => {
-                out.push(('\n', r.end, r.end));
-            }
-            _ => {}
-        }
-    }
-    out
-}
 
 fn found_in(chars: &[char], quote: &[char]) -> Vec<usize> {
     if quote.is_empty() || quote.len() > chars.len() {
@@ -42,7 +17,7 @@ fn found_in(chars: &[char], quote: &[char]) -> Vec<usize> {
 
 /// Finds `quote` as drawn in `src`: the source characters it covers.
 fn as_drawn(src: &str, quote: &str) -> Resolution {
-    let d = drawn(src);
+    let d = shown(src).chars;
     let chars: Vec<char> = d.iter().map(|x| x.0).collect();
     let q: Vec<char> = quote.chars().collect();
     match found_in(&chars, &q).as_slice() {
@@ -76,23 +51,15 @@ pub fn locate(src: &str, quote: &str) -> Resolution {
     }
 }
 
-/// Resolves an anchor in its block text; a quote that is gone from the source is looked for
-/// as drawn before it is called orphaned.
+/// Where `anchor` is in the block text `text`, by the rules of [`crate::lookup`].
 pub fn resolve(anchor: &Anchor, text: &str) -> Resolution {
-    match anchor.resolve(text) {
-        Resolution::Orphaned => as_drawn(text, &anchor.quote),
-        r => r,
-    }
+    anchor.resolve(text)
 }
 
 /// Where `anchor` is in `block` now, in its source or as drawn: in the part of a decision it
-/// was made on and in no other. A thread's quote, its highlight, `check` and the events all
-/// ask here.
+/// was made on and in no other.
 pub fn resolve_in(block: &Block, anchor: &Anchor) -> Resolution {
-    match (block.resolve(anchor), block.anchored_text(anchor)) {
-        (Resolution::Orphaned, Some(text)) if !anchor.quote.is_empty() => as_drawn(&text, &anchor.quote),
-        (r, _) => r,
-    }
+    block.resolve(anchor)
 }
 
 #[cfg(test)]
@@ -128,6 +95,6 @@ mod tests {
     fn an_anchor_falls_back_to_the_drawn_text() {
         let a = Anchor::capture("p1", "very important", 0, 14).unwrap();
         let text = "**very** important";
-        assert_eq!(quoted(text, resolve(&a, text)), "very** important");
+        assert_eq!(quoted(text, resolve(&a, text)), "**very** important");
     }
 }

@@ -59,6 +59,18 @@ folio ask plan.md store --part reason --range 0..5 "Why?"
 
 - The answer goes to the message, as always: `folio answer plan.md --to t0002.1 "..."`.
 
+## Threads whose words moved
+
+- `show`, `pending` and the events name the block where the words of a thread are now, also when the file still
+  has the thread's lines under the old one; the next save moves them. `check` and `show` only read.
+- `check` warns about a quote that fits several places or none
+  ([how folio looks](format.md#where-a-threads-words-are-found)).
+- `accept` puts the words exactly at the quote. It is refused, with nothing written, when the block changed or
+  the thread went to another block after the suggestion (exit 5), and when the quote has no certain place
+  (exit 4).
+- In the window the card of such a thread has «Choose its place»: select the right words in any block or
+  part of a decision, then «Move». «Cancel» or Esc changes nothing.
+
 ## Keys of the window
 
 | Key | What it does |
@@ -71,7 +83,7 @@ folio ask plan.md store --part reason --range 0..5 "Why?"
 | ⌘⇧I | Makes the message being written, or the selected one, an instruction and back |
 | ⌘D | Done; while something holds it, goes to the first thing that does |
 | ⌘W | Closes the window |
-| Esc | Closes the top panel or field |
+| Esc | Closes the top panel or field; stops choosing the place of a thread |
 | ⌘/ | Shows these keys |
 
 Tab and ⇧Tab move between the buttons and rows, Enter and Space press them. A press on a line of

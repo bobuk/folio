@@ -86,7 +86,7 @@ pub fn run(cli: &Cli) -> Result<i32> {
         }
         cmd => {
             let file = file_of(cmd);
-            let doc = host::read(file)?.doc;
+            let doc = host::document(file)?;
             let op = ops::op(cmd, &doc, cli.who, now)?.expect("an op command");
             ops::run(file, op, &ops::because(cmd)?, now)
         }

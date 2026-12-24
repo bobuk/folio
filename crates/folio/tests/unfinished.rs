@@ -164,7 +164,15 @@ impl Win {
 
     /// Types in each kind of field, and closes it with Esc.
     fn fill_all(&mut self, text: impl Fn(usize) -> String) {
-        self.rt.update(|_, tx| tx.select_text("md-kettle/b0", 4..15));
+        // The words are drawn in pieces when a card stands between them.
+        let els = self.rt.elements();
+        let words = els.iter().find(|e| {
+            e.text
+                .as_deref()
+                .is_some_and(|t| t.starts_with("The blue kettle holds"))
+        });
+        let path = words.expect("the words are drawn").path.clone();
+        self.rt.update(move |_, tx| tx.select_text(path, 4..15));
         self.settle();
         for (n, (key, times)) in [("ask-field", 1), ("reply-t0001", 1), ("own-cups", 1), ("md-leaves", 2)]
             .into_iter()

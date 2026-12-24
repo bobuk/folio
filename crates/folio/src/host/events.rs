@@ -7,7 +7,7 @@
 use std::fs;
 use std::path::Path;
 
-use folio_core::markdown::{locate, resolve_in};
+use folio_core::markdown::locate;
 use folio_core::{
     Author, ContentVersion, Decision, Document, InstructionState, Message, MessageId, MessageKind, OptionId, Outcome,
     PartKind, Resolution, SuggestionId, SuggestionStatus, Thread, ThreadId,
@@ -371,8 +371,7 @@ fn waits(doc: &Document, t: &Thread, m: &Message) -> Pending {
             .and_then(|b| b.anchored_text(&t.anchor)),
         anchor: match b {
             _ if t.anchor.is_whole_block() => Resolution::WholeBlock,
-            Some(b) => resolve_in(b, &t.anchor),
-            None => Resolution::Orphaned,
+            _ => doc.find(&t.anchor).resolution(),
         },
         text: m.text.clone(),
         version: b.map(|b| b.content_version()),

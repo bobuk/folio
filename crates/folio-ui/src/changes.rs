@@ -19,7 +19,7 @@ use crate::host::{Host, Snapshot};
 use crate::navigation::ABOVE;
 use crate::parts::block_key;
 use crate::places::{Target, index, place_key, words_of};
-use crate::win::Window;
+use crate::win::{Window, snapshot};
 use compare::Comparison;
 use places::Places;
 use sight::Sight;
@@ -70,7 +70,7 @@ pub(crate) type Told = Option<Result<Vec<BlockChange>, String>>;
 /// The document and its changes. They are two questions to the host, so an edit may come between
 /// them: it is asked once more.
 pub(crate) fn take(host: &dyn Host) -> (Snapshot, Told) {
-    let ask = || (host.snapshot(), host.changes());
+    let ask = || (snapshot(host), host.changes());
     let all = |(s, told): &(Snapshot, Told)| match told {
         Some(Ok(c)) => c.iter().all(|c| shows(&s.document, c)),
         _ => true,

@@ -14,6 +14,8 @@ mod marks;
 mod read;
 #[path = "block_changes/tasks.rs"]
 mod tasks;
+#[path = "block_changes/threads.rs"]
+mod threads;
 
 use common::*;
 use folio_core::{

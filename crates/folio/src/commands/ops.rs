@@ -356,7 +356,7 @@ pub fn because(cmd: &Command) -> Result<Because> {
 
 /// Applies an op command and prints what it made.
 pub fn run(file: &Path, op: Op, why: &Because, now: i64) -> Result<i32> {
-    let before = host::read(file)?.doc;
+    let before = host::document(file)?;
     let a = host::apply_because(&host::Me::from_env(), file, op, why, now)?;
     for t in &a.document.threads {
         let old = before.thread(&t.id);

@@ -8,10 +8,9 @@ use super::decision_edit::DecisionSpan;
 use super::lines::{self, Line, Shape};
 use super::render::{FLAG_CLASSES, KEYS, SECTION_CLASSES, section_of};
 use super::threads::{Threads, prefix};
-use super::{BlockSpan, Diagnostic, Parsed, Seg, Severity, SpanMap, anchor, front};
-use crate::model::{
-    Attrs, Author, Block, Content, ContentVersion, Document, PartKind, Resolution, Section, Thread, WaitReason,
-};
+use super::{BlockSpan, Diagnostic, Parsed, Seg, Severity, SpanMap, front};
+use crate::lookup::Found;
+use crate::model::{Attrs, Author, Block, Content, ContentVersion, Document, PartKind, Section, Thread, WaitReason};
 
 struct Reader<'a> {
     src: &'a str,
@@ -474,18 +473,19 @@ fn check_threads(r: &mut Reader, doc: &Document, spans: &[BlockSpan]) {
                 Some(p) => format!("the {} of block {}", p.kind, b.id),
                 None => format!("block {}", b.id),
             };
-            match anchor::resolve_in(b, &t.anchor) {
-                Resolution::Orphaned => r.problem(
+            // A thread whose words went to another block for certain has no problem.
+            match doc.find(&t.anchor) {
+                Found::Orphaned => r.problem(
                     at,
                     Severity::Warning,
                     "anchor.orphaned",
                     format!("thread {}: «{}» is not in {place} any more", t.id, t.anchor.quote),
                 ),
-                Resolution::Ambiguous { count } => r.problem(
+                Found::Ambiguous { count } => r.problem(
                     at,
                     Severity::Warning,
                     "anchor.ambiguous",
-                    format!("thread {}: «{}» is in {place} {count} times", t.id, t.anchor.quote),
+                    format!("thread {} of {place}: «{}» fits {count} places", t.id, t.anchor.quote),
                 ),
                 _ => {}
             }

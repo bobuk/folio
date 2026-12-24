@@ -14,8 +14,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, Result};
 use crate::model::{
-    Attrs, Author, Content, ContentVersion, Document, MessageId, MessageKind, Report, Section, SuggestionId,
-    SuggestionStatus, ThreadId, Tldr,
+    Attrs, Author, Content, ContentVersion, Document, MessageId, MessageKind, Report, Section, SuggestionId, ThreadId,
+    Tldr,
 };
 use crate::policy::Policy;
 
@@ -184,16 +184,24 @@ pub enum Kind {
     ReopenThread {
         thread: ThreadId,
     },
-    /// Points a thread at other words of its block (the whole block with no range).
+    /// Points a thread at other words of its block (the whole block with no range), or of
+    /// `block`. With `base` the words were picked in that version of the block: refused when
+    /// it changed since. Suggestions made for another block go stale for good.
     Reanchor {
         thread: ThreadId,
         #[serde(default)]
         range: Option<CharRange>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        block: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        base: Option<ContentVersion>,
     },
-    /// Points a thread at words of one part of its decision.
+    /// Points a thread at words of one part of its decision, or of the decision `block`.
     ReanchorPart {
         thread: ThreadId,
         words: PartRange,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        block: Option<String>,
     },
     /// Done (CM: Accept), when nothing holds the document.
     Done {
@@ -326,8 +334,18 @@ pub fn apply(doc: &Document, op: Op, policy: &Policy) -> Result<Changes> {
         Kind::Reject { suggestion } => c.reject(&suggestion)?,
         Kind::CloseThread { thread } => c.set_thread_state(&thread, true)?,
         Kind::ReopenThread { thread } => c.set_thread_state(&thread, false)?,
-        Kind::Reanchor { thread, range } => c.reanchor(&thread, |c, block| c.anchor(block, range))?,
-        Kind::ReanchorPart { thread, words } => c.reanchor(&thread, |c, block| c.part_anchor(block, &words))?,
+        Kind::Reanchor {
+            thread,
+            range,
+            block,
+            base,
+        } => c.reanchor(&thread, block, |c, block| {
+            c.block_at(block, base)?;
+            c.anchor(block, range)
+        })?,
+        Kind::ReanchorPart { thread, words, block } => {
+            c.reanchor(&thread, block, |c, block| c.part_anchor(block, &words))?
+        }
         Kind::Done { at } => c.done(at, policy)?,
         Kind::Reopen => c.reopen()?,
         Kind::Settle { decision, blocks } => c.settle(&decision, &blocks)?,
@@ -389,8 +407,8 @@ impl Changes {
         for t in &mut self.document.threads {
             let now = versions.iter().find(|(id, _)| id == t.block()).map(|(_, v)| *v);
             for s in &mut t.suggestions {
-                if s.status == SuggestionStatus::Proposed && now != Some(s.base) {
-                    s.status = SuggestionStatus::Stale;
+                if now != Some(s.base) {
+                    s.expire();
                 }
             }
         }

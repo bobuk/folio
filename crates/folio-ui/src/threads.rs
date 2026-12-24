@@ -2,14 +2,12 @@
 //! now, its suggestions as a diff with «Принять» and «Отклонить», and a reply field. A closed
 //! thread is folded to one line.
 
-use folio_core::markdown::resolve_in;
 use folio_core::{
     Author, Kind, Message, MessageId, PartKind, Resolution, Suggestion, SuggestionStatus, Thread, ThreadId,
 };
 use rune::{El, Key, Span, col, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Markdown, MarkdownStyle};
 
-use crate::call;
 use crate::instructions;
 use crate::look::{Look, field};
 use crate::navigation::place;
@@ -19,6 +17,7 @@ use crate::suggest::{self, Gate, Piece};
 use crate::texts::{self, Lang};
 use crate::unfinished::{self, Place};
 use crate::win::Window;
+use crate::{beside, call, reattach};
 
 pub fn thread(s: &Window, t: &Thread, look: Look) -> El {
     let k = look.k;
@@ -31,6 +30,9 @@ pub fn thread(s: &Window, t: &Thread, look: Look) -> El {
     if fresh {
         surface.border = look.accent;
     }
+    if s.beside.lit(&t.id) {
+        surface.fill = look.accent.alpha(0.12);
+    }
     let mut c = surface.on(col().key(format!("thread-{}", t.id)).w_full().gap(space.lines));
     let quote = if t.anchor.is_whole_block() {
         look.tr("whole_block")
@@ -38,7 +40,10 @@ pub fn thread(s: &Window, t: &Thread, look: Look) -> El {
         format!("«{}»", t.anchor.quote)
     };
     c = c.child(text(quote).font(ty.note).color(k.c.text_muted).wrap());
-    c = c.children(part(s, t, look));
+    c = match reattach::offer(s, t, look) {
+        Some(offer) => c.child(offer),
+        None => c.children(part(s, t, look)),
+    };
     let inherited: Vec<&MessageId> = t.inherited().map(|m| &m.id).collect();
     for m in &t.messages {
         let marks = search::marks(s, &Field::Message(m.id.clone()));
@@ -64,7 +69,9 @@ pub fn thread(s: &Window, t: &Thread, look: Look) -> El {
     if t.awaits_answer() || t.open_instructions().next().is_some() {
         c = c.children(call::at_thread(s, &t.id, look));
     }
-    place(s, c.child(reply(s, t, look)), look)
+    // Last: the buttons before it keep their paths, so a press that lights the card stays a press.
+    let c = c.child(reply(s, t, look)).children(beside::lit(s, &t.id));
+    place(s, c, look)
 }
 
 /// The part of a decision the quote is in, or why it is not found there now. Nothing for a
@@ -72,7 +79,7 @@ pub fn thread(s: &Window, t: &Thread, look: Look) -> El {
 fn part(s: &Window, t: &Thread, look: Look) -> Option<El> {
     let at = t.anchor.part.as_ref()?;
     let block = s.snap.document.block(t.block())?;
-    let found = resolve_in(block, &t.anchor);
+    let found = s.snap.document.find(&t.anchor).resolution();
     let (words, color) = match found {
         Resolution::Ambiguous { count } => (look.tf("why_ambiguous", &[("n", &count.to_string())]), look.holds),
         Resolution::Orphaned => (look.tr("part_orphaned"), look.holds),

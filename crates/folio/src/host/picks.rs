@@ -13,7 +13,7 @@ use folio_core::{Author, Block, Document, Kind, Op};
 use super::events::{self, Event, EventKind};
 use super::status::{self, FRESH, Progress, Status, Work};
 use super::store::{self, Lock, Paths};
-use super::{Because, HostError, Me, Result, apply_locked, owner, read};
+use super::{Because, HostError, Me, Result, apply_locked, document, owner, read};
 
 /// The cause of a `rewrite` mark folio did not see made (typed in the file). No block has it
 /// as an id; only a revision takes such a mark.
@@ -235,7 +235,7 @@ pub fn working_as(me: &Me, file: &Path, block: &str, event: u64, said: &Said, no
     read(file)?;
     let held = store::lock(&paths)?;
     owner::speaks(me, &paths, &status::read(&paths))?;
-    let doc = read(file)?.doc;
+    let doc = document(file)?;
     let log = events::read(&paths.events());
     check(&doc, &log, block, event, said.rewrite)?;
     let s = status::read(&paths);

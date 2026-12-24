@@ -90,3 +90,33 @@ fn a_done_document_keeps_its_blocks() {
     let r = p.try_run(&["remove", "plan.md", "later", "--base", &p.version("later")]);
     assert_eq!((r.code, p.text()), (4, text), "{}", r.err);
 }
+
+/// The words of a thread went by hand to another block: the thread is there now, whatever block
+/// the file still says (SPEC §2).
+#[test]
+fn a_thread_holds_the_block_its_words_are_in_now() {
+    let words = "Look for a note by any word in it, also by a part of the word.";
+    let asked = || {
+        let p = Plan::new(PLAN);
+        p.by_hand("Think about search.", &format!("Think about search.\n\n{words}"));
+        p.run(&["ask", "plan.md", "later", "--quote", "by any word", "Why?"]);
+        p
+    };
+    // Out of the block: it can go, and the thread stays with its words.
+    let p = asked();
+    p.by_hand(&format!("\n\n{words}"), "");
+    p.by_hand("in one place.", &format!("in one place.\n\n{words}"));
+    p.run(&["remove", "plan.md", "later", "--base", &p.version("later")]);
+    let d = p.document();
+    assert!(d.block("later").is_none());
+    assert_eq!(
+        (d.threads[0].block(), d.threads[0].anchor.quote.as_str()),
+        ("goal", "by any word")
+    );
+    assert_eq!(p.kinds(), [("later".to_string(), Removed)]);
+    // Into it: it stays.
+    let p = asked();
+    p.by_hand(&format!("\n\n{words}"), "");
+    p.by_hand("then the writer.", &format!("then the writer.\n\n{words}"));
+    refused(&p, "steps", &p.version("steps"), 4, "t0001");
+}

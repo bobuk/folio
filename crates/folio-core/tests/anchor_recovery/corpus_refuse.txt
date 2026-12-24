@@ -1,0 +1,342 @@
+# More of corpus.txt: mostly edits after which the words have no certain place.
+
+=== refuse | deletion | the sentence is gone
+--- before
+## Trees {#a}
+
+Plant two oaks. [[Cut the old birch]] in autumn. Water the hedge.
+--- after
+## Trees {#a}
+
+Plant two oaks. Water the hedge.
+
+=== refuse | deletion | the paragraph is gone and another block is near in meaning
+--- before
+## Trees {#a}
+
+Plant two oaks.
+
+The team will [[cut the old birch]] in autumn.
+
+## Tools {#b}
+
+Sharpen the saw.
+--- after
+## Trees {#a}
+
+Plant two oaks.
+
+## Tools {#b}
+
+Sharpen the saw to cut the old fence.
+
+=== refuse | deletion | one of two repeated words is gone, the other stays
+--- before
+## Trees {#a}
+
+The north gate has a bench. Behind the pond stands [[a bench]] of stone.
+--- after
+## Trees {#a}
+
+The north gate has a bench. Behind the pond grows moss.
+
+=== refuse | deletion | an item is gone and its neighbour reads almost the same
+--- before
+## Trees {#a}
+
+- Plant the oak near the fence
+- [[Plant the elm near the fence]]
+- Plant the ash near the fence
+- Water all of them
+--- after
+## Trees {#a}
+
+- Plant the oak near the fence
+- Plant the ash near the fence
+- Water all of them
+
+=== refuse | deletion | a short word lives on in another sentence of another block
+--- before
+## Trees {#a}
+
+Paint the [[fence]] green.
+
+## Tools {#b}
+
+Sharpen the saw.
+--- after
+## Trees {#a}
+
+Nothing to paint.
+
+## Tools {#b}
+
+Sharpen the saw. Mend the fence.
+
+=== refuse | deletion | the sentence is written new
+--- before
+## Trees {#a}
+
+We [[ask the neighbours first]] about the hedge.
+--- after
+## Trees {#a}
+
+We send a letter about the hedge.
+
+=== refuse | repeated words | two copies with the same words around
+--- before
+## Songs {#a}
+
+Sing the [[second verse]] twice.
+--- after
+## Songs {#a}
+
+Sing the second verse twice.
+
+Sing the second verse twice.
+
+=== refuse | repeated words | the anchored copy cannot be told, one stands at the old offset
+--- before
+## Songs {#a}
+
+We all sing the short chorus now. We all sing the short chorus now. We all sing [[the short chorus]] now. We all sing the short chorus now. We all sing the short chorus now.
+--- after
+## Songs {#a}
+
+We all sing the short chorus now. We all sing the short chorus now. We all sing the short chorus now. We all sing the short chorus now.
+
+=== refuse | repeated words | two other blocks got the paragraph
+--- before
+## Songs {#a}
+
+The choir learns [[a slow waltz]] before the winter concert.
+
+## Dances {#b}
+
+Shoes are by the door.
+
+## Plays {#c}
+
+Masks are in the box.
+--- after
+## Songs {#a}
+
+Notes are on the shelf.
+
+## Dances {#b}
+
+The choir learns a slow waltz before the winter concert.
+
+## Plays {#c}
+
+The choir learns a slow waltz before the winter concert.
+
+=== refuse | repeated words | two changed copies are equally near
+--- before
+## Songs {#a}
+
+The choir learns [[one slow old waltz]] before the concert.
+--- after
+## Songs {#a}
+
+The choir learns one slow new waltz before the concert.
+
+The choir learns one slow sad waltz before the concert.
+
+=== refuse | unicode | the Cyrillic sentence is gone, one word of it stays
+--- before
+## Склад {#a}
+
+Ключи лежат [[в коробке]] у входа. Лампы новые.
+--- after
+## Склад {#a}
+
+Лампы новые, их привезли в коробке.
+
+=== refuse | decision | the option is gone and another has its words
+--- before
+### 1. Paper {#d .decision waits=norec}
+
+Which paper?
+
+- [ ] a) plain sheets from [[the old supplier]] in town {#o0001}
+- [ ] b) recycled sheets from a mill {#o0002}
+- [ ] c) no paper at all {#o0003}
+--- after
+### 1. Paper {#d .decision waits=norec}
+
+Which paper?
+
+- [ ] a) recycled sheets from the old supplier in town {#o0002}
+- [ ] b) no paper at all {#o0003}
+
+=== refuse | decision | the words went from the question to the reason
+--- before
+### 1. Paper {#d .decision waits=norec}
+
+Which paper is [[kind to the printer]] and cheap?
+
+- [ ] a) white
+- [ ] b) grey
+--- after
+### 1. Paper {#d .decision waits=norec}
+
+Which paper?
+
+- [ ] a) white
+- [ ] b) grey
+
+The white one is kind to the printer and cheap.
+
+=== refuse | decision | the words went from a part to a text block
+--- before
+### 1. Paper {#d .decision waits=norec}
+
+Which paper is [[kind to the printer]] and cheap this year?
+
+- [ ] a) white
+- [ ] b) grey
+
+## Notes {#n}
+
+Ask the shop.
+--- after
+### 1. Paper {#d .decision waits=norec}
+
+Which paper?
+
+- [ ] a) white
+- [ ] b) grey
+
+## Notes {#n}
+
+Which paper is kind to the printer and cheap this year?
+
+=== refuse | decision | a text goes into the reason of a decision
+--- before
+## Notes {#n}
+
+Remember that grey sheets [[are kind to the printer]] and cheap.
+
+### 1. Paper {#d .decision waits=norec}
+
+Which paper?
+
+- [ ] a) white
+- [ ] b) grey
+--- after
+## Notes {#n}
+
+Ask the shop.
+
+### 1. Paper {#d .decision waits=norec}
+
+Which paper?
+
+- [ ] a) white
+- [ ] b) grey
+
+Remember that grey sheets are kind to the printer and cheap.
+
+=== find | old answer anchor | the chosen option gets words before
+--- before
+### 1. Paper {#d .decision}
+
+Which paper?
+
+- [x] a) plain sheets from [[the old supplier]] in town
+- [ ] b) recycled sheets from a mill
+--- after
+### 1. Paper {#d .decision}
+
+Which paper?
+
+- [x] a) two boxes of plain sheets from [[the old supplier]] in town
+- [ ] b) recycled sheets from a mill
+
+=== refuse | old answer anchor | another option with almost the same words is chosen
+--- before
+### 1. Paper {#d .decision}
+
+Which paper?
+
+- [x] a) plain sheets from [[the old supplier]] in town
+- [ ] b) plain sheets from the new supplier in town
+--- after
+### 1. Paper {#d .decision}
+
+Which paper?
+
+- [ ] a) plain sheets from the old supplier in town
+- [x] b) plain sheets from the new supplier in town
+
+=== refuse | deletion | a sentence is gone and the next one differs in two words
+--- before
+## Shifts {#a}
+
+[[The clerk checks the old boxes before lunch.]] The clerk checks the old lamps in the evening. The cook opens the kitchen.
+--- after
+## Shifts {#a}
+
+The clerk checks the old lamps in the evening. The cook opens the kitchen.
+
+=== refuse | deletion | the last item is gone and the one before it reads like it
+--- before
+## Shifts {#a}
+
+- Open the front door at eight
+- Count the paper bags at nine
+- [[Count the paper cups at nine]]
+--- after
+## Shifts {#a}
+
+- Open the front door at eight
+- Count the paper bags at nine
+
+=== refuse | deletion | the words of a sentence that is gone stand in another one
+--- before
+## Shifts {#a}
+
+A driver [[checks the new boxes]] on Monday. The cook sleeps until ten. Every guest checks the new boxes too.
+--- after
+## Shifts {#a}
+
+The cook sleeps until ten. Every guest checks the new boxes too.
+
+=== refuse | move and edit | two of four words change on the way
+--- before
+## Kitchen {#a}
+
+At noon the cook brings [[fresh soup and bread]] to the front counter.
+
+## Shop {#b}
+
+The counter opens at seven.
+--- after
+## Kitchen {#a}
+
+Order flour on Monday.
+
+## Shop {#b}
+
+At noon the cook brings cold tea and cake to the front counter.
+
+=== find | move and edit | a Cyrillic paragraph moves and a word changes
+--- before
+## Кухня {#a}
+
+Мука лежит внизу.
+
+В полдень повар приносит [[свежий суп и белый хлеб]] на длинный стол у окна.
+
+## Лавка {#b}
+
+Лавка открыта с семи.
+--- after
+## Кухня {#a}
+
+Мука лежит внизу.
+
+## Лавка {#b}
+
+В полдень повар приносит [[свежий суп и чёрный хлеб]] на длинный стол у окна.

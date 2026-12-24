@@ -195,7 +195,7 @@ fn entry(s: &Window, e: &Entry, on: bool, look: Look) -> El {
 }
 
 /// The width of the outline: more for larger text.
-fn width(look: Look) -> f32 {
+pub(crate) fn width(look: Look) -> f32 {
     (look.page.text.small.size * 20.0).clamp(220.0, 300.0)
 }
 

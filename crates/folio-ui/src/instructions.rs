@@ -256,7 +256,7 @@ pub fn left(s: &Window, look: Look) -> Vec<El> {
     out
 }
 
-fn count(key: &str, n: usize, look: Look) -> El {
+pub(crate) fn count(key: &str, n: usize, look: Look) -> El {
     let color = if n > 0 { look.holds } else { look.k.c.text_muted };
     text(look.tf(key, &[("n", &n.to_string())]))
         .font(look.page.text.small)

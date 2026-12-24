@@ -4,7 +4,7 @@
 
 use std::ops::Range;
 
-use folio_core::{Document, Resolution, Suggestion, SuggestionStatus, Thread, byte_range};
+use folio_core::{Document, Found, Suggestion, SuggestionStatus, Thread, byte_range};
 use similar::{ChangeTag, TextDiff};
 
 /// Whether a suggestion can be accepted now.
@@ -34,13 +34,16 @@ pub fn gate(doc: &Document, thread: &Thread, s: &Suggestion) -> Gate {
     let Some(block) = doc.block(thread.block()) else {
         return Gate::Orphaned;
     };
-    if s.status == SuggestionStatus::Stale || block.content_version() != s.base {
+    let place = doc.find(&thread.anchor);
+    // Words that went to another block took the thread along, not what was proposed for them here.
+    let elsewhere = place.block().is_some_and(|at| at != block.id);
+    if s.status == SuggestionStatus::Stale || elsewhere || block.content_version() != s.base {
         return Gate::Stale;
     }
-    match block.resolve(&thread.anchor) {
-        Resolution::Ambiguous { count } => Gate::Ambiguous(count),
-        Resolution::Orphaned => Gate::Orphaned,
-        Resolution::WholeBlock | Resolution::Resolved { .. } => Gate::Open,
+    match place {
+        Found::Ambiguous { count } => Gate::Ambiguous(count),
+        Found::Orphaned => Gate::Orphaned,
+        Found::WholeBlock { .. } | Found::At(_) => Gate::Open,
     }
 }
 
@@ -50,10 +53,12 @@ pub fn replaced(doc: &Document, thread: &Thread) -> String {
     let Some(block) = doc.block(thread.block()) else {
         return thread.anchor.quote.clone();
     };
-    let text = block.anchored_text(&thread.anchor).unwrap_or_default();
-    match block.resolve(&thread.anchor) {
-        Resolution::WholeBlock => text,
-        Resolution::Resolved { start, end } => text[byte_range(&text, start..end)].to_owned(),
+    match doc.find(&thread.anchor) {
+        Found::WholeBlock { .. } => block.text(),
+        Found::At(at) if at.block == block.id => {
+            let text = block.anchored_text(&thread.anchor).unwrap_or_default();
+            text[byte_range(&text, at.start..at.end)].to_owned()
+        }
         _ => thread.anchor.quote.clone(),
     }
 }

@@ -3,6 +3,9 @@
 
 #![allow(dead_code)]
 
+pub mod beside;
+mod pointer;
+
 use folio_core::{Attrs, Author, Block, Content, Document, Kind, Op, Policy, ThreadId};
 use folio_ui::{Host, MemoryHost, Options, Parts, Window, sample};
 use rune::{App, Env, Key, KeyEvent, Mods, Runtime};
