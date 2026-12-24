@@ -238,7 +238,7 @@ fn documents_beside_come_in_when_the_project_is_used() {
 #[case(&["fmt", "plain.md"], true)]
 #[case(&["fmt", "p.md"], true)]
 #[case(&["fmt", "plain.md", "--dry-run"], false)]
-#[case(&["show", "plain.md"], false)]
+#[case(&["show", "plain.md"], true)]
 #[case(&["show", "gone.md"], false)]
 #[case(&["revise", "p.md", "goal", "--base", "0", "x"], false)]
 fn a_document_comes_into_the_list_when_a_command_worked(#[case] args: &[&str], #[case] listed: bool) {
@@ -408,7 +408,7 @@ fn a_document_that_does_not_read_hides_no_other() {
     }
     let twice = "---\nfolio: 1\ntitle: B\n---\n\n## X {#x}\n\n1\n\n## X {#x}\n\n2\n";
     std::fs::write(d.path().join("b.md"), twice).unwrap();
-    std::fs::write(d.path().join("c.md"), "# No folio any more\n").unwrap();
+    std::fs::write(d.path().join("c.md"), "---\nfolio: 2\n---\n\n# Of a newer folio\n").unwrap();
     std::fs::write(d.path().join("d.md"), b"---\nfolio: 1\n---\n\xff\xfe\n").unwrap();
     let v = json(&d, &["--group", "open"]);
     let problem = |t: &str| {
@@ -492,7 +492,7 @@ mod window {
         let path = w.rows[1].path.clone();
         w.open(&path);
         assert_eq!((opened.lock().unwrap().as_slice(), &w.refused), (&[path][..], &None));
-        std::fs::write(d.path().join("c.md"), "# Plain\n").unwrap();
+        std::fs::write(d.path().join("c.md"), "---\nfolio: 2\n---\n").unwrap();
         let bad = d.path().join("c.md");
         w.open(&bad);
         assert_eq!(opened.lock().unwrap().len(), 1);

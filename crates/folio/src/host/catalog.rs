@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 
 use super::home::{DocFile, Home, project};
 use super::store::{lock_file, own_folder, write_atomic};
-use super::{HostError, POLICY, Result, migration, read, status};
+use super::{HostError, POLICY, Result, annotations, migration, read, status};
 
 /// Which documents to list.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -86,6 +86,8 @@ struct Facts {
     done: bool,
     waiting: usize,
     problem: Option<String>,
+    /// Ordinary Markdown: it is a document only where somebody used it as one.
+    ordinary: bool,
 }
 
 fn facts(path: &Path) -> Result<Facts> {
@@ -98,6 +100,7 @@ fn facts(path: &Path) -> Result<Facts> {
         problem: p
             .has_errors()
             .then(|| HostError::Check(path.to_path_buf(), Vec::new()).to_string()),
+        ordinary: p.ordinary(),
     })
 }
 
@@ -176,7 +179,9 @@ fn add(home: &Home, found: &[PathBuf]) -> Result<()> {
     let known = Catalog::read(home)?;
     let mut new = Vec::new();
     for path in found.iter().filter(|p| !known.documents.iter().any(|e| e.path == **p)) {
-        if let (Ok(f), Ok((at, _))) = (facts(path), stamp(path)) {
+        if let (Ok(f), Ok((at, _))) = (facts(path), stamp(path))
+            && !f.ordinary
+        {
             new.push(Entry {
                 path: path.clone(),
                 title: f.title,
@@ -228,7 +233,7 @@ pub struct Lister {
     home: Home,
     /// Where the person is: the project whose documents are found.
     from: Option<PathBuf>,
-    read: HashMap<PathBuf, (Stamp, Facts)>,
+    read: HashMap<PathBuf, (Stamp, Option<Stamp>, Facts)>,
     /// Files in the folders new documents go to, as they were when they were looked at.
     looked: HashMap<PathBuf, Stamp>,
 }
@@ -285,12 +290,13 @@ impl Lister {
 
     fn row(&mut self, e: &Entry, now: i64) -> Row {
         let read = stamp(&e.path).map_err(HostError::from).and_then(|at| {
-            let old = self.read.get(&e.path).filter(|(s, _)| *s == at);
+            let said = stamp(&annotations::path(&e.path)).ok();
+            let old = self.read.get(&e.path).filter(|(s, a, _)| (*s, *a) == (at, said));
             let facts = match old {
-                Some((_, f)) => f.clone(),
+                Some((_, _, f)) => f.clone(),
                 None => facts(&e.path)?,
             };
-            self.read.insert(e.path.clone(), (at, facts.clone()));
+            self.read.insert(e.path.clone(), (at, said, facts.clone()));
             Ok((at, facts))
         });
         let name = || e.path.file_name().unwrap_or_default().to_string_lossy().into_owned();
@@ -332,7 +338,7 @@ impl Lister {
         let news: Vec<(&Row, Option<&String>)> = rows
             .iter()
             .filter(|r| !r.missing)
-            .filter_map(|r| Some((r, self.read.get(&r.path)?.1.title.as_ref())))
+            .filter_map(|r| Some((r, self.read.get(&r.path)?.2.title.as_ref())))
             .filter(|(r, title)| {
                 let old = entries.iter().find(|e| e.path == r.path);
                 old.is_some_and(|e| (e.title.as_ref(), e.done, e.modified) != (*title, r.done, r.modified))

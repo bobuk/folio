@@ -28,6 +28,7 @@ use crate::links::Link;
 use crate::look::{Look, LookChoice};
 use crate::media::Media;
 use crate::navigation::{Can, Nav};
+use crate::ordinary::Ordinary;
 use crate::parts::{NoParts, Parts};
 use crate::status::{self, Line};
 use crate::tasks::Tasks;
@@ -158,6 +159,8 @@ pub struct Window {
     pub(crate) history: Option<history::Open>,
     /// What the person did in this window.
     pub(crate) undo: Undo,
+    /// What the host has for ordinary Markdown and clean copies.
+    pub(crate) ordinary: Ordinary,
 }
 
 impl Window {
@@ -186,6 +189,7 @@ impl Window {
             can_go_back: host.history(),
             history: None,
             undo: Undo::default(),
+            ordinary: Ordinary::of(&host),
             snap,
             cm,
             path: host.document_path(),
@@ -336,6 +340,7 @@ impl Window {
         }
         self.reload_history();
         self.reload_undo();
+        self.reload_ordinary();
         self.media.look_again();
         self.read_kept();
         self.reload_nav(&old.document, &was, old_lang);

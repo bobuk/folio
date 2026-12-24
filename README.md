@@ -101,6 +101,11 @@ folio result plan.md --json                    # after Done: choices, suggestion
 folio tasks plan.md --json                     # after Done: the tasks of its steps, as the window shows them
 ```
 
+Ordinary Markdown needs no preparation: `folio open notes.md` opens it as it is, folio never changes its text, and
+what you and the agent say is kept in `.folio/` beside it
+([more](docs/commands.md#ordinary-markdown)). `folio export plan.md --output copy.md` writes any document as plain
+Markdown with your decisions in it.
+
 Questions wait in the file, so they survive a busy or restarted agent. Every write takes a
 lock and checks the version it was made on; an answer to words that changed meanwhile is
 refused rather than misplaced.

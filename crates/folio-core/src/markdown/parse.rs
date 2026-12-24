@@ -226,6 +226,7 @@ pub fn parse(src: &str) -> Parsed {
             blocks: spans,
             plain_headings,
         },
+        plain: None,
     }
 }
 

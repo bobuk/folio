@@ -19,7 +19,7 @@ path = "src/main.rs"
 [features]
 default = ["window"]
 # The Rune window (folio-ui); without it `review` prints events only.
-window = ["dep:folio-ui", "dep:folio-look", "dep:notify", "dep:sys-locale"]
+window = ["dep:folio-ui", "dep:folio-look", "dep:notify", "dep:rune", "dep:sys-locale"]
 
 [dependencies]
 clap.workspace = true
@@ -29,6 +29,8 @@ folio-ui = { workspace = true, optional = true }
 folio-look = { workspace = true, optional = true }
 notify = { version = "8.2.2", optional = true }
 jiff.workspace = true
+# `native-file-dialog`: the system's dialog for a clean copy.
+rune = { workspace = true, optional = true, features = ["native-file-dialog"] }
 serde.workspace = true
 sys-locale = { version = "0.3.2", optional = true }
 serde_json.workspace = true

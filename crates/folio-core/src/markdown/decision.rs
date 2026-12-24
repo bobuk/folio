@@ -242,6 +242,14 @@ fn short_label(label: &str) -> bool {
     !label.is_empty() && label.chars().count() <= 3 && !label.contains(|c: char| c.is_whitespace() || c == ')')
 }
 
+/// A line that starts something else than a paragraph: an item, a quote, a heading, code.
+pub fn starts_a_block(line: &str) -> bool {
+    let number = line.trim_start_matches(|c: char| c.is_ascii_digit());
+    let numbered = number.len() < line.len() && number.starts_with([')', '.']);
+    let marks = ["- ", "* ", "+ ", ">", "#", "|", "```", "~~~"];
+    numbered || marks.iter().any(|m| line.starts_with(m))
+}
+
 /// The first line of a text would not read back, or not look the same, on the line of its
 /// item: the text then starts on the next line.
 fn starts_below(text: &str) -> bool {
@@ -249,13 +257,7 @@ fn starts_below(text: &str) -> bool {
         return false;
     };
     let mut filled = rest.split('\n').filter(|l| !l.trim().is_empty());
-    let block = |l: &str| {
-        let number = l.trim_start_matches(|c: char| c.is_ascii_digit());
-        let numbered = number.len() < l.len() && number.starts_with([')', '.']);
-        let marks = ["- ", "* ", "+ ", ">", "#", "|", "```", "~~~"];
-        numbered || marks.iter().any(|m| l.starts_with(m))
-    };
-    first.trim() != first || block(first) || filled.all(|l| l.starts_with([' ', '\t']))
+    first.trim() != first || starts_a_block(first) || filled.all(|l| l.starts_with([' ', '\t']))
 }
 
 /// An item: `head`, the text and the brace at the end of the first line.
@@ -315,6 +317,12 @@ pub fn render_own(d: &Decision) -> Vec<String> {
         Some(t) => item_lines("- [x] own: ", t.trim(), starts_below(t.trim()), &AttrList::default()),
         None => vec!["- own:".to_string()],
     }
+}
+
+/// An own answer as an item of an ordinary list, whose lines begin with `marker`.
+pub fn render_answer(marker: &str, text: &str) -> Vec<String> {
+    let text = text.trim();
+    item_lines(marker, text, starts_below(text), &AttrList::default())
 }
 
 pub fn render_question(d: &Decision) -> Vec<String> {

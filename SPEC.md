@@ -45,6 +45,9 @@ person can open a standalone file in a plain editor and lose nothing at the agen
   document (`Host::tasks`, a `TaskDesk`; §9): by default there is none, and the window is as it was. A host
   may turn on code, diagrams and images (`Host::code_media`) and give the image files of its document
   (`Host::image_files`, an `ImageFiles`; §7): by default neither, and the window is as it was, to the pixel.
+  A host may keep a text that is not folio's to write (`Host::text_edits`, `checklists`, `make_decision`,
+  `lost_choices`; §3.1) and save clean copies (`Host::clean_copy`, `save_clean_copy`; §9.1): by default the text
+  is edited in the window as ever, and none of these parts is there.
 - `folio`: the binary: CLI and the window, the file host, the list of documents, the question queue (§5).
 
 CM keeps its own: `RequestId`, the TicketPlan, Tickets and Runs, SQLite history, auto-accept with undo,
@@ -246,6 +249,37 @@ a> Потому что так им можно пользоваться и вне
 - **`folio check FILE`**: diagnostics with line numbers (duplicate ids, bad attributes, a decision with one
   option or two `[x]`, orphaned anchors, broken `re=`). Exit 6 when the file is not folio, 7 on errors.
 
+### 3.1. Ordinary Markdown
+
+A UTF-8 file whose front matter has no `folio` key is ordinary Markdown. Every command and the window open it as it
+is, with no `fmt`. A file that has the key is a folio file, also a broken one or one of another version: it gives
+its errors and is never read as ordinary text. `check` still says that ordinary Markdown is not folio (exit 6), and
+`fmt` makes a folio file of it, only when somebody runs it.
+
+- **Its text belongs to whoever writes the file.** folio reads it and never changes a byte of it. Ops that write the
+  text (`edit`, `revise`, `add`, `remove`, `suggest`, `accept`, restore and undo) are refused (exit 4), the window
+  opens no editor on it, and it has no «История».
+- **Blocks** are made in memory: one for each heading of any level (not inside a list or a quote), one (`top`) for the text before
+  the first. A file with no heading is one block, an empty one has none. The id is the heading in lower case with
+  `-` for what is no letter or digit; the same heading again gets `-2`, `-3`. A section that keeps its heading or its
+  words after an edit keeps its id.
+- **Nothing in it is folio's markup.** `q>`, `a>`, `s>`, `{#id}`, `.decision` and `{rec}` are words. The YAML is the
+  person's: its `title` is the title, `state` in it says nothing. With no title the window shows the file's name.
+- **What is said about it** is kept beside the file (§4), and is found again by the anchors of §2. An edit past folio
+  moves a thread to its words when their place is certain. A thread whose words are gone or stand in several places
+  keeps its words and says which of the two it is; one whose section is gone stands at the end of the page.
+- **A list becomes a decision only with the person's consent.** The window offers «Сделать решением» under each task
+  list of 2 to 6 items, all with boxes, outside code. The question shows the options and marks as the file has them.
+  Until the person agrees, and after «Отмена», the list is text: it holds nothing, the agent hears nothing, and
+  nothing is written.
+  - One marked option is the choice. With none marked the decision waits. Of several the person chooses one first.
+  - Consent and choice are one write. From then on the choice is in the annotations and the marks in the file are not
+    read again; the file keeps them as they are.
+  - When the list is gone, or is there twice with nothing to tell which, the decision stands at the end of the page
+    with its options and its choice. It comes back with the list.
+- Limits: a renamed or moved file starts with no annotations, and nothing carries them over. They are not synced
+  between computers: the file beside the document goes only where the person takes it.
+
 ## 4. Writes and conflicts
 
 - **Where a document goes.** Exactly where FILE says; `folio new` with no FILE makes it in `.folio/` at the
@@ -265,6 +299,16 @@ a> Потому что так им можно пользоваться и вне
     and which files are in use);
   - `calls/<key>/` for a document with an agent the person can call (§5.1): what may be started, and its runs;
   - `running/<pid>`: locked by each running folio of this version.
+- **What is said about ordinary Markdown** (§3.1) is in `.folio/<file name with its extension>.annotations.json`
+  beside the file: the threads, the decisions the person agreed to, the state, and what finds the sections again.
+  `plan.md` and `plan.markdown` have one each. It is made at the first thing somebody says; to open, read, search or
+  close makes nothing, also no `.folio/`. A link leads to the file it points to.
+  - It is written like a document: under the same lock, preconditions checked on what the disk has then, whole or not
+    at all. A write that fails is an error, no event, and nothing that shows as said. An op that says nothing new
+    writes nothing.
+  - One of another version, or that does not read, is never written over: every command says so.
+  - The events, the status, unsent input and the rest are in the state above, by the same rules. There is no `base`,
+    no history of blocks and no three-way merge: folio does not write the text.
 - **The list** stays on this computer. A document comes in when `new`, `fmt`, `open` or any other command
   worked on it, once for a path; each use of a project also finds the documents in its `.folio/` and in
   `~/folio/`. Nothing searches the disk. Three groups: unfinished and done (changed last first), recent (all,
@@ -831,3 +875,22 @@ lost; when the destination does not answer, nothing is sent. A send with no know
 again only when the destination shows all it has, the mark is not there, and a minute has passed. Until then it
 holds the tasks after it. A task that failed goes again with the next press, a made one never does. An edit
 after the creation is shown and not sent.
+
+### 9.1. A clean copy
+
+`folio export` and «Сохранить чистую копию» in the window write the document as Markdown for people and tools that
+do not know folio. One pure function makes it for both formats and for both ways (`markdown::clean_copy`).
+
+- **It keeps** the text, the person's front matter, plain lists, code, the questions of decisions and their answers:
+  the chosen option with `[x]`, an own answer as one more item. A decision with no answer keeps all its options.
+- **It leaves out** what only folio reads, and only where it has that meaning: `folio`, `state` and the other keys of
+  folio, ids and classes of blocks, attributes of decisions, `{rec}`, ids of options, threads. The same signs in code
+  and in ordinary Markdown are words and stay.
+- **On request**, each alone or together: `--include-options` (the options that were not chosen) and
+  `--include-discussion` (each thread as a quote after its block; threads and choices with no place in the text under
+  «Detached discussions» at the end).
+- **Only a new file.** The document, a link to it, and anything else that is there is refused (exit 4), also a link
+  to nothing and a file that comes at the last moment. The copy is there whole or not at all. The document and its
+  annotations stay as they are, whatever happens.
+- The window asks for the file with the system's dialog. The host gives the folder and a free name to start with
+  (`plan.clean.md`) and writes the copy. A cancelled dialog writes nothing; a failure says why.

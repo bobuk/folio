@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- `folio open` and every other command take ordinary Markdown as it is, with no `folio fmt`. Folio never changes its
+  text: questions, answers and choices are in `.folio/<file name>.annotations.json` beside it, made with the first
+  thing said. Threads find their words again after an edit; ones that cannot say whether the words are gone or stand
+  in several places. `folio check` and `folio fmt` are as they were.
+- A task list of 2 to 6 items in such a file can become a decision: the window offers it, and only the person's
+  consent makes it one. Until then the list is text.
+- `folio export FILE --output PATH [--include-options] [--include-discussion]`, and «Save a clean copy» in the window:
+  the document with no folio markup, in a new file. Nothing is ever overwritten.
+- Changed: `show` and the commands of the discussion no longer end with exit 6 on a file that is not folio. A file
+  with `folio:` of another version still does.
+- folio-core: `markdown::{parse_plain, claims_folio, Notes, Checklist, LostChoice, clean_copy, Include}`. folio-ui:
+  `Host::{text_edits, checklists, make_decision, lost_choices, clean_copy, save_clean_copy}`, off by default: the
+  window of such a host is as it was. Update the agent skill: `folio agent install claude|codex`.
 - `folio` with no command opens a list of your documents: unfinished, recent and done, with a search by
   title, how many decisions wait, whether an agent listens, when and where. A press opens one; one that was
   moved or deleted says so and leaves the list with one press. `folio list [--group open|recent|done]

@@ -13,6 +13,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
+use folio_core::markdown::{Checklist, Include, LostChoice};
 use folio_core::{BlockChange, BlockHistory, Changes, Document, Error, MessageId, Op, Preview, Revert, Stopped};
 use folio_look::Saved;
 use folio_ui::{
@@ -30,7 +31,7 @@ pub use crate::host::files_root;
 use crate::host::store::{self, Record, Store};
 use crate::host::tasks::desk::WindowDesk;
 use crate::host::unfinished::Shelf;
-use crate::host::{self, DocFile, Event, HostError, Paths, changes, events, picks, revert, status};
+use crate::host::{self, DocFile, Event, HostError, Paths, annotations, changes, copy, events, picks, revert, status};
 
 /// How often the window looks whether a file changed: a stat of a few files. FSEvents does
 /// not reach every process (sandboxes, temp folders).
@@ -66,9 +67,17 @@ fn stamp(path: &Path) -> Stamp {
 
 /// Everything the window draws from, as it is now; `run` is the record of a called agent. Not the
 /// note of what the person types: a write at each edit would load the document again.
-fn stamps(file: &DocFile, run: Option<&Path>) -> (Paths, [Stamp; 2], [Stamp; 5], Vec<PathBuf>) {
+fn stamps(file: &DocFile, run: Option<&Path>) -> (Paths, [Stamp; 2], [Stamp; 6], Vec<PathBuf>) {
     store::steady(file, |p| {
-        let own = [p.events(), p.status(), p.changes(), p.history(), p.tasks()].map(|p| stamp(&p));
+        let own = [
+            p.events(),
+            p.status(),
+            p.changes(),
+            p.history(),
+            p.tasks(),
+            p.annotations(),
+        ];
+        let own = own.map(|p| stamp(&p));
         (p.clone(), [stamp(&p.file), run.and_then(stamp)], own, p.conflicts())
     })
 }
@@ -227,7 +236,7 @@ impl Host for FileHost {
             Ok(s) => Snapshot {
                 agent: agent(s.document()),
                 readiness: s.readiness.clone(),
-                document: s.into_document(),
+                document: titled(&self.file, s.into_document()),
                 conflict,
             },
             Err(e) => Snapshot {
@@ -242,8 +251,9 @@ impl Host for FileHost {
         self.act(op).map(|a| a.changes)
     }
 
+    /// Of ordinary Markdown there is none: its text is not folio's to put back.
     fn history(&self) -> bool {
-        true
+        !annotations::ordinary(&self.file)
     }
 
     fn block_history(&self, block: &str) -> BlockHistory {
@@ -358,6 +368,35 @@ impl Host for FileHost {
         Some(Arc::new(desk))
     }
 
+    fn text_edits(&self) -> bool {
+        !annotations::ordinary(&self.file)
+    }
+
+    fn checklists(&self) -> Vec<Checklist> {
+        // Why a file cannot be read is on top of the page already.
+        annotations::checklists(&self.file).unwrap_or_default()
+    }
+
+    fn make_decision(&self, list: &Checklist, pick: Option<usize>) -> Result<(), String> {
+        let out = annotations::agree(&self.file, list, pick);
+        FileHost::tell(&self.watchers);
+        out.map_err(|e| e.to_string())
+    }
+
+    fn lost_choices(&self) -> Vec<LostChoice> {
+        annotations::lost_choices(&self.file).unwrap_or_default()
+    }
+
+    fn clean_copy(&self) -> Option<PathBuf> {
+        Some(copy::free_name(&self.file))
+    }
+
+    fn save_clean_copy(&self, to: &Path, with: Include) -> Result<(), String> {
+        copy::export(&self.file, to, with)
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+
     fn look(&self) -> Option<Saved> {
         self.prefs.look()
     }
@@ -392,6 +431,14 @@ impl Host for FileHost {
             }
         });
     }
+}
+
+/// `doc` as the window shows it: ordinary Markdown with no title has the name of its file.
+fn titled(file: &DocFile, mut doc: Document) -> Document {
+    if doc.meta.title.is_none() && annotations::ordinary(file) {
+        doc.meta.title = file.file_name().map(|n| n.to_string_lossy().into_owned());
+    }
+    doc
 }
 
 /// The newest copy folio put aside for this document: a conflict file, or a history that went

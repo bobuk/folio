@@ -6,26 +6,38 @@
 //! document back by rewriting only the lines whose part changed: everything else stays
 //! byte for byte, so `parsed.print(&parsed.doc)` is the source. [`Parsed::write`] also
 //! checks that the result reads back as the document.
+//!
+//! [`parse_plain`] reads ordinary Markdown as a document too: its source is never written, and
+//! what is said about it are [`Notes`] the host keeps apart.
 
 mod anchor;
 mod attrs;
 mod canon;
+mod checklist;
 mod decision;
 mod decision_edit;
+mod discussion;
+mod export;
 mod front;
 mod kinds;
 mod lines;
 pub(crate) mod list;
 mod parse;
+mod place;
+mod plain;
 mod print;
 mod render;
+mod sections;
 mod threads;
 
 use std::ops::Range;
 
 pub use anchor::{locate, resolve, resolve_in};
 pub use canon::canonical;
+pub use export::{Include, clean_copy};
 pub use front::scalar as yaml_scalar;
+pub use plain::{Agreed, Checklist, ListOption, LostChoice, Notes, claims_folio, parse_plain};
+pub use sections::Known;
 
 use self::attrs::AttrList;
 use self::decision_edit::DecisionSpan;
@@ -58,6 +70,8 @@ pub struct Parsed {
     /// The front matter says `folio: 1`.
     pub folio: bool,
     map: SpanMap,
+    /// Set for ordinary Markdown ([`parse_plain`]).
+    plain: Option<Box<plain::Plain>>,
 }
 
 /// Lines `range` with the break of the last one (`eol`): a part of the file.

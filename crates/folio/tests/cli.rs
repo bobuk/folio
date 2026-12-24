@@ -133,7 +133,12 @@ fn a_discussion_runs_from_question_to_done() {
 
 #[rstest]
 #[case(&["show", "nope.md"], 3)]
-#[case(&["show", "plain.md"], 6)]
+#[case(&["show", "plain.md"], 0)]
+#[case(&["show", "newer.md"], 6)]
+#[case(&["ask", "newer.md", "a", "x"], 6)]
+#[case(&["export", "newer.md", "--output", "copy.md"], 6)]
+#[case(&["export", "broken.md", "--output", "copy.md"], 7)]
+#[case(&["export", "plan.md", "--output", "plain.md"], 4)]
 #[case(&["check", "plain.md"], 6)]
 #[case(&["check", "broken.md"], 7)]
 #[case(&["answer", "broken.md", "--to", "t0001.1", "x"], 7)]
@@ -148,6 +153,7 @@ fn each_failure_has_its_exit_code(#[case] args: &[&str], #[case] code: i32) {
     let d = sandbox();
     plan(&d.path());
     std::fs::write(d.path().join("plain.md"), "# Just markdown\n").unwrap();
+    std::fs::write(d.path().join("newer.md"), "---\nfolio: 2\n---\n\n## A {#a}\n").unwrap();
     std::fs::write(
         d.path().join("broken.md"),
         "---\nfolio: 1\n---\n\n## A {#a}\n\nx\n\n## A {#a}\n\ny\n",

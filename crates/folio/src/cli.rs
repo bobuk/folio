@@ -136,9 +136,26 @@ pub enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Write a clean copy to a new file: ordinary Markdown with the answers of the decisions and
+    /// nothing that only folio reads. The document stays as it is; a file that is there is never
+    /// overwritten (exit 4).
+    Export {
+        file: PathBuf,
+        /// The new file, in a folder that is there.
+        #[arg(long, value_name = "PATH")]
+        output: PathBuf,
+        /// Keep the options that were not chosen.
+        #[arg(long)]
+        include_options: bool,
+        /// Put the discussion of each block after it, and what has no place in the text at the
+        /// end.
+        #[arg(long)]
+        include_discussion: bool,
+    },
     /// Problems of the file with line numbers. Exit 6: not folio; 7: errors.
     Check { file: PathBuf },
-    /// Open the window. It looks as CM.app (its theme, mode and text size, followed live);
+    /// Open the window on a folio file or on ordinary Markdown, whose text folio never changes.
+    /// It looks as CM.app (its theme, mode and text size, followed live);
     /// the flags override.
     Open {
         file: PathBuf,

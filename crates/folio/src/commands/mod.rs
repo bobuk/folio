@@ -11,6 +11,7 @@ pub mod view;
 use std::path::Path;
 
 use clap::CommandFactory;
+use folio_core::markdown::Include;
 
 use crate::Show;
 use crate::agent::{self as skill, Places};
@@ -46,6 +47,18 @@ pub fn run(cli: &Cli) -> Result<i32> {
         }
         Command::Fmt { file, dry_run, ids } => files::fmt(file, *dry_run, *ids),
         Command::Show { file, json } => looked(file, view::show(file, *json)),
+        Command::Export {
+            file,
+            output,
+            include_options,
+            include_discussion,
+        } => {
+            let with = Include {
+                options: *include_options,
+                discussion: *include_discussion,
+            };
+            looked(file, files::export(file, output, with))
+        }
         Command::Check { file } => looked(file, view::check(file)),
         Command::Result { file, json } => looked(file, view::result(file, *json)),
         Command::Pending { file, json } => looked(file, view::pending(file, *json)),

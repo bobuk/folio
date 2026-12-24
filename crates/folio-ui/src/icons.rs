@@ -73,6 +73,13 @@ pub static REMOVED: Icon = Icon {
     body: r#"<path d="M3 8h10" stroke="currentColor" stroke-width="1.55" fill="none" stroke-linecap="round" stroke-linejoin="round"/>"#,
 };
 
+/// A clean copy of the document.
+pub static COPY: Icon = Icon {
+    name: "folio-clean-copy",
+    view: 16.0,
+    body: r#"<path d="M8 2.5v7M5.2 6.9L8 9.7l2.8-2.8M3 11v2.5h10V11" stroke="currentColor" stroke-width="1.55" fill="none" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+
 /// Closes a panel.
 pub static CLOSE: Icon = Icon {
     name: "folio-close",

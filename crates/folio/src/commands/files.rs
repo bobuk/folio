@@ -1,14 +1,15 @@
-//! `folio new` and `folio fmt`: whole-file writes, made under the file's lock.
+//! `folio new` and `folio fmt`: whole-file writes, made under the file's lock. `folio export`: a
+//! clean copy in a new file.
 
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use folio_core::markdown::{Parsed, Severity, parse, render_new};
+use folio_core::markdown::{Include, Parsed, Severity, parse, render_new};
 use folio_core::{Document, Meta};
 
 use super::ops::{self, warn_unsaved};
 use super::{Notes, listed};
-use crate::host::{self, Home, HostError, Result, catalog};
+use crate::host::{self, Home, HostError, Result, annotations, catalog, copy};
 
 fn print_errors(file: &Path, p: &Parsed) {
     for d in p.diagnostics.iter().filter(|d| d.severity == Severity::Error) {
@@ -122,6 +123,7 @@ pub fn fmt(file: &Path, dry_run: bool, ids: bool) -> Result<i32> {
         print_errors(file, &p);
         return Ok(7);
     }
+    let ordinary = !p.folio;
     let mut text = with_front_matter(&p);
     let p = parse(&text);
     text = p.print_with_ids(&p.doc);
@@ -142,6 +144,20 @@ pub fn fmt(file: &Path, dry_run: bool, ids: bool) -> Result<i32> {
         warn_unsaved(host::replace(&doc, &text)?.as_ref());
         listed(&Ok(doc.clone()), Some(host::now()));
         Notes::default().say(&doc);
+        let kept = annotations::path(&doc);
+        if ordinary && kept.exists() {
+            eprintln!(
+                "folio: a folio file keeps its discussion in itself; what was said about the ordinary one stays in {}",
+                kept.display()
+            );
+        }
     }
+    Ok(0)
+}
+
+/// Writes the clean copy and prints its path.
+pub fn export(file: &Path, output: &Path, with: Include) -> Result<i32> {
+    copy::export(file, output, with)?;
+    println!("{}", output.display());
     Ok(0)
 }

@@ -52,7 +52,7 @@ impl Window {
     /// and kept, on the version it was typed on. A question being written closes when the host
     /// keeps its words; else it stays and nothing opens. An empty one closes.
     pub fn open_editor(&mut self, id: &str, writes: Writes, tx: &mut Tx) -> bool {
-        if self.asking() && !self.kept.on {
+        if self.asking() && !self.kept.on || writes == Writes::Text && !self.ordinary.text_edits {
             return false;
         }
         self.close_ask();

@@ -7,6 +7,7 @@ use rune::{Cx, El, Icon, KeyEvent, Tx, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant};
 
 use crate::changes;
+use crate::clean_copy;
 use crate::icons;
 use crate::look::{Look, field};
 use crate::navigation::{Can, Entry, WIDE};
@@ -28,7 +29,13 @@ pub(crate) fn control(e: El, look: Look) -> El {
 }
 
 /// A button with a sign, and its words for a tooltip and a screen reader.
-fn sign<M>(key: &str, icon: &'static Icon, words: String, look: Look, press: impl rune::IntoPressHandler<M>) -> El {
+pub(crate) fn sign<M>(
+    key: &str,
+    icon: &'static Icon,
+    words: String,
+    look: Look,
+    press: impl rune::IntoPressHandler<M>,
+) -> El {
     let b = IconButton::new(icon)
         .variant(IconButtonVariant::GhostMuted)
         .control_size(ControlSize::Small)
@@ -73,6 +80,7 @@ pub(crate) fn tools(s: &Window, look: Look) -> (Option<El>, Vec<El>) {
             |s: &mut Window, tx: &mut Tx| s.press_search(tx),
         ));
     }
+    right.extend(clean_copy::button(s, look));
     if can.any() {
         let words = format!("{} ⌘/", look.tr("help"));
         right.push(sign(

@@ -22,6 +22,7 @@ use std::time::UNIX_EPOCH;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
+use super::annotations::ordinary;
 use super::home::DocFile;
 use super::status::{FRESH, Status};
 use super::store::{Paths, Record, Service, Store, lock_file, own_folder, stamp, write_atomic};
@@ -117,8 +118,14 @@ fn in_use(doc: &DocFile, used: Option<i64>, now: i64) -> Option<String> {
 /// not the ones that a writer before left where they are.
 pub(super) fn settle(doc: &DocFile, now: i64, as_it_is: bool) -> Result<(Paths, Option<File>)> {
     let mut record = Record::read(doc);
+    // An older folio reads no ordinary Markdown: the files with these names are of another one, and
+    // opening it leaves its folder as it was.
+    if record.store.is_none() && ordinary(doc) {
+        record.store = Some(Store::Own);
+        record.write(doc)?;
+    }
     let old = Paths::adjacent(doc);
-    let there = found(doc);
+    let there = found(doc) && !ordinary(doc);
     if record.store == Some(Store::Own) {
         let held = if there && !as_it_is {
             came_back(doc, &mut record, &old, now)

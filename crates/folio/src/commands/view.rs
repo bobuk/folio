@@ -3,14 +3,14 @@
 
 use std::path::Path;
 
-use folio_core::markdown::{Severity, parse};
-use folio_core::{Author, Content, Document, InstructionState, Report, Resolution};
+use folio_core::markdown::{LostChoice, Severity, parse};
+use folio_core::{Author, Content, Document, InstructionState, Report, Resolution, Thread};
 use serde_json::json;
 
 use crate::host::events::part_name;
 
 use crate::commands::ops::word;
-use crate::host::{self, HostError, Result};
+use crate::host::{self, HostError, Result, annotations};
 
 fn indent(text: &str, by: &str) -> String {
     text.lines().map(|l| format!("{by}{l}")).collect::<Vec<_>>().join("\n")
@@ -33,6 +33,57 @@ fn who(a: Author) -> &'static str {
 fn report(r: Option<&Report>) -> String {
     let words = |r: &Report| format!(" {}: {}", word(r.outcome), r.text.replace('\n', "\n        "));
     r.map(words).unwrap_or_default()
+}
+
+/// A thread with its messages, their ids and the suggestions.
+fn thread(t: &Thread, out: &mut Vec<String>) {
+    let state = if t.closed() { " closed" } else { "" };
+    let quote = if t.anchor.is_whole_block() {
+        String::new()
+    } else {
+        let part = t.anchor.part.as_ref();
+        let part = part_name(part.map(|p| p.kind), part.and_then(|p| p.option.as_ref()));
+        format!("{part} «{}»", t.anchor.quote)
+    };
+    out.push(format!("  {}{quote}{state}", t.id));
+    for m in &t.messages {
+        let re = m.in_reply_to.as_ref().map(|r| format!(" re={r}")).unwrap_or_default();
+        let kind = m.kind.map(|k| format!(" {}", word(k))).unwrap_or_default();
+        out.push(format!("    {} {}{re}{kind}:", who(m.author), m.id));
+        out.push(indent(&m.text, "      "));
+        for (n, a) in (1u32..).zip(&m.activations) {
+            out.push(format!("      {n} {}{}", word(a.state()), report(a.report.as_ref())));
+        }
+    }
+    for sug in &t.suggestions {
+        let status = serde_json::to_value(sug.status).unwrap_or_default();
+        out.push(format!(
+            "    s {} {} base={}:",
+            sug.id,
+            status.as_str().unwrap_or(""),
+            sug.base
+        ));
+        out.push(indent(&sug.text, "      "));
+    }
+}
+
+/// A decision whose list is gone, on one line: its options and the choice made then.
+fn lost_choice(l: &LostChoice) -> String {
+    let options: Vec<&str> = l.options.iter().map(|o| o.text.as_str()).collect();
+    let choice = match (&l.own, l.chosen.and_then(|i| options.get(i))) {
+        (Some(own), _) => own.as_str(),
+        (None, Some(option)) => option,
+        _ => "-",
+    };
+    let why = if l.ambiguous { "ambiguous" } else { "missing" };
+    let line = |s: &str| s.replace('\n', " ");
+    format!(
+        "  decision {} {why} «{}» [{}]: {}",
+        l.block,
+        line(&l.question),
+        line(&options.join(" | ")),
+        line(choice)
+    )
 }
 
 /// The document for a reader: blocks with their ids and versions, decisions with their
@@ -93,35 +144,16 @@ pub fn human(doc: &Document, s: &host::Snapshot) -> String {
             }
         }
         for t in doc.threads.iter().filter(|t| t.block() == b.id) {
-            let state = if t.closed() { " closed" } else { "" };
-            let quote = if t.anchor.is_whole_block() {
-                String::new()
-            } else {
-                let part = t.anchor.part.as_ref();
-                let part = part_name(part.map(|p| p.kind), part.and_then(|p| p.option.as_ref()));
-                format!("{part} «{}»", t.anchor.quote)
-            };
-            out.push(format!("  {}{quote}{state}", t.id));
-            for m in &t.messages {
-                let re = m.in_reply_to.as_ref().map(|r| format!(" re={r}")).unwrap_or_default();
-                let kind = m.kind.map(|k| format!(" {}", word(k))).unwrap_or_default();
-                out.push(format!("    {} {}{re}{kind}:", who(m.author), m.id));
-                out.push(indent(&m.text, "      "));
-                for (n, a) in (1u32..).zip(&m.activations) {
-                    out.push(format!("      {n} {}{}", word(a.state()), report(a.report.as_ref())));
-                }
-            }
-            for sug in &t.suggestions {
-                let status = serde_json::to_value(sug.status).unwrap_or_default();
-                out.push(format!(
-                    "    s {} {} base={}:",
-                    sug.id,
-                    status.as_str().unwrap_or(""),
-                    sug.base
-                ));
-                out.push(indent(&sug.text, "      "));
-            }
+            thread(t, &mut out);
         }
+    }
+    let gone: Vec<&Thread> = doc.threads.iter().filter(|t| doc.block(t.block()).is_none()).collect();
+    let lost = s.parsed.lost_choices();
+    if !gone.is_empty() || !lost.is_empty() {
+        out.push(String::new());
+        out.push("## not in the text any more".into());
+        gone.into_iter().for_each(|t| thread(t, &mut out));
+        out.extend(lost.iter().map(lost_choice));
     }
     out.join("\n")
 }
@@ -130,7 +162,7 @@ pub fn show(file: &Path, json: bool) -> Result<i32> {
     let s = host::load(file)?;
     let doc = s.document();
     if json {
-        let v = json!({
+        let mut v = json!({
             "document": doc,
             "versions": s.versions,
             "readiness": s.readiness,
@@ -138,6 +170,13 @@ pub fn show(file: &Path, json: bool) -> Result<i32> {
             "pending": host::events::pending(doc),
             "diagnostics": s.parsed.diagnostics,
         });
+        if s.parsed.ordinary() {
+            v["ordinary"] = json!({
+                "annotations": annotations::path(file),
+                "checklists": s.parsed.checklists(),
+                "lost_choices": s.parsed.lost_choices(),
+            });
+        }
         println!("{}", serde_json::to_string_pretty(&v).unwrap_or_default());
     } else {
         println!("{}", human(doc, &s));

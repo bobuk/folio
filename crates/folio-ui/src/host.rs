@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use folio_core::markdown::{Checklist, Include, LostChoice};
 use folio_core::{
     Action, BlockChange, BlockHistory, Changes, Document, Error, MessageId, Op, Preview, Readiness, Revert, Stopped,
 };
@@ -328,5 +329,39 @@ pub trait Host: 'static {
     fn utc_offset(&self, at: i64) -> i32 {
         let _ = at;
         0
+    }
+    /// The person may change the words of a block in the window. `false`: the text is not folio's
+    /// to write (ordinary Markdown), and a double click on it opens nothing. The window asks when
+    /// it opens and after every change.
+    fn text_edits(&self) -> bool {
+        true
+    }
+    /// The lists of boxes the person may make decisions. The window then offers «Сделать решением»
+    /// under their blocks; until the person agrees, a list is text. Asked as [`Host::text_edits`].
+    fn checklists(&self) -> Vec<Checklist> {
+        Vec::new()
+    }
+    /// The person makes `list` a decision, with option `pick` chosen where they had to choose one
+    /// mark of several. An error says why it stayed text.
+    fn make_decision(&self, list: &Checklist, pick: Option<usize>) -> Result<(), String> {
+        let _ = (list, pick);
+        Err("this host makes no decisions of lists".into())
+    }
+    /// Decisions whose list the text does not have any more, or has more than once. The window
+    /// shows them at the end of the page. Asked as [`Host::text_edits`].
+    fn lost_choices(&self) -> Vec<LostChoice> {
+        Vec::new()
+    }
+    /// Where a clean copy of the document could go: a name nothing has yet, in a folder to start
+    /// from. The window then has «Сохранить чистую копию», and the person chooses the file.
+    /// `None`: it has no such button.
+    fn clean_copy(&self) -> Option<PathBuf> {
+        None
+    }
+    /// Writes the clean copy to the new file `to`. The host writes over nothing, and an error says
+    /// why nothing is saved.
+    fn save_clean_copy(&self, to: &Path, with: Include) -> Result<(), String> {
+        let _ = with;
+        Err(format!("{}: this host saves no copies", to.display()))
     }
 }

@@ -1,0 +1,42 @@
+---
+title: Shop list
+tags: [home, food]
+---
+
+Words before the first heading.
+
+# Goal {#kept .kept}
+
+Buy things. A line below only looks like a question.
+
+q> as written
+
+```md
+- [ ] an example
+- [ ] of a list
+```
+
+- a plain list
+- [ ] a task of the person
+
+# Fruit
+
+Which one?
+
+- [x] b) pears
+
+Both are fresh.
+
+# Shop
+
+1. [x] The market.
+
+# When
+
+- [ ] today
+- [ ] tomorrow
+
+# Later
+
+- [ ] never agreed
+- [x] so it stays

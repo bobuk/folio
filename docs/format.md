@@ -232,9 +232,34 @@ same file gives the same answer everywhere:
   suggestion of an uncertain thread cannot be accepted before the thread has a place again.
 - Two copies of the file merge: a thread one side moved and a reply the other side wrote both stay.
 
+## Ordinary Markdown
+
+A file with no `folio` in its front matter needs none of the above: folio opens it as it is and never changes it.
+
+- Each heading of any level is a block (not one inside a list or a quote); its id is the heading in lower case (`Next steps` is `next-steps`, the same
+  heading again `next-steps-2`). Text before the first heading is the block `top`.
+- `q>`, `a>`, `{#id}` and `{rec}` are plain words there.
+- What people and agents say is in `.folio/<file name>.annotations.json` beside the file, the extension in the name:
+  `.folio/plan.md.annotations.json` and `.folio/plan.markdown.annotations.json` are two documents. It is made with the
+  first thing said. Keep it with the file, or leave it out of git: both are fine.
+
+| Key | What it is |
+|---|---|
+| `folio_annotations` | the version of this file, `1`; folio never writes over another one |
+| `file` | the name of the document |
+| `state`, `done_at` | `open` or `done`, and when |
+| `sections` | the ids of the blocks, to find them again after an edit |
+| `decisions` | the lists the person made decisions: the options, the marks as they were, the choice |
+| `threads` | the questions and answers with their quotes |
+
+- A task list of 2 to 6 items is a decision only after the person agreed in the window. Then the choice is here; the
+  marks in the file are not read again and not changed.
+- Not covered: a renamed or moved document leaves this file behind, and folio does not sync it between computers.
+
 ## Folio's own files
 
-Only the Markdown is in your project. What folio keeps about it is in one folder of yours, the
+Only the Markdown is in your project, and beside [ordinary Markdown](#ordinary-markdown) what was said about it.
+What else folio keeps about it is in one folder of yours, the
 document's state: `~/Library/Application Support/folio/documents/<key>/` on macOS, else
 `$XDG_STATE_HOME/folio/documents/<key>/` or `~/.local/state/folio/documents/<key>/`. The key is a
 hash of the full path with its extension; `record.json` there names the document.

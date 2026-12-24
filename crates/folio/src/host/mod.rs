@@ -8,13 +8,16 @@
 //! it, writes a temp file, fsyncs and renames. When the file differs from the base (the last
 //! version folio wrote) a plain editor changed it: the op is made on the base and merged three
 //! ways (see [`merge`]); a clash keeps the disk's part and puts folio's version into a conflict
-//! file. Where all these files are: [`store`].
+//! file. Where all these files are: [`store`]. Ordinary Markdown is a document too, and only what
+//! is said about it is written: [`annotations`].
 
+pub mod annotations;
 pub mod binding;
 #[cfg(all(unix, feature = "window"))]
 pub mod call;
 pub mod catalog;
 pub mod changes;
+pub mod copy;
 pub mod events;
 pub mod history;
 pub mod home;
@@ -40,7 +43,7 @@ use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use folio_core::markdown::{Diagnostic, Parsed, Severity, Unwritable, canonical, parse};
+use folio_core::markdown::{Diagnostic, Parsed, Severity, Unwritable, canonical, claims_folio, parse};
 use folio_core::{
     Action, Author, Changes, ContentVersion, Document, InstructionState, Kind, MessageId, Op, Outcome, Policy,
     Readiness,
@@ -61,7 +64,8 @@ pub const POLICY: Policy = Policy::standalone();
 pub enum HostError {
     #[error("{}: no such file", .0.display())]
     Missing(PathBuf),
-    #[error("{} is not a folio file (no `folio: 1` in its front matter); `folio fmt` makes it one", .0.display())]
+    /// It names folio in its front matter, and does not read as folio's.
+    #[error("{} is not a folio file (no `folio: 1` in its front matter); `folio check` says what is wrong", .0.display())]
     NotFolio(PathBuf),
     #[error("{} has errors; fix them first (`folio check`)", .0.display())]
     Check(PathBuf, Vec<Diagnostic>),
@@ -123,17 +127,22 @@ impl HostError {
 
 pub type Result<T> = std::result::Result<T, HostError>;
 
-/// Reads a file that must be folio (errors in it are allowed: they are diagnostics).
+/// Reads a document: a folio file (errors in it are allowed: they are diagnostics), or ordinary
+/// Markdown with what is kept about it. A file that names folio in its front matter and does not
+/// read as folio's is neither.
 pub fn read(file: &Path) -> Result<Parsed> {
     let src = std::fs::read_to_string(file).map_err(|e| match e.kind() {
         io::ErrorKind::NotFound => HostError::Missing(file.to_path_buf()),
         _ => HostError::Io(e),
     })?;
     let p = parse(&src);
-    if !p.folio {
+    if p.folio {
+        return Ok(p);
+    }
+    if claims_folio(&src) {
         return Err(HostError::NotFolio(file.to_path_buf()));
     }
-    Ok(p)
+    annotations::parse(file, &src)
 }
 
 /// The document of `p` with every thread at its words. A plain editor may have moved them, so
@@ -254,6 +263,9 @@ pub fn apply_because(me: &Me, file: &DocFile, op: Op, why: &Because, now: i64) -
 fn apply_locked(held: &store::Lock, file: &DocFile, op: Op, why: &Because, now: i64) -> Result<Applied> {
     let paths = held.paths();
     let disk = writable(file, read(file)?)?;
+    if disk.ordinary() {
+        return annotations::apply(held, &disk, op, why, now);
+    }
     let mut versions = history::look(paths, &disk.doc, now);
     // Words the person picked, or a suggestion they were shown, are checked in the file as it is
     // now: in an older version they may be there and in the file gone, or their option may have
@@ -425,7 +437,7 @@ pub fn reconcile(file: &DocFile, now: i64) -> Result<()> {
     let held = store::lock(file, now)?;
     let paths = held.paths();
     let p = read(file)?;
-    if !p.has_errors() {
+    if !p.has_errors() && !p.ordinary() {
         // The next write or look at the history says why when it cannot be.
         let _ = history::look(paths, &p.doc, now);
     }

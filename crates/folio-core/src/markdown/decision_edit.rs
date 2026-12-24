@@ -18,13 +18,13 @@ type Pieces = Vec<Seg>;
 /// Where an option is in the file.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct OptionSpan {
-    lines: Pieces,
+    pub lines: Pieces,
     /// `[x]` or `[ ]` in the source.
-    checked: Option<bool>,
+    pub checked: Option<bool>,
     /// The character in the box.
-    mark: Range<usize>,
+    pub mark: Range<usize>,
     /// The option's brace.
-    brace: Option<(Range<usize>, AttrList)>,
+    pub brace: Option<(Range<usize>, AttrList)>,
     /// The end of the first line's words.
     end: usize,
 }
@@ -33,8 +33,8 @@ pub(crate) struct OptionSpan {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct DecisionSpan {
     question: Option<Pieces>,
-    items: Vec<OptionSpan>,
-    own: Option<Pieces>,
+    pub items: Vec<OptionSpan>,
+    pub own: Option<Pieces>,
     reason: Option<Pieces>,
     /// The end of the list: where a missing own line goes.
     list_end: Seg,

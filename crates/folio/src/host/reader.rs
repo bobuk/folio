@@ -10,12 +10,12 @@ use folio_core::InstructionState;
 use super::store::{self, steady};
 use super::{DocFile, Event, EventKind, Me, Paths, Result, events, owner, picks, read, reconcile, status};
 
-/// The file and the log, where it is in use, by length and time: they change when someone
-/// writes.
-type Stamps = [(PathBuf, Option<(u64, SystemTime)>); 2];
+/// The file, what is said about it when it is ordinary Markdown, and the log, where it is in use,
+/// by length and time: they change when someone writes.
+type Stamps = [(PathBuf, Option<(u64, SystemTime)>); 3];
 
 fn stamps(paths: &Paths) -> Stamps {
-    [paths.file.clone(), paths.events()].map(|p| {
+    [paths.file.clone(), paths.annotations(), paths.events()].map(|p| {
         let stamp = || {
             let m = std::fs::metadata(&p).ok()?;
             Some((m.len(), m.modified().ok()?))

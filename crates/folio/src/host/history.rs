@@ -384,7 +384,8 @@ pub(super) fn look(paths: &Paths, doc: &Document, now: i64) -> Result<Log> {
 pub fn of_block(file: &DocFile, block: &str, now: i64) -> BlockHistory {
     let found = lock(file, now).and_then(|held| {
         let p = read(file)?;
-        if p.has_errors() {
+        // Ordinary Markdown has no versions here: folio writes none of it.
+        if p.has_errors() || p.ordinary() {
             return Log::read(held.paths());
         }
         look(held.paths(), &p.doc, now)

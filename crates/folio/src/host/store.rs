@@ -88,7 +88,7 @@ impl Paths {
         match Record::read(doc).store {
             Some(Store::Own) => Paths::own(doc),
             Some(Store::Adjacent) => Paths::adjacent(doc),
-            None if migration::found(doc) => Paths::adjacent(doc),
+            None if migration::found(doc) && !super::annotations::ordinary(doc) => Paths::adjacent(doc),
             None => Paths::own(doc),
         }
     }
@@ -180,6 +180,11 @@ impl Paths {
 
     pub fn tasks(&self) -> PathBuf {
         self.place(Service::Tasks)
+    }
+
+    /// What is said about ordinary Markdown: always beside it ([`super::annotations`]).
+    pub fn annotations(&self) -> PathBuf {
+        super::annotations::path(&self.file)
     }
 
     /// Held for as long as the tasks are being sent.

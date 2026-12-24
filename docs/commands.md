@@ -10,7 +10,8 @@
 | `folio fmt FILE [--dry-run] [--ids]` | Makes the file folio (front matter, id lines); `--ids` gives headings ids; shows the diff |
 | `folio check FILE` | Problems with line numbers; exit 6 not folio, 7 errors |
 | `folio show FILE [--json]` | Blocks with versions, decisions, threads, what holds Done |
-| `folio open FILE [--theme ID] [--mode light\|dark\|system] [--size N]` | Opens the window; theme, light or dark, text size (13, 15, 17 or 20) |
+| `folio open FILE [--theme ID] [--mode light\|dark\|system] [--size N]` | Opens the window on a folio file or on [ordinary Markdown](#ordinary-markdown); theme, light or dark, text size (13, 15, 17 or 20) |
+| `folio export FILE --output PATH [--include-options] [--include-discussion]` | A clean copy in a new file ([below](#a-clean-copy)) |
 | `folio ask FILE BLOCK [--quote Q \| --range A..B] [--instruction] TEXT` | The person asks, or gives an instruction |
 | `folio ask FILE BLOCK --part PART [--option O] --quote Q\|--range A..B [--instruction] TEXT` | The same about words of one part of a decision |
 | `folio reply FILE --to THREAD [--instruction] TEXT` | The person goes on in a thread |
@@ -89,6 +90,46 @@ a part of the title, or of the file's name when there is none, in any case. The 
 A document comes into the list when a command works on it, and stays on this computer. Documents in
 the project's `.folio/` and in `~/folio/` come in by themselves; folio does not search the disk.
 Only `new`, `open`, `review` with its window and a `fmt` that converts a file move it up in `recent`.
+
+## Ordinary Markdown
+
+```sh
+folio open notes.md                             # any Markdown, as it is
+folio show notes.md --json                      # its blocks and their ids
+folio ask notes.md storage --quote "SQLite" "Why this one?"
+folio wait notes.md --json                      # the agent, on the same path
+folio answer notes.md --to t0001.1 "It is one file."
+folio close notes.md t0001
+```
+
+- Every command takes the path of the file itself: `show`, `ask`, `reply`, `answer`, `pending`, `wait`, `review`,
+  `pick`, `close`, `reopen`, `done`, `result`. No `folio fmt` is needed, and nothing else has to be opened.
+- Folio never changes the text. `revise`, `add`, `remove`, `suggest` and `accept` are refused (exit 4). Edit
+  the file in an editor: threads find their words again.
+- What is said is in `.folio/notes.md.annotations.json` beside the file, from the first thing said. When it cannot
+  be written, the command fails (exit 1) and nothing counts as said.
+- `show --json` has `ordinary`: `annotations` (that path), `checklists` (lists the person may make decisions) and
+  `lost_choices` (decisions whose list is not in the text any more, or is there more than once: `ambiguous`).
+- A list of 2 to 6 boxes becomes a decision only when the person presses «Make it a decision» in the window and
+  agrees. Then `pick` works on it. No command does it for them.
+- `folio check` still says that it is not a folio file (exit 6), and `folio fmt` still makes it one. The annotations
+  do not go into the new folio file; `fmt` says where they stay.
+- A renamed or moved file begins with no annotations, and folio does not sync them between computers.
+
+## A clean copy
+
+```sh
+folio export plan.md --output plan.clean.md
+folio export plan.md --output full.md --include-options --include-discussion
+```
+
+- The document with no folio markup: the text, your front matter, the questions of the decisions and the answers. It
+  works on folio files and on ordinary Markdown; the window has it as «Save a clean copy».
+- `--include-options` keeps the options that were not chosen. `--include-discussion` puts the discussion of each block
+  after it, and what has no place in the text under «Detached discussions» at the end. A decision with no answer has
+  all its options in any case.
+- PATH must be new, in a folder that is there: an existing file, the document itself and a link to it are refused
+  (exit 4). A copy that cannot be written is exit 1. The document and its annotations are only read.
 
 ## Files of folio 0.1.0
 

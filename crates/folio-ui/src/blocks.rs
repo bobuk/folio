@@ -18,7 +18,7 @@ use crate::pieces::Piece;
 use crate::search::{self, Field};
 use crate::signs::Sign;
 use crate::win::Window;
-use crate::{agent, beside, changes, composer, decision, history, pick, pieces, threads, unfinished};
+use crate::{agent, beside, changes, composer, decision, history, ordinary, pick, pieces, threads, unfinished};
 
 /// The key of a block's words; a selection's path starts with it.
 pub const WORDS: &str = "md-";
@@ -113,6 +113,7 @@ pub fn block(s: &Window, b: &Block, look: Look) -> El {
     if let Some(p) = s.parts().under_block(s, b, look) {
         c = c.child(p);
     }
+    c = c.children(ordinary::offers(s, b, look));
     c = c.children(unfinished::on_block(s, b, look));
     if s.beside.on {
         c = c.children(beside::under(s, b, look));
@@ -188,7 +189,7 @@ fn words(s: &Window, b: &Block, t: &str, color: Color, look: Look) -> El {
                 .selection_group(false)
         });
         let ids = quotes.iter().map(|(t, _)| t.id.clone()).collect();
-        editable(beside::follow(s, md, &key, ids), &b.id, look)
+        editable(s, beside::follow(s, md, &key, ids), &b.id, look)
     };
     let key = format!("{WORDS}{}", b.id);
     let cards = beside::between(s, b);
@@ -207,7 +208,11 @@ fn words(s: &Window, b: &Block, t: &str, color: Color, look: Look) -> El {
 }
 
 /// A text block's words: a double click opens its editor (CM's Draft has no «Edit» button).
-fn editable(words: El, id: &str, look: Look) -> El {
+/// Where the text is not folio's to write, it opens nothing.
+fn editable(s: &Window, words: El, id: &str, look: Look) -> El {
+    if !s.ordinary.text_edits {
+        return words;
+    }
     let id = id.to_owned();
     words
         .help(look.tr("edit_help"))

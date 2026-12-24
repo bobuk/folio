@@ -77,6 +77,28 @@ folio check <file>
   project's decision. Folio keeps its own files outside of the project.
 - `folio list --json` finds a document made earlier: `path`, `title`, `done`, `waiting`.
 
+### Ordinary Markdown that is there already
+
+When the person wants to discuss a Markdown file they have, do not convert it and do not copy it: give its own path
+to every command.
+
+```sh
+folio open notes.md                             # in the background, as below
+folio show notes.md --json                      # the blocks and their ids
+folio review notes.md --no-window --json        # or: folio wait notes.md --json
+folio answer notes.md --to t0001.1 "..."
+```
+
+- Folio never writes its text: `revise`, `suggest`, `add` and `remove` are refused (exit 4). When the text must
+  change, edit the file with your own tools, then say so with `folio answer`. Threads find their words again.
+- What was said is in `.folio/notes.md.annotations.json`. Never edit that file, and never run `folio fmt` on the
+  document unless the person asks for a folio file.
+- A list of checkboxes is text. Only the person makes it a decision, in the window; then its `pick` comes to you like
+  any other. Before that, do not treat a mark in it as their choice.
+- When the person wants the result as plain Markdown: `folio export notes.md --output notes.clean.md`, with
+  `--include-options` and `--include-discussion` when they ask for these. PATH must be a new file. It works for folio
+  files too.
+
 ## 2. Open the window and listen
 
 Keep the window and the events apart.
@@ -279,8 +301,8 @@ folio working <file> --block store --event 7 --complete         # always, also w
 - Never bind a document you did not open, and never with more rights than you have now.
 - Never create the tasks of the document yourself and never ask folio to: the person does it in
   the window (section 7).
-- Never edit the file by hand while the window is open: use folio's commands only (they
-  lock the file and check versions).
+- Never edit a folio file by hand while the window is open: use folio's commands only (they
+  lock the file and check versions). Ordinary Markdown is the exception: folio does not write its text.
 
 ## 7. At Done
 
