@@ -11,6 +11,7 @@ use folio_look::Saved;
 
 use crate::call::{Call, CallError, Calling};
 use crate::look::Look;
+use crate::tasks::TaskDesk;
 use crate::unfinished::{Place, Unfinished};
 
 /// A callback the host calls, from any thread, when the document or a status changed.
@@ -176,6 +177,12 @@ pub trait Host: 'static {
     fn stop_agent(&self) -> Result<(), String> {
         Ok(())
     }
+    /// Where the tasks of a finished document are kept and made. The window then shows their
+    /// preview after Done, and a review's window stays for it. Asked once, when the window opens.
+    /// `None`: the host makes tasks its own way (CM), or none, and the window is as it was.
+    fn tasks(&self) -> Option<Arc<dyn TaskDesk>> {
+        None
+    }
 }
 
 /// A host in memory, for tests and the demo. Clones share one document.
@@ -208,6 +215,7 @@ struct Inner {
     calls: Vec<Call>,
     answer: Result<(), CallError>,
     stops: usize,
+    tasks: Option<Arc<dyn TaskDesk>>,
     applied: Vec<Op>,
     watchers: Vec<Notify>,
 }
@@ -233,6 +241,7 @@ impl MemoryHost {
                 calls: Vec::new(),
                 answer: Ok(()),
                 stops: 0,
+                tasks: None,
                 applied: Vec::new(),
                 watchers: Vec::new(),
             })),
@@ -326,6 +335,12 @@ impl MemoryHost {
     /// From now on the input cannot be kept, for this reason; `None`: it can again.
     pub fn break_unfinished(&self, why: Option<&str>) {
         self.lock().broken = why.map(str::to_owned);
+    }
+
+    /// The tasks of the document, through a desk of the test's own ([`Host::tasks`]).
+    pub fn with_tasks(self, desk: Arc<dyn TaskDesk>) -> MemoryHost {
+        self.lock().tasks = Some(desk);
+        self
     }
 
     /// What the host says about calling the agent ([`Host::calling`]).
@@ -471,6 +486,10 @@ impl Host for MemoryHost {
     fn stop_agent(&self) -> Result<(), String> {
         self.lock().stops += 1;
         Ok(())
+    }
+
+    fn tasks(&self) -> Option<Arc<dyn TaskDesk>> {
+        self.lock().tasks.clone()
     }
 }
 

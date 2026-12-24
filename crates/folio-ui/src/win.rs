@@ -20,12 +20,13 @@ use crate::agent;
 use crate::call::{Calling, Panel};
 use crate::decision::Waiting;
 use crate::edit::Editor;
-use crate::host::{Host, Snapshot};
+use crate::host::{Host, Notify, Snapshot};
 use crate::links::Link;
 use crate::look::{Look, LookChoice};
 use crate::navigation::{Can, Nav};
 use crate::parts::{NoParts, Parts};
 use crate::status::{self, Line};
+use crate::tasks::Tasks;
 use crate::texts::{self, Lang};
 use crate::unfinished::{Kept, Place};
 
@@ -34,7 +35,8 @@ use crate::unfinished::{Kept, Place};
 pub struct Options {
     /// The language; a host that gives CM's look gives its language too.
     pub lang: Lang,
-    /// Close the window once the document is done (`folio review` ends there).
+    /// Close the window once the document is done (`folio review` ends there). A host with
+    /// [`Host::tasks`] shows their preview then, and the window closes when the person leaves it.
     pub close_on_done: bool,
     /// The theme, mode and size over CM's look; the default follows CM.
     pub look: LookChoice,
@@ -137,6 +139,8 @@ pub struct Window {
     pub(crate) panel: Option<Panel>,
     /// Why the host could not start or stop it, in its own words.
     pub(crate) call_error: Option<String>,
+    /// The preview of the tasks, where the host has one ([`Host::tasks`]).
+    pub(crate) tasks: Option<Tasks>,
 }
 
 impl Window {
@@ -148,6 +152,11 @@ impl Window {
         let dirty = Arc::new(AtomicBool::new(false));
         let mark = dirty.clone();
         host.watch(Arc::new(move || mark.store(true, Ordering::SeqCst)));
+        let tasks = host.tasks().map(Tasks::of);
+        if let Some(t) = &tasks {
+            let mark = dirty.clone();
+            t.watch(Arc::new(move || mark.store(true, Ordering::SeqCst)));
+        }
         let now = clock();
         let mut options = options;
         let cm = host
@@ -166,6 +175,7 @@ impl Window {
             calling: host.calling(),
             panel: None,
             call_error: None,
+            tasks,
             host: Box::new(host),
             parts: Rc::new(NoParts),
             options,
@@ -189,6 +199,7 @@ impl Window {
             kept: Kept::default(),
         };
         w.read_kept();
+        w.follow_tasks(true);
         w
     }
 
@@ -221,10 +232,14 @@ impl Window {
     pub fn start(&mut self, waker: Waker) {
         let dirty = self.dirty.clone();
         let wake = waker.clone();
-        self.host.watch(Arc::new(move || {
+        let tell: Notify = Arc::new(move || {
             dirty.store(true, Ordering::SeqCst);
             wake();
-        }));
+        });
+        if let Some(t) = &self.tasks {
+            t.watch(tell.clone());
+        }
+        self.host.watch(tell);
         self.parts.start(waker);
     }
 
@@ -241,7 +256,7 @@ impl Window {
         if moved {
             self.reload();
         }
-        if self.options.close_on_done && self.snap.document.done() {
+        if self.review_is_over() {
             tx.close_window();
         }
         // A run may end with no change the host can tell of (its process was killed).
@@ -266,6 +281,7 @@ impl Window {
     pub fn reload(&mut self) {
         let old = std::mem::replace(&mut self.snap, self.host.snapshot());
         let old_lang = self.lang();
+        self.follow_tasks(old.document.done());
         self.reread_calling();
         if let Some(l) = self.host.look() {
             self.options.lang = Lang::of_code(&l.lang);

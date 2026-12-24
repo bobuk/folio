@@ -96,11 +96,29 @@ the person does, and its id and text never change.
   message of the thread, or all when there is none, are `inherited` in the result: unfinished work, also
   when the thread is `closed`.
 
+## Steps
+
+After Done a step block gives tasks ([commands.md](commands.md#tasks-from-a-finished-document)). It is a text
+block of the section `.what`, or one with no section and the id `steps` or `step` (also `#steps-api`,
+`#step_2`, `#step3`) or the class `.steps` or `.step`:
+
+```markdown
+## Release {#release .steps depends_on=steps,store}
+
+1. Build it.
+2. Ask two people to try it.
+```
+
+- Each item of the top list is a task; a block with no list is one. An item ticked `[x]` is not created.
+- `depends_on` with a step block puts these tasks after those; with a decision it adds the answer to them.
+  Nothing else makes a dependency.
+- `url: https://…` in the front matter is the address of the document for others; the tasks link to it.
+
 ## Beside the file
 
 Next to `plan.md` folio keeps `.folio/plan.base` (its last write, for the three-way merge
 with a plain editor), `.folio/plan.events` (the event log), `.folio/plan.status.json` (what
-the agent does now), `.folio/plan.md.unfinished.json` (below) and conflict files; the lock is
+the agent does now), `.folio/plan.md.unfinished.json` and `.folio/plan.md.tasks.json` (below) and conflict files; the lock is
 `plan.md.lock`. Nothing of the agent's status,
 and no words of the window, go into the Markdown. The status file has:
 
@@ -128,6 +146,21 @@ the window reads it; no command prints it. It goes from the file when it is sent
 | `items[].base` | the version of the block when the field opened |
 | `items[].name`, `source`, `start` | the block's heading, what the place said then, and the words the field opened with |
 | `items[].kind` | `instruction` when a question or a reply is one; not there for any other input |
+
+`.folio/plan.md.tasks.json` has what the person did with the tasks of the finished document. The window
+writes it; `folio tasks` reads it. The document has no word of it.
+
+| Key | What it says |
+|---|---|
+| `folio_tasks` | the version of the file, `1` |
+| `document` | the document in the marks of its tasks (`<!-- folio-task: DOCUMENT/TASK -->`); it stays when the title changes |
+| `edits` | the changed words, decisions and dependencies by task; what was merged, removed and taken; the `link` |
+| `destination`, `report` | where the tasks go, and what the last look at it found |
+| `sent` | by destination and task: `state` (`sending`, `created` with `id`, `name` and `link`, `failed`), `at`, `title`, `words` (their version) |
+
+`sending` is written before a send. When nobody sends and it is still there, the task may exist: folio asks the
+destination before it goes on. When the file is lost, the marks at the destination still tell which tasks are
+there. `.folio/plan.md.tasks.lock` is empty: held while a window creates.
 
 folio never writes over a file it cannot read or that has keys it does not know: move it away
 and folio starts a new one. These are words the person has not sent to anybody: keep `.folio/`

@@ -99,6 +99,9 @@ pub enum Command {
         file: PathBuf,
         #[command(flatten)]
         look: LookArgs,
+        /// The window of a `folio review`, which starts it.
+        #[arg(long, hide = true)]
+        review: bool,
     },
     /// The person asks about a block, or some words of it.
     Ask {
@@ -247,6 +250,18 @@ pub enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// The tasks of a finished document: opens the window with their preview, where the person
+    /// corrects them and may create them in CM, on GitHub or in a Markdown file. No option,
+    /// input or variable creates a task: only the person's press in that window does.
+    Tasks {
+        file: PathBuf,
+        /// Print the preview (tasks, sources, dependencies, states, links, errors) and open
+        /// nothing. It only reads.
+        #[arg(long)]
+        json: bool,
+        #[command(flatten)]
+        look: LookArgs,
+    },
     /// Every question that waits for an answer and every open instruction, of closed threads too.
     Pending {
         file: PathBuf,
@@ -267,7 +282,8 @@ pub enum Command {
         json: bool,
     },
     /// Open the window and print events as JSON lines until Done; the last line is the
-    /// result. For Claude Code's Monitor.
+    /// result. For Claude Code's Monitor. It ends at Done; the window stays with the tasks of
+    /// the document until the person leaves them.
     Review {
         file: PathBuf,
         /// A file the agent worked from, for the window.

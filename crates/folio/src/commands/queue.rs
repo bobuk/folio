@@ -38,7 +38,10 @@ pub fn wait(file: &Path, since: Option<u64>, timeout: u64, json: bool) -> Result
 
 /// Prints and flushes: what is not out was not delivered.
 fn say(line: &str) -> io::Result<()> {
-    let mut out = io::stdout().lock();
+    say_to(&mut io::stdout(), line)
+}
+
+fn say_to(out: &mut dyn Write, line: &str) -> io::Result<()> {
     writeln!(out, "{line}")?;
     out.flush()
 }
@@ -74,30 +77,40 @@ fn line(e: &Event) -> String {
 }
 
 /// Prints events as JSON lines until `done`, then the result; also stops when `stop` is set
-/// (the window closed, a signal), after one last look. However it ends, the window hears that
-/// nobody watches any more. When the person called another agent the last line is `taken`; a
-/// called agent gets what waits, and its stream ends.
+/// (a signal), after one last look. However it ends, the window hears that nobody watches any
+/// more. When the person called another agent the last line is `taken`; a called agent gets what
+/// waits, and its stream ends.
 pub fn stream(file: &Path, resume: Option<u64>, stop: &AtomicBool) -> Result<i32> {
     let me = Me::from_env();
-    if me.called() {
-        stop.store(true, Ordering::SeqCst);
-    }
+    let once = me.called();
+    let stopping = || once || stop.load(Ordering::SeqCst);
+    stream_to(file, resume, me, &mut io::stdout(), stopping)
+}
+
+fn stream_to(
+    file: &Path,
+    resume: Option<u64>,
+    me: Me,
+    out: &mut dyn Write,
+    stopping: impl FnMut() -> bool,
+) -> Result<i32> {
     let mut reader = Reader::stream(file, resume).by(me);
-    let out = follow(file, &mut reader, stop);
-    if let Err(HostError::Taken(why)) = &out {
-        let _ = say(&json!({"event": "taken", "cursor": reader.cursor(), "text": why}).to_string());
+    let end = follow(file, &mut reader, out, stopping);
+    if let Err(HostError::Taken(why)) = &end {
+        let taken = json!({"event": "taken", "cursor": reader.cursor(), "text": why});
+        let _ = say_to(out, &taken.to_string());
     }
     let stopped = reader.stop(host::now());
-    let code = out?;
+    let code = end?;
     stopped?;
     Ok(code)
 }
 
-fn follow(file: &Path, reader: &mut Reader, stop: &AtomicBool) -> Result<i32> {
+fn follow(file: &Path, reader: &mut Reader, out: &mut dyn Write, mut stopping: impl FnMut() -> bool) -> Result<i32> {
     loop {
-        let stopping = stop.load(Ordering::SeqCst);
+        let last = stopping();
         for e in reader.poll(host::now())? {
-            if say(&serde_json::to_string(&e).unwrap_or_default()).is_err() {
+            if say_to(out, &serde_json::to_string(&e).unwrap_or_default()).is_err() {
                 // Whoever read the events is gone; this one was not delivered.
                 return Ok(0);
             }
@@ -105,14 +118,76 @@ fn follow(file: &Path, reader: &mut Reader, stop: &AtomicBool) -> Result<i32> {
             if e.event == EventKind::Done {
                 let doc = host::read(file)?.doc;
                 let result = json!({"event": "result", "cursor": e.id, "result": doc.outcome()});
-                let _ = say(&result.to_string());
+                let _ = say_to(out, &result.to_string());
                 return Ok(0);
             }
         }
-        if stopping {
+        if last {
             return Ok(0);
         }
         std::thread::sleep(POLL);
+    }
+}
+
+/// The window of a review: a process of its own, so that the review ends at Done, its reader has
+/// the whole result, and the person goes on with the tasks.
+pub trait Beside {
+    /// The window is closed: `Ok` by the person, else why it ended.
+    fn ended(&mut self) -> Option<std::result::Result<(), String>>;
+    fn close(&mut self);
+}
+
+/// Streams to `out` beside a window. It ends at Done at once and leaves the window; a closed
+/// window ends it, and a signal (`stop`) ends both. Where the stream ended by itself (nobody
+/// reads it, another agent answers now) the person keeps the window.
+pub fn beside(file: &Path, window: &mut dyn Beside, stop: &AtomicBool, out: &mut dyn Write) -> Result<i32> {
+    let mut ended = None;
+    let code = stream_to(file, None, Me::from_env(), out, || {
+        ended = window.ended();
+        ended.is_some() || stop.load(Ordering::SeqCst)
+    });
+    if ended.is_none() && stop.load(Ordering::SeqCst) {
+        window.close();
+    }
+    match ended {
+        Some(Err(why)) => {
+            let words = format!("the window ended ({why}); `folio open` shows why");
+            code.and(Err(HostError::Refused(words)))
+        }
+        _ => code,
+    }
+}
+
+/// The window as a child of this process, with nothing of its input and output: who reads this
+/// process to its end does not wait for the window.
+#[cfg(feature = "window")]
+struct Child(std::process::Child);
+
+#[cfg(feature = "window")]
+impl Child {
+    fn open(file: &Path) -> io::Result<Child> {
+        use std::process::{Command, Stdio};
+        let mut c = Command::new(std::env::current_exe()?);
+        c.args(["open", "--review", "--"]).arg(file);
+        c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+        c.spawn().map(Child)
+    }
+}
+
+#[cfg(feature = "window")]
+impl Beside for Child {
+    fn ended(&mut self) -> Option<std::result::Result<(), String>> {
+        match self.0.try_wait() {
+            Ok(None) => None,
+            Ok(Some(s)) if s.success() => Some(Ok(())),
+            Ok(Some(s)) => Some(Err(s.to_string())),
+            Err(e) => Some(Err(e.to_string())),
+        }
+    }
+
+    fn close(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
     }
 }
 
@@ -137,12 +212,17 @@ pub fn review(file: &Path, context: Option<&Path>, no_window: bool, resume: Opti
     {
         return Err(host::HostError::Missing(c.to_path_buf()));
     }
+    let stop = asked_to_end()?;
     if no_window || resume.is_some() || Me::from_env().called() {
-        return stream(file, resume, &*asked_to_end()?);
+        return stream(file, resume, &stop);
     }
-    let stop = AtomicBool::new(false);
-    let look = crate::cli::LookArgs::default();
-    crate::open_window(file, true, &look, || stream(file, resume, &stop), &stop)
+    #[cfg(feature = "window")]
+    return beside(file, &mut Child::open(file)?, &stop, &mut io::stdout());
+    #[cfg(not(feature = "window"))]
+    {
+        eprintln!("folio: this build has no window; printing events only (as --no-window)");
+        stream(file, resume, &stop)
+    }
 }
 
 pub fn working(file: &Path, to: &str, note: Option<&str>) -> Result<i32> {

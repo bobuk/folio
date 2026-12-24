@@ -4,12 +4,14 @@ pub mod files;
 pub mod ops;
 pub mod parts;
 pub mod queue;
+pub mod tasks;
 pub mod view;
 
 use std::path::Path;
 
 use clap::CommandFactory;
 
+use crate::Show;
 use crate::agent::{self as skill, Places};
 use crate::cli::{AgentAction, BindArgs, Cli, Command, LookArgs};
 use crate::host::binding::{self, Binding, Env, Home};
@@ -71,7 +73,8 @@ pub fn run(cli: &Cli) -> Result<i32> {
                 _ => Err(host::HostError::Usage("give --to MSG, or --block ID --event N".into())),
             }
         }
-        Command::Open { file, look } => open(file, look),
+        Command::Open { file, look, review } => open(file, look, *review),
+        Command::Tasks { file, json, look } => tasks::tasks(file, *json, look),
         Command::Skill => {
             print!("{}", crate::agent::SKILL);
             Ok(0)
@@ -179,13 +182,18 @@ fn serve(_: &Path, _: &str) -> Result<i32> {
     Err(HostError::Refused("this build of folio calls no agents".into()))
 }
 
-fn open(file: &Path, look: &LookArgs) -> Result<i32> {
+fn open(file: &Path, look: &LookArgs, review: bool) -> Result<i32> {
     if Me::from_env().called() {
         return Err(HostError::Refused("the person has the window open already".into()));
     }
     host::read(file)?;
-    let stop = std::sync::atomic::AtomicBool::new(false);
-    crate::open_window(file, false, look, || Ok(0), &stop)
+    if !review {
+        return crate::open_window(file, Show::Document, look);
+    }
+    // The review ends at Done, and with it what its caller started; the window goes on.
+    #[cfg(unix)]
+    let _ = rustix::process::setsid();
+    crate::open_window(file, Show::Review, look)
 }
 
 fn file_of(cmd: &Command) -> &Path {

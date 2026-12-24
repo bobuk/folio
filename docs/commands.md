@@ -23,9 +23,10 @@
 | `folio close\|reopen FILE THREAD` | Closes or reopens a thread; `reopen FILE` reopens the document |
 | `folio done FILE` | The person finishes, when nothing holds it |
 | `folio result FILE [--json]` | Chosen options, suggestions, open threads, instructions and what remains of them |
+| `folio tasks FILE [--json]` | The tasks of a finished document: the window where the person creates them, or what it shows as JSON |
 | `folio pending FILE [--json]` | Every question that waits for an answer and every open instruction |
 | `folio wait FILE [--since C] [--timeout 30] [--json]` | Events after the cursor, or waits for them; choices and open instructions before it that nobody works on come again |
-| `folio review FILE [--no-window] [--resume C] [--context F]` | The window, and events as JSON lines until Done; the last line is the result. `--resume` starts with the unfinished choices and open instructions |
+| `folio review FILE [--no-window] [--resume C] [--context F]` | The window, and events as JSON lines until Done; the last line is the result. `--resume` starts with the unfinished choices and open instructions. It ends at Done; the window stays with the tasks |
 | `folio working FILE --to MSG [--note N]` | The agent works on a question or an instruction; the window shows it |
 | `folio working FILE --block ID --event N [--rewrite BLOCK]... [--complete] [--note TEXT]` | The agent saw a choice, rewrites blocks for it, or finished with it |
 | `folio skill` | The agent skill (`skills/folio/SKILL.md`, built in) |
@@ -254,6 +255,59 @@ values of variables, no conversation and no error text are in it:
 
 A record with a key folio does not know, of another document, of another user, or that others can write, is
 not used. After the document moves it has to be bound again.
+
+## Tasks from a finished document
+
+After Done the window shows the tasks of the document; close it, or press **Tasks** in the footer to see it
+again. `folio tasks FILE` opens it too.
+
+A task is an item of the list in a step block, or the whole block when it has no list. A step block is one of
+the section `.what`, or one with the id `steps` or `step` (`#steps`, `#step-2`) or the class `.steps` or `.step`.
+A task comes after others only when its block says so with `depends_on`: the order of a list is no dependency.
+
+In the window you can change the title, the text, the decisions and the dependencies of a task, leave it out,
+merge it into another one or remove it. Then choose where to create the tasks and press **Create**. Nothing is
+created before that press: not by opening or closing the window, not by a key, and not by any command, option,
+input or variable.
+
+| Where | How | Dependencies |
+|---|---|---|
+| CM | `cm request new --json` in the project you choose | `--after`; in the text when your `cm` has none |
+| GitHub | `gh issue create` in the repository you choose | `--blocked-by`; in the text when your `gh` or the repository has none |
+| Markdown | entries of the `.md` file you choose; the rest of it stays as it is | in the text |
+
+folio looks at the place first and says when a command, a project or a repository is not there; the other
+places stay open. In a public repository, or one whose readers are not known, it shows the exact titles, texts
+and links once more and asks. The question ends when any of them changes.
+
+The document is not published. The tasks name its blocks, and link to it only when you give an address others
+can open. Paths of this computer do not go out.
+
+When something goes wrong, open the tasks again: what was created has its link, what failed says why, and the
+next press sends only the rest. When an answer was lost, folio does not know whether a task is there. It looks
+at the place before it sends anything, and waits a minute before it takes "not there" for an answer. An edit of
+a task that is created already stays with you.
+
+```sh
+folio tasks plan.md --json
+```
+
+prints what the window shows, starts no command and writes nothing:
+
+| Key | What it says |
+|---|---|
+| `tasks[]` | in the order they are created: `id`, `version`, `title`, `description`, `selected`, `sources` (`block`, `heading`, `item`, `message`, `text`), `decisions` (by block), `instructions`, `depends_on` (task ids), `state` |
+| `tasks[].state.is` | `new`; `blocked` (`by`: a task before it is not there); `sending`; `created` (`id`, `name`, `link`, `changed` since); `failed` (`error`); `unresolved` (it may be there) |
+| `decisions`, `unmatched_decisions` | every decision with its `answer`; the ones no task follows |
+| `unmatched_instructions` | instructions that belong to no task |
+| `removed`, `earlier` | tasks the person removed; tasks created from words that left the document |
+| `link` | the address of the document for others |
+| `destination`, `report` | where the tasks go, and what the last look found: `unavailable`, `relations`, `visibility` |
+| `problems` | `cycle`, `dangling`, `unselected`: what holds the creation |
+| `outgoing`, `words` | the exact titles and texts the next press sends, and their version |
+
+A document that is not done has no tasks: exit 4, and `{"error":{"code":"unfinished","message":…,"readiness":…}}`
+says what holds it. A build with no window prints the JSON too.
 
 ## What was typed and not sent
 

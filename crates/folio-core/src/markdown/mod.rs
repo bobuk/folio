@@ -15,7 +15,7 @@ mod decision_edit;
 mod front;
 mod kinds;
 mod lines;
-mod list;
+pub(crate) mod list;
 mod parse;
 mod print;
 mod render;

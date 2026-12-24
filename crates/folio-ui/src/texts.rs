@@ -5,6 +5,7 @@
 mod call;
 mod en;
 mod ru;
+mod tasks;
 mod uk;
 
 use en::EN;
@@ -51,12 +52,12 @@ impl Lang {
 
 type Table = &'static [(&'static str, &'static str)];
 
-/// The tables of a language: the window's, and the one about calling the agent.
-fn tables(lang: Lang) -> [Table; 2] {
+/// The tables of a language: the window's, and those about calling the agent and the tasks.
+fn tables(lang: Lang) -> [Table; 3] {
     match lang {
-        Lang::Ru => [RU, call::RU],
-        Lang::En => [EN, call::EN],
-        Lang::Uk => [UK, call::UK],
+        Lang::Ru => [RU, call::RU, tasks::RU],
+        Lang::En => [EN, call::EN, tasks::EN],
+        Lang::Uk => [UK, call::UK, tasks::UK],
     }
 }
 

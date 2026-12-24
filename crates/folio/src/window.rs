@@ -15,7 +15,7 @@ use std::time::SystemTime;
 
 use folio_core::{Changes, Document, Error, MessageId, Op};
 use folio_look::Saved;
-use folio_ui::{AgentStatus, Host, Notify, PickWork, Place, Rewriting, Snapshot, Unfinished, Working};
+use folio_ui::{AgentStatus, Host, Notify, PickWork, Place, Rewriting, Snapshot, TaskDesk, Unfinished, Working};
 #[cfg(unix)]
 use folio_ui::{Call, CallError, Calling};
 use notify::{RecursiveMode, Watcher};
@@ -24,6 +24,8 @@ use std::fs::File;
 
 #[cfg(unix)]
 use crate::host::call::Calls;
+pub use crate::host::files_root;
+use crate::host::tasks::desk::WindowDesk;
 use crate::host::unfinished::Shelf;
 use crate::host::{self, Event, HostError, Paths, events, picks, status};
 
@@ -39,6 +41,8 @@ pub struct FileHost {
     /// CM.app's prefs file, and the look read from it with the file's stamp.
     prefs: Option<PathBuf>,
     read: Mutex<Option<(Stamp, Option<Saved>)>>,
+    /// The tasks of the document; `None`: this window makes none.
+    tasks: Option<WindowDesk>,
     /// How to call the agent; `None`: this window does not.
     #[cfg(unix)]
     calls: Option<Calls>,
@@ -67,6 +71,7 @@ impl FileHost {
             watches: AtomicBool::new(false),
             prefs: None,
             read: Mutex::new(None),
+            tasks: None,
             #[cfg(unix)]
             calls: None,
             #[cfg(unix)]
@@ -78,6 +83,12 @@ impl FileHost {
     #[cfg(unix)]
     pub fn with_calls(mut self, calls: Option<Calls>) -> FileHost {
         self.calls = calls;
+        self
+    }
+
+    /// The person may make tasks of the finished document in this window.
+    pub fn with_tasks(mut self, desk: WindowDesk) -> FileHost {
+        self.tasks = Some(desk);
         self
     }
 
@@ -250,6 +261,11 @@ impl Host for FileHost {
         out.unwrap_or(Ok(())).map_err(|e| e.to_string())
     }
 
+    fn tasks(&self) -> Option<Arc<dyn TaskDesk>> {
+        let desk = self.tasks.clone()?;
+        Some(Arc::new(desk))
+    }
+
     fn look(&self) -> Option<Saved> {
         let prefs = self.prefs.as_deref()?;
         let now = stamp(prefs);
@@ -308,16 +324,6 @@ impl Host for FileHost {
             slot.push(w);
         }
     }
-}
-
-/// Where the relative paths of a document start: the project it is in (the nearest folder up
-/// with `.git` or `.jj`), else its own folder.
-pub fn files_root(file: &Path) -> Option<PathBuf> {
-    let dir = file.parent()?;
-    let project = dir
-        .ancestors()
-        .find(|d| d.join(".git").exists() || d.join(".jj").exists());
-    Some(project.unwrap_or(dir).to_path_buf())
 }
 
 /// Watches one file, CM's prefs or the record of a called agent: its folder (the file is replaced

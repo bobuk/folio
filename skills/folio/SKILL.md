@@ -220,6 +220,8 @@ folio working plan.md --block store --event 7 --complete         # always, also 
 - Never write `q>` for the person, never close their questions, and never take back their
   instructions.
 - Never bind a document you did not open, and never with more rights than you have now.
+- Never create the tasks of the document yourself and never ask folio to: the person does it in
+  the window (section 7).
 - Never edit the file by hand while the window is open: use folio's commands only (they
   lock the file and check versions).
 
@@ -242,6 +244,22 @@ of work:
 The document is frozen after Done. Do the remaining work outside it: do not run `folio report`,
 `folio revise` or `folio reopen` for it (they are refused, or undo the person's Done). Say in the
 chat what you did about each one, and why you did not do one.
+
+The window may stay open after Done: there the person turns the steps into tasks in CM, on GitHub or
+in a Markdown file. Do not wait for it and do not close it. You can only read what they made:
+
+```sh
+folio tasks plan.md --json
+```
+
+Each task has its `state`: `created` with a `link`, `failed` with an `error`, or `unresolved` when nobody
+knows yet. Only the person's press in the window creates a task: no option does, so do not look
+for one. Do not copy the tasks to CM, GitHub or a file yourself unless the person asks you in the
+chat, and never write a `folio-task` mark. To help, say what failed and that **Tasks** in the window
+(or `folio tasks plan.md`) opens the preview again.
+
+So that the steps become good tasks, write them as a list in a block with the id `steps` (or the class
+`.steps`), one piece of work in each item, and put a block after another one with `depends_on`.
 
 Go on with the rest of the work by the result. Decisions about how the product behaves may be proposed for the
 project's memory.

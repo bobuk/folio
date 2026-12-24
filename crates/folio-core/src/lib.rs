@@ -5,6 +5,7 @@
 //! - [`readiness`]: what still holds the document, by the host's [`Policy`].
 //! - [`result`]: the immutable outcome.
 //! - `markdown` (feature, on by default): the file format, parsed and printed losslessly.
+//! - `tasks` (with `markdown`): what a finished document asks to do, as tasks to edit and send.
 //!
 //! No GUI, no async runtime, no IO.
 
@@ -16,6 +17,8 @@ pub mod ops;
 pub mod policy;
 pub mod readiness;
 pub mod result;
+#[cfg(feature = "markdown")]
+pub mod tasks;
 
 pub use error::{Error, ExitCode, Result, Thing};
 pub use model::*;

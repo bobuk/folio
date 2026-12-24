@@ -39,6 +39,7 @@ pub mod sample;
 mod search;
 pub mod status;
 pub mod suggest;
+pub mod tasks;
 pub mod texts;
 mod threads;
 mod unfinished;
@@ -55,6 +56,7 @@ pub use host::{AgentStatus, Host, MemoryHost, Notify, PickWork, Rewriting, Snaps
 pub use links::{FileRef, Link};
 pub use look::{Look, LookChoice};
 pub use parts::{NoParts, Parts, block_key, scroll_to};
+pub use tasks::{TaskDesk, TaskWork};
 pub use texts::Lang;
 pub use unfinished::{Place, Unfinished};
 pub use view::holds;
@@ -90,7 +92,11 @@ pub fn on_key(s: &mut Window, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if s.parts().on_key(s, ev, tx) {
         return true;
     }
-    if composer::on_key(s, ev, tx) || s.nav_key(ev, tx) {
+    if s.tasks_key(ev) {
+        return true;
+    }
+    let reading = !s.tasks_open();
+    if reading && (composer::on_key(s, ev, tx) || s.nav_key(ev, tx)) {
         return true;
     }
     // From a field Esc is the field's.
@@ -133,6 +139,15 @@ pub fn run_with_args(host: impl Host, options: Options, rune_args: Vec<String>) 
     App::new(spec())
         .args(rune_args)
         .init(move || Window::new(host, options))
+        .run();
+}
+
+/// [`run_with_args`] for a finished document, with the preview of its tasks open.
+pub fn run_tasks(host: impl Host, options: Options, rune_args: Vec<String>) {
+    own_icon();
+    App::new(spec())
+        .args(rune_args)
+        .init(move || Window::new(host, options).with_tasks_open())
         .run();
 }
 

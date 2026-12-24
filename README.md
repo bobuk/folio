@@ -84,6 +84,9 @@ instruction: it stays open until the agent reports what it did, also after Done.
 When the agent has gone silent, **Call the agent** starts it again in the same conversation, once
 you have allowed its program, folder and rights: [what you allow](docs/commands.md#calling-the-agent).
 
+After Done the window shows the steps as **tasks**. Correct them and create them in CM, on GitHub or in
+a Markdown file; nothing is created before you press the button: [tasks](docs/commands.md#tasks-from-a-finished-document).
+
 ## How it works
 
 The file is the whole state. The agent writes it, opens the window, and listens:
@@ -95,6 +98,7 @@ folio review plan.md --no-window --json        # each question, choice and edit 
 folio answer plan.md --to t0001.1 "Only notes opened once."
 folio report plan.md --to t0002.1 --activation 1 "Added the test."   # an instruction is done
 folio result plan.md --json                    # after Done: choices, suggestions, what remains
+folio tasks plan.md --json                     # after Done: the tasks of its steps, as the window shows them
 ```
 
 Questions wait in the file, so they survive a busy or restarted agent. Every write takes a

@@ -8,14 +8,14 @@
 use std::fs;
 use std::io;
 use std::path::Path;
-use std::sync::Arc;
 
 use folio_core::{Anchor, ContentVersion, MessageKind, PartRange, ThreadId};
 use folio_ui::{Place, Unfinished};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::store::{Paths, Step, lock, write_atomic_by};
+pub use super::store::Fault;
+use super::store::{Paths, lock, write_atomic_by};
 use super::{HostError, Result};
 
 /// The version of the file.
@@ -90,9 +90,6 @@ impl From<Item> for Unfinished {
         }
     }
 }
-
-/// What a test does at a step of a write: an error ends the write there.
-pub type Fault = Arc<dyn Fn(Step) -> io::Result<()> + Send + Sync>;
 
 /// The unfinished input of one document.
 #[derive(Clone)]

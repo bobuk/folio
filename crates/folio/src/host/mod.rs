@@ -23,6 +23,7 @@ pub mod reader;
 pub mod runner;
 pub mod status;
 pub mod store;
+pub mod tasks;
 #[cfg(feature = "window")]
 pub mod unfinished;
 
@@ -52,6 +53,9 @@ pub enum HostError {
     NotFolio(PathBuf),
     #[error("{} has errors; fix them first (`folio check`)", .0.display())]
     Check(PathBuf, Vec<Diagnostic>),
+    /// Its tasks come after Done.
+    #[error("the document is not done, so it has no tasks yet: {why}")]
+    Unfinished { readiness: Box<Readiness>, why: String },
     #[error("the document is done; its result stands (reopen it to change it)")]
     Done(Box<Outcome>),
     #[error(transparent)]
@@ -82,6 +86,7 @@ impl HostError {
             HostError::Missing(_) | HostError::NotFound(_) => 3,
             HostError::NotFolio(_) => 6,
             HostError::Check(..) => 7,
+            HostError::Unfinished { .. } => 4,
             HostError::Done(_) | HostError::Unwritable(_) | HostError::Refused(_) | HostError::Taken(_) => 4,
             HostError::Core(e) => e.exit_code().code(),
             HostError::Clash { .. } | HostError::Superseded(_) => 5,
@@ -347,6 +352,16 @@ pub fn working_as(me: &Me, file: &Path, to: &MessageId, note: Option<&str>, now:
         s.active = Some(now);
     })?;
     Ok(())
+}
+
+/// Where the relative paths of a document start: the project it is in (the nearest folder up
+/// with `.git` or `.jj`), else its own folder.
+pub fn files_root(file: &Path) -> Option<PathBuf> {
+    let dir = file.parent()?;
+    let project = dir
+        .ancestors()
+        .find(|d| d.join(".git").exists() || d.join(".jj").exists());
+    Some(project.unwrap_or(dir).to_path_buf())
 }
 
 /// Seconds since 1970.

@@ -326,7 +326,7 @@ pub(crate) fn stop_button(look: Look) -> El {
     small(look.tr("call_stop"), "call-stop".into(), look, |s| s.stop_agent())
 }
 
-fn small(label: String, key: String, look: Look, press: impl Fn(&mut Window) + 'static) -> El {
+pub(crate) fn small(label: String, key: String, look: Look, press: impl Fn(&mut Window) + 'static) -> El {
     Button::new(label)
         .variant(ButtonVariant::Ghost)
         .control_size(ControlSize::Small)

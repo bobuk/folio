@@ -10,7 +10,7 @@ use crate::navigation::place;
 use crate::places::{self, section_key};
 use crate::search::{self, Field};
 use crate::win::Window;
-use crate::{agent, blocks, call, composer, instructions, panels, status, unfinished};
+use crate::{agent, blocks, call, composer, instructions, panels, status, tasks, unfinished};
 
 pub fn root(s: &Window, cx: &mut Cx<Window>) -> El {
     let look = Look::of(s, cx);
@@ -18,6 +18,11 @@ pub fn root(s: &Window, cx: &mut Cx<Window>) -> El {
     composer::track_selection(s, cx);
     let entries = panels::track(s, cx);
     let parts = s.parts();
+    if let (Some(page), Some(footer)) = (tasks::page(s, look), tasks::footer(s, look)) {
+        let window = col().w_full().h_full().child(bar(s, cx, look)).child(page);
+        let window = window.children(agent::line(s, look)).child(footer);
+        return rune_kit::root(window, parts.overlay(s, look));
+    }
     // CM's Draft window: the text on the left, up to the look's width.
     let space = &look.page.space;
     let mut column = col()
@@ -74,7 +79,10 @@ pub fn root(s: &Window, cx: &mut Cx<Window>) -> El {
 fn bar(s: &Window, cx: &mut Cx<Window>, look: Look) -> El {
     let k = look.k;
     let inset = cx.titlebar_inset().max(0.0);
-    let (left, right) = panels::tools(s, look);
+    let (left, right) = match s.tasks_open() {
+        true => (None, Vec::new()),
+        false => panels::tools(s, look),
+    };
     let mut bar = row()
         .key("bar")
         .w_full()
@@ -287,6 +295,7 @@ fn footer(s: &Window, look: Look) -> El {
         });
         return bar
             .child(text(words).font(ty.small_strong).color(look.accent).grow(1.0))
+            .children(tasks::button(s, look))
             .child(action);
     }
     let now = status::rewriting(&s.snap.agent, s.now);

@@ -1,6 +1,6 @@
 //! Files of the file host (SPEC §4): the document, its lock `<file>.lock`, and the folder
 //! `.folio/` next to it with `<name>.base`, `<name>.events`, `<name>.status.json`, conflict
-//! files and `<file>.unfinished.json`. Every write is a temp file, fsync, rename.
+//! files, `<file>.unfinished.json` and `<file>.tasks.json`. Every write is a temp file, fsync, rename.
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
@@ -56,9 +56,23 @@ impl Paths {
     /// What the person typed in the window and did not send. It has the file's whole name:
     /// `plan.md` and `plan.txt` never share it.
     pub fn unfinished(&self) -> PathBuf {
+        self.whole(".unfinished.json")
+    }
+
+    fn whole(&self, suffix: &str) -> PathBuf {
         let mut n = self.file.file_name().unwrap_or_default().to_os_string();
-        n.push(".unfinished.json");
+        n.push(suffix);
         self.dir.join(n)
+    }
+
+    /// The person's edits of the document's tasks, and what came of each send.
+    pub fn tasks(&self) -> PathBuf {
+        self.whole(".tasks.json")
+    }
+
+    /// Held for as long as the tasks are being sent.
+    pub fn sending(&self) -> PathBuf {
+        self.whole(".tasks.lock")
     }
 
     /// A new conflict file for `now` (seconds since 1970).
@@ -118,6 +132,9 @@ pub enum Step {
     /// All of it is on the disk, not yet under its name.
     Synced,
 }
+
+/// What a test does at a step of a write: an error ends the write there.
+pub type Fault = std::sync::Arc<dyn Fn(Step) -> io::Result<()> + Send + Sync>;
 
 /// Writes `text` to `path` whole: a temp file next to it, fsync, rename. The file keeps
 /// its permissions.

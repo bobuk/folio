@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- A finished document becomes tasks. After Done the window shows them with their order, sources, decisions,
+  instructions and dependencies; the person edits, merges, removes or leaves them out, and creates them in a CM
+  project, a GitHub repository or a Markdown file. Only the person's press creates. A repository others can read
+  asks once more, with the exact words. In Russian, English and Ukrainian.
+- A step is an item of a list in a block of `.what`, `#steps`, `#step…`, `.steps` or `.step`, or such a block with
+  no list. Dependencies come from `depends_on` alone.
+- What was created keeps its link after a restart. A failure holds only what depends on it, the next press sends the
+  rest, and a lost answer is looked up at the destination before anything goes again: no task is made twice.
+- `folio tasks FILE` opens the preview of a finished document; `--json` prints it and only reads, also in a build
+  with no window. No option creates a task.
+- `folio review` ends at Done at once with the result, as before, while its window stays with the tasks until the
+  person leaves them. The window is a process of its own now; it closes with a signal to `review`.
+- folio-core: `tasks` (`Preview`, `Edits`, `Edit`, `Record`, `Approval`). folio-ui: `Host::tasks` with `TaskDesk`
+  and `TaskWork`, none by default: the window of such a host is as it was, and closes at Done. `run_tasks`,
+  `Window::{with_tasks_open, open_tasks, close_tasks, task_preview}`, `MemoryHost::with_tasks`.
 - The person can call the agent back from the window when it is silent or gone: on the line above Done
   and at a question that waits. The agent binds the document once with `folio agent bind FILE
   claude|codex|other --conversation ID --access read|edit`; folio starts it again in that very

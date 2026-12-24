@@ -23,6 +23,8 @@ person can open a standalone file in a plain editor and lose nothing at the agen
     `Policy` the host gives (standalone allows open threads at Done; CM does not, decisions 157/166).
   - `markdown`: parse and print the file format (§3), span-based and lossless.
   - `result`: the immutable outcome (CM's Spec is built from it).
+  - `tasks`: the tasks of a finished document (§9): the rules that find them, the person's edits, the
+    preview and the exact words that go out. It sends nothing.
 - `folio-look`: CM's look as a library (moved from CM.app: decisions 149, 297, 300): 13 built-in themes
   as tokens, light and dark, theme files (CM tokens, VS Code, base16), the mode, the text size, the
   rune-kit Kit of each, and CM.app's saved look (its prefs keys and file). CM.app and folio-ui both draw
@@ -34,7 +36,8 @@ person can open a standalone file in a plain editor and lose nothing at the agen
   folio's own (`folio_look::Page::of`). A host may keep what the person typed and did not send
   (`Host::unfinished`, `keep_unfinished`, `discard_unfinished`; §7): the defaults keep none. A host may
   call the agent of the document (`Host::calling`, `call_agent`, `stop_agent`; §5.1): the defaults call
-  nobody, and the window of such a host, CM's too, has no part of it.
+  nobody, and the window of such a host, CM's too, has no part of it. A host may make tasks of a finished
+  document (`Host::tasks`, a `TaskDesk`; §9): by default there is none, and the window is as it was.
 - `folio`: the binary: CLI and the window, the file host, the question queue (§5).
 
 CM keeps its own: `RequestId`, the TicketPlan, Tickets and Runs, SQLite history, auto-accept with undo,
@@ -219,6 +222,9 @@ a> Потому что так им можно пользоваться и вне
   whole as above. A file that this folio cannot read, or that has a part it does not know, is never
   written over: the window says so, and the words stay in the window alone. A record goes after its op is
   written; a kill between the two leaves words that were already sent, and nothing sends them again.
+- **Tasks** (§9) are in `.folio/<file>.tasks.json`: the person's edits, the destination and what came of
+  every send. The same rules hold: under the document's lock, whole or not at all, never over a file this
+  folio does not know. `.folio/<file>.tasks.lock` is held by the window that creates.
 
 ## 5. The agent's side: a question queue
 
@@ -237,6 +243,10 @@ pending too, in an open or a closed thread, until a report, a withdrawal or Done
 - `folio review FILE [--context FILE] [--no-window]` — opens the window and prints the same events as JSON
   lines as they happen, until Done; the last line is the result. For Claude Code's Monitor; after a Monitor
   ends (5 to 30 minutes), `folio review --resume CURSOR` goes on without opening a second window.
+  The window is a process of its own. At Done `review` prints the result and ends at once; the window stays
+  with the tasks (§9) until the person leaves them. A window closed before Done ends `review`, a signal to
+  `review` closes the window, and a stream that ended by itself (nobody reads it, `taken`) leaves it open.
+- `folio tasks FILE --json` — the tasks of a finished document as the window shows them (§9). It only reads.
 - Events: `question`, `reply` (the person added to a thread), `instruction` (a new message that is one),
   `kind_changed` (a message became an instruction, or one with no kind got a kind), `withdrawn` (an
   instruction became a question), `pick`,
@@ -504,3 +514,68 @@ and Linux; `docs/commands.md` has the commands, the call protocol, the limits of
    the event log, locks and three-way merge.
 3. `folio-ui` and the window, `working` status.
 4. CM: the adapter, the Draft window on `folio-ui`, then the live Analyst.
+
+## 9. Tasks from a finished document
+
+After Done the person may turn the document into tasks: Requests in a CM project, issues of a GitHub
+repository, or entries of a Markdown file. folio proposes, the person corrects, and only their press creates.
+Done, the result and the document do not change for it. CM's own planning of its Drafts is not part of this:
+its host has no `TaskDesk`.
+
+**What a step is.** The structure says it, never the words (`folio_core::tasks::extract`):
+
+- a text block of the section `.what`; or
+- a text block of no section whose id is `steps` or `step`, alone or followed by `-`, `_` or a digit
+  (`#steps`, `#step-2`), or that has the class `.steps` or `.step`.
+
+A decision is no step, and neither is a block of another section. Each item of the top list of a step is one
+task; its nested lists stay in it. A step with no list is one task with the block's heading as its title. An
+item ticked in the document (`[x]`) is shown and not selected. The words around a list go with each of its
+tasks as context.
+
+**What goes with a task.** Its decisions are those its block depends on, with the answer (the option, or the
+own words). Its instructions are those of the result (`Document::outcome`) that stand on its block or in its
+item, of open and closed threads. An open one is part of the work; a finished one is shown for reference. What
+matches no task is shown apart, and the person may make an open instruction there a task. Withdrawn
+instructions, questions, options nobody chose, suggestions nobody accepted and messages of no kind never
+become work.
+
+**Edges** come from `depends_on` alone: a task of a block comes after every task of the step blocks it depends
+on. Two items of one list have no edge, whatever their order. Tasks with no edge between them keep the order of
+the document. A circle, an edge to nothing and an edge to a task that is not created hold the creation.
+
+**Identity.** A task has an id made of its block and its words, so another item above it does not change it.
+Edits, merges and what was sent are kept by it. A merged task keeps the ids, the sources and the edges of
+both, and has no edge to itself. A removal shows the links it takes first, and can be undone.
+
+**The preview** opens after Done in the window and again from the footer of a finished document. It shows the
+order, the sources, the whole text, decisions, instructions and dependencies. To open, close or cancel it
+creates nothing, and no key creates.
+
+**Destinations.** The person chooses one; folio looks at it, which only reads, and says what it found beside it.
+A destination that is not there leaves the others open.
+
+- CM: `cm request new --json`, with `--after` for an edge. A `cm` with no `--json` is too old.
+- GitHub: `gh issue create`, with `--blocked-by` when the command has it and the repository answers about it.
+- Markdown: `- [ ] **Title**` with the words under it, after the last entry of the same document, else at the
+  end. Every other byte of the file stays.
+
+Where a destination has no edges, they are in the words (`After`). Tasks before others are created first.
+
+**What goes out** is shown to the letter before. A path under the project's folder goes out relative; another
+absolute path of this computer goes out as its last part. The document itself is never published: a task names
+its block (`#steps, item 2`) and links to the document only when the person gave an address (or the front
+matter has `url: https://…`). For a repository that is public, or whose readers `gh` does not tell, a second
+question shows the repository and every title, body and link. The approval is for those very words, that place
+and those readers: when any of them changes, it is over, also between the press and the send.
+
+**Only a person.** An approval (`tasks::Approval`) is made by the press in the window. It has no form in a
+file: no option, stdin, variable or record gives one, and `folio tasks --json` starts no command.
+
+**No task twice.** Each task has a mark in its text, `<!-- folio-task: DOCUMENT/TASK -->`. A send is written down
+before it starts and again when it ended, with the id and the link. One window creates at a time. Before each
+creation folio reads the destination: a task whose mark is there is taken as made, also when the record was
+lost; when the destination does not answer, nothing is sent. A send with no known end is *unresolved*: it goes
+again only when the destination shows all it has, the mark is not there, and a minute has passed. Until then it
+holds the tasks after it. A task that failed goes again with the next press, a made one never does. An edit
+after the creation is shown and not sent.

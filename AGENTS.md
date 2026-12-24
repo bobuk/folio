@@ -6,8 +6,8 @@ you change first.
 
 - `crates/folio-core`: the model, `apply` (pure ops with preconditions), readiness by a
   `Policy`, the result, and `markdown` (feature, on by default): the file format parsed and
-  printed span by span. No GUI, no async runtime, no IO; it reads no environment and never
-  prints.
+  printed span by span; `tasks`: the tasks of a finished document (SPEC §9). No GUI, no async
+  runtime, no IO; it reads no environment and never prints.
 - `crates/folio-cm`: CM's Draft on folio-core: CM's JSON (`wire`), the conversion, CM's op
   kinds and its own parts (Request, planned Ticket, auto-accept with Undo), op-log replay, and
   the compatibility suite with fixtures copied from CM's snapshots.
@@ -17,8 +17,8 @@ you change first.
 - `crates/folio-ui`: the Rune window; it talks to a `Host` and reads no files. It draws with
   `folio-look` and follows the look its host gives.
 - `crates/folio`: the binary. `host/` is the file host as plain functions (load, apply,
-  pending, events since, working: lock, base, three-way merge, event log, status);
-  `window.rs` is `folio_ui::Host` over it (feature `window`, on by default); `commands/` the
+  pending, events since, working: lock, base, three-way merge, event log, status; `host/tasks/`
+  keeps and creates the tasks, the only place that starts `cm` and `gh`); `window.rs` is `folio_ui::Host` over it (feature `window`, on by default); `commands/` the
   CLI; `agent.rs` the agent skill (`skills/folio/SKILL.md` at the root, built in) and where
   `folio agent install` puts it.
 - `docs/`: the format, the commands, the README's pictures (CONTRIBUTING.md says how to make
