@@ -7,10 +7,10 @@
 use std::fs;
 use std::path::Path;
 
-use folio_core::markdown::locate;
+use folio_core::markdown::{locate, resolve_in};
 use folio_core::{
-    Author, ContentVersion, Decision, Document, InstructionState, Message, MessageId, MessageKind, Outcome, Resolution,
-    SuggestionId, SuggestionStatus, Thread, ThreadId,
+    Author, ContentVersion, Decision, Document, InstructionState, Message, MessageId, MessageKind, OptionId, Outcome,
+    PartKind, Resolution, SuggestionId, SuggestionStatus, Thread, ThreadId,
 };
 use serde::{Deserialize, Serialize};
 
@@ -55,6 +55,15 @@ pub struct Event {
     /// The anchored words of the thread.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub quote: Option<String>,
+    /// The part of a decision the quote is in, by its name in the file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part: Option<PartKind>,
+    /// The option of that part, by its id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub option: Option<OptionId>,
+    /// The text of that part, also of an option nobody chose; `block_text` is the answer's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part_text: Option<String>,
     /// The message's text, or the chosen option's text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
@@ -95,6 +104,9 @@ impl Event {
             message: None,
             suggestion: None,
             quote: None,
+            part: None,
+            option: None,
+            part_text: None,
             text: None,
             kind: None,
             activation: None,
@@ -157,6 +169,11 @@ pub fn message(doc: &Document, id: &MessageId, kind: EventKind, at: i64) -> Opti
     e.thread = Some(t.id.clone());
     e.message = Some(m.id.clone());
     e.quote = (!t.anchor.quote.is_empty()).then(|| t.anchor.quote.clone());
+    if let Some(p) = &t.anchor.part {
+        e.part = Some(p.kind);
+        e.option = p.option.clone();
+        e.part_text = doc.block(t.block()).and_then(|b| b.anchored_text(&t.anchor));
+    }
     e.text = Some(m.text.clone());
     e.kind = m.kind;
     e.activation = m.activation();
@@ -275,7 +292,7 @@ pub fn of_change(before: &Document, after: &Document, by: Author, at: i64) -> Ve
     }
     for b in &after.blocks {
         let old = before.block(&b.id);
-        if old.map(|o| &o.content) == Some(&b.content) {
+        if old.is_some_and(|o| o.content.same(&b.content)) {
             continue;
         }
         let kind = match (old.and_then(|o| o.content.decision()), b.content.decision()) {
@@ -316,7 +333,15 @@ pub struct Pending {
     pub closed: bool,
     pub block: String,
     pub quote: String,
-    /// Where the quote is now.
+    /// The part of a decision the quote is in, and the option it is of.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub part: Option<PartKind>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub option: Option<OptionId>,
+    /// The text of that part now; left out when the part is gone.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub part_text: Option<String>,
+    /// Where the quote is now, in its part.
     pub anchor: Resolution,
     pub text: String,
     pub block_text: String,
@@ -335,10 +360,15 @@ fn waits(doc: &Document, t: &Thread, m: &Message) -> Pending {
         closed: t.closed(),
         block: t.block().to_string(),
         quote: t.anchor.quote.clone(),
-        anchor: if t.anchor.is_whole_block() {
-            Resolution::WholeBlock
-        } else {
-            folio_core::markdown::resolve(&t.anchor, &text)
+        part: t.anchor.part.as_ref().map(|p| p.kind),
+        option: t.anchor.part.as_ref().and_then(|p| p.option.clone()),
+        part_text: b
+            .filter(|_| t.anchor.part.is_some())
+            .and_then(|b| b.anchored_text(&t.anchor)),
+        anchor: match b {
+            _ if t.anchor.is_whole_block() => Resolution::WholeBlock,
+            Some(b) => resolve_in(b, &t.anchor),
+            None => Resolution::Orphaned,
         },
         text: m.text.clone(),
         version: b.map(|b| b.content_version()),
@@ -360,6 +390,12 @@ pub fn pending(doc: &Document) -> Vec<Pending> {
         out.extend(all.map(|m| waits(doc, t, m)));
     }
     out
+}
+
+/// A thread's part in a line for a person or a log: ` option_text o0001`; empty with none.
+pub fn part_name(part: Option<PartKind>, option: Option<&OptionId>) -> String {
+    let option = option.map(|o| format!(" {o}")).unwrap_or_default();
+    part.map(|p| format!(" {p}{option}")).unwrap_or_default()
 }
 
 /// Where words are in a block, for `folio ask --quote`.

@@ -1,5 +1,6 @@
 //! Ids of threads, messages and suggestions (SPEC §2): a thread is `t` and 4 base32
-//! characters, a message is `<thread>.<n>`, a suggestion is `s` and 4 base32 characters.
+//! characters, a message is `<thread>.<n>`, a suggestion is `s` and 4 base32 characters, an
+//! option of a decision is `o` and 4 (unique in its decision).
 //! Block ids are free text (`goal`, `p1`, `r1`): the agent or the person picks them.
 
 use std::fmt;
@@ -94,6 +95,7 @@ macro_rules! short_id {
 
 short_id!(ThreadId, "t", "thread");
 short_id!(SuggestionId, "s", "suggestion");
+short_id!(OptionId, "o", "option");
 
 /// The id of a message: its thread and its place there, from 1 (`t7f2.1`).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]

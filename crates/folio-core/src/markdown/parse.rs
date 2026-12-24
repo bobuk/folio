@@ -4,11 +4,14 @@ use std::collections::BTreeMap;
 
 use super::attrs::{AttrList, trailing};
 use super::decision::{self, BodyLine};
+use super::decision_edit::DecisionSpan;
 use super::lines::{self, Line, Shape};
 use super::render::{FLAG_CLASSES, KEYS, SECTION_CLASSES, section_of};
 use super::threads::{Threads, prefix};
-use super::{BlockSpan, DecisionSpan, Diagnostic, Parsed, Seg, Severity, SpanMap, anchor, front};
-use crate::model::{Attrs, Author, Block, Content, ContentVersion, Document, Resolution, Section, Thread, WaitReason};
+use super::{BlockSpan, Diagnostic, Parsed, Seg, Severity, SpanMap, anchor, front};
+use crate::model::{
+    Attrs, Author, Block, Content, ContentVersion, Document, PartKind, Resolution, Section, Thread, WaitReason,
+};
 
 struct Reader<'a> {
     src: &'a str,
@@ -367,36 +370,12 @@ fn meaning(r: &mut Reader, s: &Start, id: &str, words: &str, pieces: &[Vec<Line>
             })
             .collect();
         let (mut d, layout, problems) = decision::parse(&lines);
-        for (i, m) in problems {
-            let at = body.get(i).and_then(|(_, l)| *l).map_or(at, |l| l.start);
-            r.problem(at, Severity::Error, "decision", m);
+        for p in problems {
+            let at = body.get(p.line).and_then(|(_, l)| *l).map_or(at, |l| l.start);
+            r.problem(at, p.severity, p.rule, p.message);
         }
-        if pieces.len() <= 1 {
-            let file = |(a, b): (usize, usize)| {
-                let (Some(x), Some(y)) = (body[a].1, body[b].1) else {
-                    return Seg::default();
-                };
-                Seg {
-                    start: x.start,
-                    end: y.next,
-                    eol: y.has_eol(),
-                }
-            };
-            let items: Vec<Seg> = layout.items.iter().map(|&x| file(x)).collect();
-            let last = layout.items.iter().chain(layout.own.iter()).map(|x| x.1).max();
-            let list_end = last
-                .map(|i| file((i, i)))
-                .map(|s| Seg { start: s.end, ..s })
-                .unwrap_or_default();
-            decision_span = Some(DecisionSpan {
-                question: layout.question.map(file),
-                list_end,
-                items,
-                checked: layout.checked,
-                own: layout.own.map(file),
-                reason: layout.reason.map(file),
-            });
-        }
+        let file: Vec<Option<Line>> = body.iter().map(|(_, l)| *l).collect();
+        decision_span = Some(DecisionSpan::of(layout, &file));
         d.product = a.has_class("product");
         d.waits = match a.pair("waits") {
             None => None,
@@ -488,25 +467,25 @@ fn check_threads(r: &mut Reader, doc: &Document, spans: &[BlockSpan]) {
             }
             suggestions.push(s.id.clone());
         }
-        if let Some(b) = doc.block(t.block()) {
-            match anchor::resolve(&t.anchor, &b.text()) {
+        // A part folio does not know has its problem already.
+        let known = t.anchor.part.as_ref().is_none_or(|p| p.kind != PartKind::Unknown);
+        if let Some(b) = doc.block(t.block()).filter(|_| known) {
+            let place = match &t.anchor.part {
+                Some(p) => format!("the {} of block {}", p.kind, b.id),
+                None => format!("block {}", b.id),
+            };
+            match anchor::resolve_in(b, &t.anchor) {
                 Resolution::Orphaned => r.problem(
                     at,
                     Severity::Warning,
                     "anchor.orphaned",
-                    format!(
-                        "thread {}: «{}» is not in block {} any more",
-                        t.id, t.anchor.quote, b.id
-                    ),
+                    format!("thread {}: «{}» is not in {place} any more", t.id, t.anchor.quote),
                 ),
                 Resolution::Ambiguous { count } => r.problem(
                     at,
                     Severity::Warning,
                     "anchor.ambiguous",
-                    format!(
-                        "thread {}: «{}» is in block {} {count} times",
-                        t.id, t.anchor.quote, b.id
-                    ),
+                    format!("thread {}: «{}» is in {place} {count} times", t.id, t.anchor.quote),
                 ),
                 _ => {}
             }

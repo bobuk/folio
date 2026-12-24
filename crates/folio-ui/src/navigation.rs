@@ -165,7 +165,7 @@ impl Window {
                 let mut mine = d.threads.iter().filter(|t| t.block() == b.id);
                 Entry {
                     target: Target::Block(b.id.clone()),
-                    words: entry_words(b),
+                    words: entry_words(b, self.decision_parts()),
                     inside: sec.is_some(),
                     waits: self.snap.readiness.waiting.contains(&b.id),
                     new: !b.seen || mine.any(|t| self.fresh(t)),

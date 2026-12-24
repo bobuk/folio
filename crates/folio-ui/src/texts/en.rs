@@ -168,4 +168,23 @@ pub(super) const EN: &[(&str, &str)] = &[
         "You did not send this, and its place left the document or its thread is closed",
     ),
     ("copy_typed", "Copy what I typed"),
+    ("own_edit", "Edit"),
+    (
+        "one_part",
+        "Select words in one part of the decision: the question, one option, the answer or the reason.",
+    ),
+    (
+        "part_unclear",
+        "This place in the text is not clear. Select the words a little differently.",
+    ),
+    (
+        "part_moved",
+        "These words changed while you were writing. Your question is kept: select the words again.",
+    ),
+    ("part_question", "in the question"),
+    ("part_option_label", "in the name of option “{what}”"),
+    ("part_option_text", "in option “{what}”"),
+    ("part_own", "in your own answer"),
+    ("part_reason", "in the reason"),
+    ("part_orphaned", "these words are not in the decision any more"),
 ];

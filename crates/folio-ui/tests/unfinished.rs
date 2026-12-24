@@ -21,6 +21,7 @@ const TYPED: &str = "  Чай 👩\u{200d}🍳 cafe\u{301}?\n\n\tline two \n ";
 
 fn choice() -> Block {
     let option = |label: &str, text: &str| DecisionOption {
+        id: None,
         label: label.into(),
         text: text.into(),
     };

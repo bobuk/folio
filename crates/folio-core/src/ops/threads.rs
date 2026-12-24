@@ -25,7 +25,7 @@ impl Changes {
     }
 
     /// The anchor of `range` in a block's current text.
-    fn anchor(&self, block: &str, range: Option<CharRange>) -> Result<Anchor> {
+    pub(super) fn anchor(&self, block: &str, range: Option<CharRange>) -> Result<Anchor> {
         let b = self
             .document
             .block(block)
@@ -37,15 +37,8 @@ impl Changes {
         }
     }
 
-    pub(super) fn ask(
-        &mut self,
-        id: Option<ThreadId>,
-        block: &str,
-        range: Option<CharRange>,
-        text: String,
-        kind: MessageKind,
-    ) -> Result<()> {
-        let anchor = self.anchor(block, range)?;
+    /// A new thread at `anchor` with the person's message.
+    pub(super) fn ask(&mut self, id: Option<ThreadId>, anchor: Anchor, text: String, kind: MessageKind) -> Result<()> {
         let threads = &self.document.threads;
         let id = match id {
             Some(id) if threads.iter().any(|t| t.id == id) => {
@@ -200,13 +193,14 @@ impl Changes {
             Error::Stale { current, .. } => stale(current),
             other => other,
         })?;
+        let place = b.resolve(&anchor);
         let Content::Text { text } = &mut b.content else {
             return Err(Error::refused(
                 "suggest.decision",
                 "a suggestion changes text, not a decision",
             ));
         };
-        let start = match anchor.resolve(text) {
+        let start = match place {
             Resolution::WholeBlock => {
                 *text = s.text.clone();
                 None
@@ -257,9 +251,13 @@ impl Changes {
         Ok(())
     }
 
-    pub(super) fn reanchor(&mut self, id: &ThreadId, range: Option<CharRange>) -> Result<()> {
+    pub(super) fn reanchor(
+        &mut self,
+        id: &ThreadId,
+        find: impl FnOnce(&mut Self, &str) -> Result<Anchor>,
+    ) -> Result<()> {
         let block = self.thread_mut(id)?.block().to_string();
-        let anchor = self.anchor(&block, range)?;
+        let anchor = find(self, &block)?;
         self.thread_mut(id)?.anchor = anchor;
         Ok(())
     }

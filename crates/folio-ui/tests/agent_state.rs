@@ -45,6 +45,7 @@ fn text(words: &str) -> Content {
 
 fn choice(question: &str) -> Content {
     let option = |label: &str, text: &str| DecisionOption {
+        id: None,
         label: label.into(),
         text: text.into(),
     };

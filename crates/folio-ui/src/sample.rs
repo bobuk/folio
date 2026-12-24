@@ -28,6 +28,7 @@ fn text(id: &str, heading: &str, words: &str) -> NewBlock {
 
 fn option(label: &str, text: &str) -> DecisionOption {
     DecisionOption {
+        id: None,
         label: label.into(),
         text: text.into(),
     }

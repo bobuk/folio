@@ -106,6 +106,13 @@ pub trait Host: 'static {
     fn files_root(&self) -> Option<PathBuf> {
         None
     }
+    /// The host takes questions on the parts of a decision (`Kind::AskPart`). The window then
+    /// draws the question, the labels and texts of the options, the own answer and the reason as
+    /// Markdown in the page's body text, and a question can be asked about words of each.
+    /// `false`: a decision is drawn as before and is asked about as a whole.
+    fn decision_parts(&self) -> bool {
+        false
+    }
     /// Where the agent finds the document, when it follows it with folio's commands. The window
     /// then says on one line whether the agent listens, and offers to copy a request to go on.
     /// `None`: the host watches its agent itself, and the window has no such line.
@@ -172,6 +179,7 @@ struct Inner {
     restyle: Option<Restyle>,
     root: Option<PathBuf>,
     path: Option<PathBuf>,
+    parts: bool,
     navigation: bool,
     instructions: bool,
     /// The unfinished input; `None`: this host keeps none.
@@ -194,6 +202,7 @@ impl MemoryHost {
                 restyle: None,
                 root: None,
                 path: None,
+                parts: false,
                 navigation: false,
                 instructions: false,
                 unfinished: None,
@@ -255,6 +264,12 @@ impl MemoryHost {
     /// The document is at `path` for the agent ([`Host::document_path`]).
     pub fn with_document_path(self, path: impl Into<PathBuf>) -> MemoryHost {
         self.lock().path = Some(path.into());
+        self
+    }
+
+    /// Questions on the parts of a decision are taken ([`Host::decision_parts`]).
+    pub fn with_decision_parts(self) -> MemoryHost {
+        self.lock().parts = true;
         self
     }
 
@@ -343,6 +358,10 @@ impl Host for MemoryHost {
 
     fn files_root(&self) -> Option<PathBuf> {
         self.lock().root.clone()
+    }
+
+    fn decision_parts(&self) -> bool {
+        self.lock().parts
     }
 
     fn document_path(&self) -> Option<PathBuf> {

@@ -11,7 +11,7 @@ you press Done, it gets your choices and goes to work.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/window-dark.png">
-  <img src="docs/window-light.png" width="720" alt="A plan in folio's window: a question about some words with the agent's answer under them, a decision that waits for the person, and one the agent made">
+  <img src="docs/window-light.png" width="720" alt="A plan in folio's window: a question about some words with the agent's answer under them, and a decision that waits for the person, with a question about words of one option">
 </picture>
 
 - **Questions live next to the words.** No quoting paragraphs back into a chat.

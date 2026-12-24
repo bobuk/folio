@@ -10,8 +10,8 @@ use super::kinds;
 use super::lines::Line;
 use super::{MsgSpan, Seg, Severity, SugSpan, ThreadSpan};
 use crate::model::{
-    Anchor, Author, ContentVersion, Message, MessageId, Suggestion, SuggestionId, SuggestionStatus, Thread, ThreadId,
-    ThreadState,
+    Anchor, Author, ContentVersion, Message, MessageId, OptionId, Part, PartKind, Suggestion, SuggestionId,
+    SuggestionStatus, Thread, ThreadId, ThreadState,
 };
 
 /// A problem at a byte of the source.
@@ -298,6 +298,19 @@ impl Threads {
                 && let Some(a) = attrs
             {
                 anchor = anchor_of(&b.block, a);
+                match part_of(a) {
+                    Ok(part) => anchor.part = part,
+                    Err(why) => {
+                        // It names a part folio cannot find: never the answer of the block.
+                        anchor.part = Some(Part::of(PartKind::Unknown));
+                        self.problem(
+                            m.lines.start,
+                            Severity::Error,
+                            "anchor.part",
+                            format!("thread {id}: {why}"),
+                        );
+                    }
+                }
                 if a.has_word("closed") {
                     state = ThreadState::Closed;
                 }
@@ -412,12 +425,37 @@ fn anchor_of(block: &str, a: &AttrList) -> Anchor {
     let start: usize = a.pair("at").and_then(|v| v.parse().ok()).unwrap_or(0);
     Anchor {
         block: block.to_string(),
+        part: None,
         end: start + quote.chars().count(),
         quote,
         prefix,
         suffix,
         start,
     }
+}
+
+/// The part of a decision a first message is on: `part=<name>`, and `option=<id>` for a label
+/// or a text.
+fn part_of(a: &AttrList) -> Result<Option<Part>, String> {
+    let Some(name) = a.pair("part") else {
+        return match a.pair("option") {
+            Some(_) => Err("option= needs part=option_label or part=option_text".into()),
+            None => Ok(None),
+        };
+    };
+    let kind: PartKind = name
+        .parse()
+        .map_err(|_| format!("part={name} is not a part of a decision"))?;
+    let option = match (a.pair("option"), kind.of_option()) {
+        (Some(id), true) => Some(id.parse().map_err(|_| format!("option={id} is not an option id"))?),
+        (None, true) => return Err(format!("part={name} needs option=<id>")),
+        (Some(_), false) => return Err(format!("part={name} takes no option=")),
+        (None, false) => None,
+    };
+    if a.quote().is_none_or(str::is_empty) {
+        return Err(format!("part={name} needs the «quote»"));
+    }
+    Ok(Some(Part { kind, option }))
 }
 
 /// The first id line's attributes for the thread itself (its anchor and state), on top of
@@ -439,6 +477,15 @@ pub fn first_attrs(t: &Thread, base: Option<&AttrList>) -> AttrList {
         a.set_pair("ctx", ctx.as_deref());
         let at = (anchor.start > 0).then(|| anchor.start.to_string());
         a.set_pair("at", at.as_deref());
+    }
+    match &anchor.part {
+        // Broken metadata stays as it is written.
+        Some(part) if part.kind == PartKind::Unknown => {}
+        part => {
+            a.set_pair("part", part.as_ref().map(|p| p.kind.name()));
+            let option = part.as_ref().and_then(|p| p.option.as_ref());
+            a.set_pair("option", option.map(OptionId::as_str));
+        }
     }
     a.set_word("closed", t.closed());
     a

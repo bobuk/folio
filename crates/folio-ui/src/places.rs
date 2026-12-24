@@ -110,13 +110,14 @@ pub(crate) fn place_key(d: &Document, t: &Target) -> String {
 }
 
 /// The name of a block in the outline: its heading, else its first line with words (a
-/// decision's question first), else its id.
-pub(crate) fn entry_words(b: &Block) -> String {
+/// decision's question first), else its id; `parts`: the page draws a decision as Markdown.
+pub(crate) fn entry_words(b: &Block, parts: bool) -> String {
     let first = |t: &str| t.lines().map(str::trim).find(|l| !l.is_empty()).map(str::to_owned);
     // The words of a line of Markdown, without its marks.
     let drawn = |l: &str| Rendered::new(l).texts().find_map(first);
     let body = || match &b.content {
         Content::Text { text } => text.lines().find_map(drawn),
+        Content::Decision(d) if parts => d.question.lines().chain(d.text().lines()).find_map(drawn),
         Content::Decision(d) => first(&d.question).or_else(|| first(&d.text())),
     };
     let heading = b.heading.as_deref().and_then(first);
@@ -155,12 +156,27 @@ mod tests {
     }
 
     #[test]
+    fn a_question_drawn_as_markdown_names_its_block_without_its_marks() {
+        let mut b = sample::document().blocks[0].clone();
+        b.heading = None;
+        let mut d = sample::document()
+            .blocks
+            .iter()
+            .find_map(|b| b.content.decision().cloned())
+            .unwrap();
+        d.question = "\n**Where** do `notes` live?".into();
+        b.content = Content::Decision(d);
+        assert_eq!(entry_words(&b, true), "Where do notes live?");
+        assert_eq!(entry_words(&b, false), "**Where** do `notes` live?");
+    }
+
+    #[test]
     fn a_block_with_no_heading_is_named_by_its_first_words_then_by_its_id() {
         let mut b = sample::document().blocks[0].clone();
         let mut named = |heading: Option<&str>, text: &str| {
             b.heading = heading.map(str::to_owned);
             b.content = Content::Text { text: text.into() };
-            entry_words(&b)
+            entry_words(&b, false)
         };
         assert_eq!(named(Some("Цель"), "Слова"), "Цель");
         assert_eq!(named(None, "\n\n**Как** устроено.\nДальше"), "Как устроено.");

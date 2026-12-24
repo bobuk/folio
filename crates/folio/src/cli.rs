@@ -105,9 +105,16 @@ pub enum Command {
         /// The words to ask about (found in the source, else as drawn).
         #[arg(long, conflicts_with = "range")]
         quote: Option<String>,
-        /// Characters START..END of the block text.
+        /// Characters START..END of the block text (of the part's, with --part).
         #[arg(long)]
         range: Option<String>,
+        /// The part of a decision the words are in: question, option_label, option_text, own
+        /// or reason. With none: the words of the block (a decision's answer).
+        #[arg(long)]
+        part: Option<String>,
+        /// The option of an option_label or option_text: its id (`o0001`), label or number.
+        #[arg(long, requires = "part")]
+        option: Option<String>,
         /// It is an instruction, work for the agent, not a question.
         #[arg(long)]
         instruction: bool,

@@ -182,10 +182,12 @@ fn a_new_file_reads_back_as_its_document() {
                     question: "Where?".into(),
                     options: vec![
                         DecisionOption {
+                            id: None,
                             label: "SQLite".into(),
                             text: "In the Board database.".into(),
                         },
                         DecisionOption {
+                            id: None,
                             label: "b".into(),
                             text: "In files.".into(),
                         },

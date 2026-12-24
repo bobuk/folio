@@ -52,6 +52,10 @@ folio check plan.md
 - Every block starts at a heading with `{#id}`. Keep ids short and stable (`goal`, `p1`, `r1`).
 - A decision is a heading with `.decision` and a task list of 2 to 6 options. Mark your
   recommendation with `{rec}`.
+- The question, each option, the own answer and the reason are Markdown: use lists, tables and code
+  where they help. Indent what belongs to an option under it.
+- Keep `{#o0001}` at the end of an option's first line when you rewrite a decision: the person's
+  questions hold on to it. Do not write such ids yourself.
 - Decide yourself what can be undone and stays in the task's scope:
   `folio pick plan.md store a` (it is written as `by=agent`; the person can change it).
 - Add `waits=` only when the decision must wait for the person: `waits=irreversible` (it
@@ -116,6 +120,9 @@ folio answer plan.md --to t0001.1 "Short answer, in the person's language."
 ```
 
 - Answer briefly, in the person's language; they read on while you work.
+- A question or an instruction on a decision may name its `part` (`question`, `option_label`,
+  `option_text`, `own`, `reason`), the `option` (an id) and `part_text`: answer about those words, also
+  when nobody chose that option; `block_text` has only the current answer.
 - When the text of the plan should change, change it, do not only explain:
   - `folio suggest plan.md --to t0001.1 --base <version> "new words for the quote"`: the
     person accepts or rejects it;

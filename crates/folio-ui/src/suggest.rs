@@ -37,7 +37,7 @@ pub fn gate(doc: &Document, thread: &Thread, s: &Suggestion) -> Gate {
     if s.status == SuggestionStatus::Stale || block.content_version() != s.base {
         return Gate::Stale;
     }
-    match thread.anchor.resolve(&block.text()) {
+    match block.resolve(&thread.anchor) {
         Resolution::Ambiguous { count } => Gate::Ambiguous(count),
         Resolution::Orphaned => Gate::Orphaned,
         Resolution::WholeBlock | Resolution::Resolved { .. } => Gate::Open,
@@ -47,8 +47,11 @@ pub fn gate(doc: &Document, thread: &Thread, s: &Suggestion) -> Gate {
 /// The words a suggestion replaces: the quote where it is now, the whole block for a thread on
 /// the block, else the quote as it was.
 pub fn replaced(doc: &Document, thread: &Thread) -> String {
-    let text = doc.block(thread.block()).map(|b| b.text()).unwrap_or_default();
-    match thread.anchor.resolve(&text) {
+    let Some(block) = doc.block(thread.block()) else {
+        return thread.anchor.quote.clone();
+    };
+    let text = block.anchored_text(&thread.anchor).unwrap_or_default();
+    match block.resolve(&thread.anchor) {
         Resolution::WholeBlock => text,
         Resolution::Resolved { start, end } => text[byte_range(&text, start..end)].to_owned(),
         _ => thread.anchor.quote.clone(),

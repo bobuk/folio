@@ -164,6 +164,20 @@ fn the_changed_files_and_rules_are_described() {
     }
 }
 
+#[test]
+fn the_parts_of_a_decision_are_described_with_what_the_agent_reads() {
+    let docs = ["SPEC.md", "docs/format.md", "docs/commands.md", "skills/folio/SKILL.md"];
+    for name in docs {
+        let text = file(name);
+        for part in folio_core::PartKind::ALL {
+            assert!(text.contains(part.name()), "{name} does not name {part}");
+        }
+    }
+    for name in ["SPEC.md", "docs/commands.md", "CHANGELOG.md", "skills/folio/SKILL.md"] {
+        assert!(file(name).contains("`part_text`"), "{name}");
+    }
+}
+
 /// Text files of the repository that this kind of change touches.
 fn texts(dir: &Path, out: &mut Vec<PathBuf>) {
     for f in std::fs::read_dir(dir).unwrap().map(|f| f.unwrap().path()) {

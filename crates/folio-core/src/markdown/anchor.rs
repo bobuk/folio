@@ -4,7 +4,7 @@
 
 use pulldown_cmark::{Event, Options, Parser, TagEnd};
 
-use crate::model::{Anchor, Resolution, char_range};
+use crate::model::{Anchor, Block, Resolution, char_range};
 
 /// The drawn text of `src`, each character with the source bytes it came from.
 fn drawn(src: &str) -> Vec<(char, usize, usize)> {
@@ -82,6 +82,16 @@ pub fn resolve(anchor: &Anchor, text: &str) -> Resolution {
     match anchor.resolve(text) {
         Resolution::Orphaned => as_drawn(text, &anchor.quote),
         r => r,
+    }
+}
+
+/// Where `anchor` is in `block` now, in its source or as drawn: in the part of a decision it
+/// was made on and in no other. A thread's quote, its highlight, `check` and the events all
+/// ask here.
+pub fn resolve_in(block: &Block, anchor: &Anchor) -> Resolution {
+    match (block.resolve(anchor), block.anchored_text(anchor)) {
+        (Resolution::Orphaned, Some(text)) if !anchor.quote.is_empty() => as_drawn(&text, &anchor.quote),
+        (r, _) => r,
     }
 }
 

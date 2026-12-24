@@ -60,13 +60,14 @@ fn line(e: &Event) -> String {
         .or_else(|| e.thread.as_ref().map(ToString::to_string))
         .or_else(|| e.block.clone())
         .unwrap_or_default();
+    let part = host::events::part_name(e.part, e.option.as_ref());
     let quote = e.quote.as_ref().map(|q| format!(" «{q}»")).unwrap_or_default();
     let text = e.text.as_ref().map(|t| format!(": {t}")).unwrap_or_default();
     let work = match (e.activation, e.state) {
         (Some(n), Some(state)) => format!(" {n} {}", word(state)),
         _ => String::new(),
     };
-    format!("{} {} {what}{work}{quote}{text}", e.id, word(e.event))
+    format!("{} {} {what}{work}{part}{quote}{text}", e.id, word(e.event))
 }
 
 /// Prints events as JSON lines until `done`, then the result; also stops when `stop` is set

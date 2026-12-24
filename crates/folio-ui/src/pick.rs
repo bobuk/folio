@@ -1,6 +1,7 @@
 //! A decision as option rows (SPEC §7): a click picks; the recommended option is marked; one
 //! that waits for the person is highlighted with the reason. Ported from CM.app's pill and list
-//! (`draft/pick.rs`), open in the text instead of a popover.
+//! (`draft/pick.rs`), open in the text instead of a popover. A host that takes questions on the
+//! parts of a decision gets [`crate::decision`] instead.
 
 use folio_core::{Author, Block, Decision, DecisionOption, WaitReason};
 use folio_look::Surface;
@@ -15,7 +16,7 @@ use crate::search::{self, Field, nth};
 use crate::win::Window;
 
 /// The size of the check, and of its empty room.
-const CHECK: f32 = 12.0;
+pub(crate) const CHECK: f32 = 12.0;
 
 fn reason_key(w: WaitReason) -> &'static str {
     match w {
@@ -34,20 +35,29 @@ enum Who {
     Agent,
 }
 
+/// The pill saying who stands behind the decision, and what the agent does about the choice.
+pub(crate) fn standing(s: &Window, b: &Block, dec: &Decision, look: Look) -> Option<El> {
+    let who = if dec.holds() {
+        Who::Waits
+    } else if !dec.answered() {
+        return None;
+    } else if dec.decided_by == Author::Person {
+        Who::You
+    } else {
+        Who::Agent
+    };
+    let mut r = row().w_full().child(pill(b, dec, who, look));
+    if let Some(step) = agent::step(s, b, dec, look) {
+        r = r.gap(look.page.space.inline).items_center().child(step);
+    }
+    Some(r)
+}
+
 /// A decision: its question, CM's pill saying who stands behind it, the options as the rows of
 /// CM's list (open in the text, a press picks), the agent's reason.
 pub fn decision(s: &Window, b: &Block, dec: &Decision, look: Look) -> El {
     let k = look.k;
     let (ty, space) = (&look.page.text, &look.page.space);
-    let who = if dec.holds() {
-        Some(Who::Waits)
-    } else if !dec.answered() {
-        None
-    } else if dec.decided_by == Author::Person {
-        Some(Who::You)
-    } else {
-        Some(Who::Agent)
-    };
     let mut c = col()
         .key(format!("decision-{}", b.id))
         .w_full()
@@ -58,13 +68,7 @@ pub fn decision(s: &Window, b: &Block, dec: &Decision, look: Look) -> El {
             &Field::Question(b.id.clone()),
             k,
         ));
-    if let Some(who) = who {
-        let mut r = row().w_full().child(pill(b, dec, who, look));
-        if let Some(step) = agent::step(s, b, dec, look) {
-            r = r.gap(space.inline).items_center().child(step);
-        }
-        c = c.child(r);
-    }
+    c = c.children(standing(s, b, dec, look));
     let current = dec.chosen.filter(|_| dec.own.is_none());
     let mut list = look
         .page
@@ -199,14 +203,14 @@ fn option(s: &Window, b: &Block, dec: &Decision, i: usize, o: &DecisionOption, c
 }
 
 /// The box of an option's row: the look's for the chosen one, the same room for the rest.
-fn row_box(chosen: bool, look: Look) -> Surface {
+pub(crate) fn row_box(chosen: bool, look: Look) -> Surface {
     let s = look.page.option;
     if chosen { s } else { s.clear() }
 }
 
 /// The row of the own answer (CM's «Свой вариант…»): the answer with a check when there is
 /// one; a press opens its field.
-fn own(s: &Window, b: &Block, dec: &Decision, look: Look) -> El {
+pub(crate) fn own(s: &Window, b: &Block, dec: &Decision, look: Look) -> El {
     let k = look.k;
     let (words, color) = match &dec.own {
         Some(own) => (own.clone(), k.c.text_base),
@@ -243,7 +247,7 @@ fn own(s: &Window, b: &Block, dec: &Decision, look: Look) -> El {
 }
 
 /// A check mark for the current row, or the same room empty.
-fn check(on: bool, look: Look) -> El {
+pub(crate) fn check(on: bool, look: Look) -> El {
     if on {
         icons::ic(&icons::CHECK, CHECK, look.page.choice)
     } else {

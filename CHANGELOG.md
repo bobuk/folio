@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- The parts of a decision (its question, the labels and texts of the options, the own answer, the
+  reason) are Markdown in the window, in the page's body text, and words of each can be asked about.
+  One click chooses an option; a drag or a double click selects words and chooses nothing; the
+  saved own answer opens by «Edit». A selection over two parts says to select inside one.
+- Such a question keeps its part (`part=`) and the option's persistent id (`option=o0001`, written to
+  the option as `{#o0001}` with the first question on it). It is found in that part only; when the
+  words are gone or doubled there, it says so. It is checked against the file when it is sent, and
+  a refused question keeps its text. Old files open unchanged.
+- `pending` and the events about messages have `part`, `option` and `part_text`, also of an option nobody
+  chose; the result names the `part` too. New: `folio ask FILE BLOCK --part PART [--option O]`.
+- Options, `own:`, the question and the reason keep all their lines: nested lists, blank lines,
+  tables. Before, an option ended at a blank line, and a nested task item was an option.
+- folio-core: `PartKind`, `Part`, `OptionId`, `Anchor::part`, `DecisionOption::id`, `Block::resolve`, ops
+  `AskPart` and `ReanchorPart`. folio-ui: `Host::decision_parts` (off by default: a host that says
+  nothing has the page it had), `MemoryHost::with_decision_parts`. folio-cm refuses to convert a
+  thread on a part instead of losing it.
 - The person can give an instruction, not only ask: a message has a kind, `question` (the default, always
   stored) or `instruction`. An instruction stays open through answers, suggestions and a closed thread
   until the agent reports on it or the person takes it back, and Done does not lose it.

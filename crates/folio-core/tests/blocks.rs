@@ -131,6 +131,7 @@ fn a_decision_has_two_to_six_options_and_indexes_in_range(
     let mut d = decision_content(None);
     d.options = (0..n)
         .map(|i| DecisionOption {
+            id: None,
             label: i.to_string(),
             text: format!("Option {i}."),
         })

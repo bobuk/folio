@@ -7,6 +7,7 @@ mod blocks;
 mod decisions;
 mod instructions;
 mod life;
+mod parts;
 mod threads;
 
 use serde::{Deserialize, Serialize};
@@ -17,6 +18,8 @@ use crate::model::{
     SuggestionStatus, ThreadId, Tldr,
 };
 use crate::policy::Policy;
+
+pub use parts::PartRange;
 
 /// A block to add.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -110,6 +113,18 @@ pub enum Kind {
         #[serde(default)]
         kind: MessageKind,
     },
+    /// The person asks about some words of one part of a decision. Refused when the words
+    /// they picked are not there any more; never put on another part.
+    AskPart {
+        #[serde(default)]
+        thread: Option<ThreadId>,
+        block: String,
+        words: PartRange,
+        text: String,
+        /// As in [`Kind::Ask`].
+        #[serde(default)]
+        kind: MessageKind,
+    },
     /// The person goes on talking in a thread.
     Reply {
         thread: ThreadId,
@@ -168,6 +183,11 @@ pub enum Kind {
         thread: ThreadId,
         #[serde(default)]
         range: Option<CharRange>,
+    },
+    /// Points a thread at words of one part of its decision.
+    ReanchorPart {
+        thread: ThreadId,
+        words: PartRange,
     },
     /// Done (CM: Accept), when nothing holds the document.
     Done {
@@ -266,7 +286,20 @@ pub fn apply(doc: &Document, op: Op, policy: &Policy) -> Result<Changes> {
             range,
             text,
             kind,
-        } => c.ask(thread, &block, range, text, kind)?,
+        } => {
+            let anchor = c.anchor(&block, range)?;
+            c.ask(thread, anchor, text, kind)?;
+        }
+        Kind::AskPart {
+            thread,
+            block,
+            words,
+            text,
+            kind,
+        } => {
+            let anchor = c.part_anchor(&block, &words)?;
+            c.ask(thread, anchor, text, kind)?;
+        }
         Kind::Reply { thread, text, kind } => c.reply(&thread, text, kind)?,
         Kind::Answer { thread, to, text } => c.answer(&thread, to, text)?,
         Kind::SetKind { message, kind } => c.set_kind(&message, kind)?,
@@ -286,7 +319,8 @@ pub fn apply(doc: &Document, op: Op, policy: &Policy) -> Result<Changes> {
         Kind::Reject { suggestion } => c.reject(&suggestion)?,
         Kind::CloseThread { thread } => c.set_thread_state(&thread, true)?,
         Kind::ReopenThread { thread } => c.set_thread_state(&thread, false)?,
-        Kind::Reanchor { thread, range } => c.reanchor(&thread, range)?,
+        Kind::Reanchor { thread, range } => c.reanchor(&thread, |c, block| c.anchor(block, range))?,
+        Kind::ReanchorPart { thread, words } => c.reanchor(&thread, |c, block| c.part_anchor(block, &words))?,
         Kind::Done { at } => c.done(at, policy)?,
         Kind::Reopen => c.reopen()?,
         Kind::Settle { decision, blocks } => c.settle(&decision, &blocks)?,
@@ -308,7 +342,8 @@ fn check_rights(op: &Op, policy: &Policy) -> Result<()> {
             Write { .. } | Revise { .. } | Add { .. } | Pick { .. } | Tldr { .. } | Answer { .. } | Suggest { .. } => {
                 true
             }
-            CloseThread { .. } | ReopenThread { .. } | Reanchor { .. } | Settle { .. } | Report { .. } => true,
+            CloseThread { .. } | ReopenThread { .. } | Reanchor { .. } | ReanchorPart { .. } => true,
+            Settle { .. } | Report { .. } => true,
             _ => false,
         },
         Author::Daemon => matches!(op.kind, Done { .. } | Reopen),

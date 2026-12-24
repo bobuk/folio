@@ -1,8 +1,10 @@
 //! A decision: a question with options, a recommendation and a choice (SPEC §2).
 
+use std::borrow::Cow;
+
 use serde::{Deserialize, Serialize};
 
-use super::{Author, ContentVersion};
+use super::{Author, ContentVersion, OptionId};
 
 /// Why a decision waits for the person (CM decision 157).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -18,8 +20,12 @@ pub enum WaitReason {
 }
 
 /// One option: a short label and the words it puts into the text.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct DecisionOption {
+    /// Its persistent id, unique in the decision: the first question on the option gives it
+    /// one. It names the option through a new place, label or text, and is not content.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<OptionId>,
     pub label: String,
     pub text: String,
 }
@@ -68,9 +74,20 @@ impl Decision {
             .unwrap_or_default()
     }
 
-    /// The version of the question and its options: what a person's choice is made on.
+    /// The version of the question and its options: what a person's choice is made on. An
+    /// option's id does not count.
     pub fn question_version(&self) -> ContentVersion {
-        ContentVersion::of(&(&self.question, &self.options))
+        ContentVersion::of(&(&self.question, &self.plain().options))
+    }
+
+    /// The decision with no option ids: its content.
+    pub(crate) fn plain(&self) -> Cow<'_, Decision> {
+        if self.options.iter().all(|o| o.id.is_none()) {
+            return Cow::Borrowed(self);
+        }
+        let mut d = self.clone();
+        d.options.iter_mut().for_each(|o| o.id = None);
+        Cow::Owned(d)
     }
 
     /// Something is chosen: an option or the own answer.
@@ -111,10 +128,12 @@ mod tests {
             question: "Where?".into(),
             options: vec![
                 DecisionOption {
+                    id: None,
                     label: "a".into(),
                     text: "Here.".into(),
                 },
                 DecisionOption {
+                    id: None,
                     label: "b".into(),
                     text: "There.".into(),
                 },

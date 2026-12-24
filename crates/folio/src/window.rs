@@ -153,6 +153,10 @@ impl Host for FileHost {
         files_root(&self.paths.file)
     }
 
+    fn decision_parts(&self) -> bool {
+        true
+    }
+
     fn document_path(&self) -> Option<PathBuf> {
         Some(self.paths.file.clone())
     }

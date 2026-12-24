@@ -17,11 +17,18 @@ a> They stay in the list with their title, greyed out. We only know their text a
 
 Where does the app keep notes on the device?
 
-- [ ] a) SQLite, one table per kind of record {rec}
-- [ ] b) One JSON file per note
+- [ ] a) **SQLite**, one table per kind of record {rec}
+  - search with `fts5`, no second index
+  - one file to back up
+- [ ] b) One JSON file per note {#o0001}
 - own:
 
 SQLite gives search and safe writes for free. Files are easier to read by hand, but moving away from either later means a migration on every device.
+
+q> {#t0003.1 «file per note» ctx="One JSON |file per note|" at=9 part=option_text option=o0001 kind=question}
+q> How many files is that for a large notebook?
+a> {#t0003.2 re=t0003.1}
+a> A thousand notes are a thousand files. The app reads them all to search, unless it keeps an index beside them.
 
 ## Conflicts {#conflicts .decision by=agent}
 

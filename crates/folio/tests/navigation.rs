@@ -95,6 +95,8 @@ fn navigation_keeps_legacy_file_and_event_log_unchanged() {
 
     assert_eq!((bytes(&file), bytes(&log), log.exists()), before);
     w.press("opt-store-0");
+    // The choice waits until a second click can no longer come.
+    w.settle();
     assert_ne!(
         bytes(&log),
         before.1,

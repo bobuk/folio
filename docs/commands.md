@@ -10,6 +10,7 @@
 | `folio show FILE [--json]` | Blocks with versions, decisions, threads, what holds Done |
 | `folio open FILE [--theme ID] [--mode light\|dark\|system] [--size N]` | Opens the window; theme, light or dark, text size (13, 15, 17 or 20) |
 | `folio ask FILE BLOCK [--quote Q \| --range A..B] [--instruction] TEXT` | The person asks, or gives an instruction |
+| `folio ask FILE BLOCK --part PART [--option O] --quote Q\|--range A..B [--instruction] TEXT` | The same about words of one part of a decision |
 | `folio reply FILE --to THREAD [--instruction] TEXT` | The person goes on in a thread |
 | `folio kind FILE MSG question\|instruction` | The person changes the kind of a message; `question` takes an instruction back |
 | `folio answer FILE --to MSG TEXT` | The agent answers; the same answer again is a no-op |
@@ -30,6 +31,28 @@
 | `folio skill` | The agent skill (`skills/folio/SKILL.md`, built in) |
 | `folio agent install\|uninstall claude\|codex [--global] [--json]` | Puts the skill where the agent reads it, or removes it |
 | `folio completions SHELL` | Completions for bash, zsh, fish, elvish or powershell |
+
+## Questions on a part of a decision
+
+```sh
+folio ask plan.md store --part option_text --option b --quote "one per note" "How many is that?"
+folio ask plan.md store --part reason --range 0..5 "Why?"
+```
+
+- `PART` is `question`, `option_label`, `option_text`, `own` or `reason`; `--option` (an id, a label or
+  a number) goes with the two of an option and with no other.
+- Refused, with nothing written: a quote that is not in that part (exit 3), or is there more than
+  once (exit 4; give `--range`, characters of that part).
+- `pending --json` and the events about its messages then also have `part`, `option` (the id)
+  and `part_text`, the text of that part, also of an option nobody chose:
+
+```json
+{"message": "t0002.1", "thread": "t0002", "block": "store", "quote": "one per note",
+ "part": "option_text", "option": "o0001", "part_text": "Files, one per note",
+ "text": "How many is that?"}
+```
+
+- The answer goes to the message, as always: `folio answer plan.md --to t0002.1 "..."`.
 
 ## Keys of the window
 

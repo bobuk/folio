@@ -11,9 +11,11 @@ mod anchor;
 mod attrs;
 mod canon;
 mod decision;
+mod decision_edit;
 mod front;
 mod kinds;
 mod lines;
+mod list;
 mod parse;
 mod print;
 mod render;
@@ -21,11 +23,12 @@ mod threads;
 
 use std::ops::Range;
 
-pub use anchor::{locate, resolve};
+pub use anchor::{locate, resolve, resolve_in};
 pub use canon::canonical;
 pub use front::scalar as yaml_scalar;
 
 use self::attrs::AttrList;
+use self::decision_edit::DecisionSpan;
 use self::front::Front;
 use crate::model::{Document, MessageId, SuggestionId, ThreadId};
 
@@ -97,19 +100,6 @@ pub(crate) struct ThreadSpan {
     pub suggestions: Vec<SugSpan>,
     /// The end of its last line.
     pub last: Seg,
-}
-
-/// Where a decision's parts are; only for a body in one piece.
-#[derive(Clone, Debug, Default)]
-pub(crate) struct DecisionSpan {
-    pub question: Option<Seg>,
-    pub items: Vec<Seg>,
-    /// Which items have `[x]` in the source.
-    pub checked: Vec<bool>,
-    pub own: Option<Seg>,
-    pub reason: Option<Seg>,
-    /// The end of the list: where a missing own line goes.
-    pub list_end: Seg,
 }
 
 #[derive(Clone, Debug)]

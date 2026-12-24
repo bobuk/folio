@@ -10,10 +10,11 @@ mod view;
 
 use std::collections::BTreeMap;
 
-use folio_core::{Anchor, Block, Content, ContentVersion, MessageKind, Resolution, Thread, ThreadId};
+use folio_core::{Anchor, Block, Content, ContentVersion, MessageKind, PartRange, Resolution, Thread, ThreadId};
 use rune::{TextEdit, TextMark, Tx};
 
 use crate::edit::Writes;
+use crate::texts;
 use crate::win::{Composer, Window};
 
 pub(crate) use view::{drop_button, error, lost, on_block, was};
@@ -23,11 +24,29 @@ pub(crate) use view::{drop_button, error, lost, on_block, was};
 pub enum Place {
     /// A question on the words of an anchor, as they were when the field opened.
     Ask(Anchor),
+    /// A question on words of one part of a decision, with the part and the option as they were
+    /// seen: an option may have no id yet, and two may have the same words.
+    AskPart {
+        block: String,
+        words: PartRange,
+    },
     Reply(ThreadId),
     /// An own answer to the decision with this block id.
     Own(String),
     /// New words for the text block with this id.
     Edit(String),
+}
+
+impl Place {
+    /// The question's block, its words and, in a decision, the part they are in, as they were
+    /// when the field opened.
+    fn question(&self) -> Option<(String, Anchor, Option<PartRange>)> {
+        match self {
+            Place::Ask(a) => Some((a.block.clone(), a.clone(), None)),
+            Place::AskPart { block, words } => Some((block.clone(), words.picked(block)?, Some(words.clone()))),
+            _ => None,
+        }
+    }
 }
 
 /// One unfinished input.
@@ -84,6 +103,14 @@ fn words_of(b: &Block) -> String {
     }
 }
 
+/// The option or the part that was asked about, as it was seen.
+fn words_of_part(w: &PartRange) -> String {
+    match &w.option {
+        Some(o) => format!("{}) {}", o.label, o.text),
+        None => w.seen.clone(),
+    }
+}
+
 fn words_of_thread(t: &Thread) -> String {
     let quote = (!t.anchor.is_whole_block()).then(|| format!("«{}»", t.anchor.quote));
     let messages = t.messages.iter().map(|m| m.text.clone());
@@ -119,6 +146,7 @@ impl Window {
         let d = &self.snap.document;
         let (b, source) = match &place {
             Place::Ask(a) => d.block(&a.block).map(|b| (b, words_of(b)))?,
+            Place::AskPart { block, words } => (d.block(block)?, words_of_part(words)),
             Place::Own(id) | Place::Edit(id) => d.block(id).map(|b| (b, words_of(b)))?,
             Place::Reply(t) => {
                 let t = d.thread(t)?;
@@ -141,32 +169,75 @@ impl Window {
         self.kept.find(&place).cloned().or_else(|| self.record(place, start))
     }
 
-    /// The kept question on characters `start..end` of `block` as it reads now.
-    fn kept_ask_at(&self, anchor: &Anchor, text: &str) -> Option<Unfinished> {
-        let at = anchor.resolve(text);
-        let same = |i: &&Unfinished| match &i.place {
-            Place::Ask(a) => a.block == anchor.block && a.resolve(text) == at,
+    /// The kept question on the same words of the block as it reads now.
+    fn kept_ask_at(&self, place: &Place) -> Option<Unfinished> {
+        let (block, anchor, _) = place.question()?;
+        let b = self.snap.document.block(&block)?;
+        let text = b.text();
+        let same = |i: &&Unfinished| match (&i.place, place) {
+            (Place::Ask(a), Place::Ask(_)) => a.block == block && a.resolve(&text) == anchor.resolve(&text),
+            (Place::AskPart { block: of, words: was }, Place::AskPart { words, .. }) => {
+                *of == block && matches!((was.find(b), words.find(b)), (Ok(x), Ok(y)) if x == y)
+            }
             _ => false,
         };
         self.kept.items.iter().find(same).cloned()
     }
 
-    /// Opens the question on `anchor` with what was typed there before.
-    pub(crate) fn open_ask(&mut self, anchor: Anchor, mark: Option<TextMark>, rect: Option<[f32; 4]>) {
-        let block = anchor.block.clone();
-        let text = self.snap.document.block(&block).map(|b| b.text()).unwrap_or_default();
-        let kept = self
-            .kept_ask_at(&anchor, &text)
-            .or_else(|| self.record(Place::Ask(anchor.clone()), ""));
-        self.composer = Some(Composer {
+    /// The question of `place` with the words `text` in its field.
+    fn composer_at(&self, place: &Place, text: &str, kind: MessageKind) -> Option<Composer> {
+        let (block, seen, words) = place.question()?;
+        let now = words.as_ref().map(|w| w.find(self.snap.document.block(&block)?).ok());
+        let moved = matches!(now, Some(None));
+        let anchor = now.flatten().map_or(seen, |(_, a)| a);
+        Some(Composer {
             block,
             anchor,
-            mark,
-            rect,
-            edit: TextEdit::new(kept.as_ref().map_or("", |k| &k.text)),
-            kind: kept.as_ref().map(|k| k.kind).unwrap_or_default(),
-        });
+            mark: None,
+            rect: None,
+            edit: TextEdit::new(text),
+            words,
+            refused: moved.then(|| texts::t(self.lang(), "part_moved").to_owned()),
+            kind,
+        })
+    }
+
+    /// Opens the question of `place` with what was typed there before.
+    pub(crate) fn open_ask(&mut self, place: Place, mark: Option<TextMark>, rect: Option<[f32; 4]>) {
+        let kept = self.kept_ask_at(&place).or_else(|| self.record(place.clone(), ""));
+        let (text, kind) = kept.as_ref().map(|k| (k.text.as_str(), k.kind)).unwrap_or_default();
+        self.composer = self
+            .composer_at(&place, text, kind)
+            .map(|c| Composer { mark, rect, ..c });
         self.kept.ask = kept.filter(|_| self.kept.on);
+    }
+
+    /// The question being written keeps the words it is on: it has text and was not refused.
+    pub(crate) fn holds_words(&self) -> bool {
+        self.asking() && self.composer.as_ref().is_some_and(|c| c.refused.is_none())
+    }
+
+    /// Opens the question of a selection. A refused one goes over to these words with its text;
+    /// where another one is kept on them, that one opens and the refused one stays kept.
+    pub(crate) fn ask_at(&mut self, place: Place, mark: Option<TextMark>, rect: Option<[f32; 4]>) {
+        if self.holds_words() {
+            return;
+        }
+        self.keep_typed();
+        let refused = self.composer.take().filter(|c| c.refused.is_some());
+        let old = self.kept.ask.take();
+        self.open_ask(place, mark, rect);
+        let (Some(was), Some(c)) = (refused, &mut self.composer) else {
+            return;
+        };
+        if c.edit.text.is_empty() {
+            (c.edit, c.kind) = (was.edit, was.kind);
+            // The words are kept at the new place before they go from the old one.
+            self.keep_typed();
+            if let Some(old) = old.filter(|o| self.kept.ask.as_ref().is_some_and(|n| n.place != o.place)) {
+                self.forget(&old.place);
+            }
+        }
     }
 
     /// Closes the question; a host that keeps unfinished input has its words.
@@ -181,19 +252,12 @@ impl Window {
     /// answer in its field.
     pub(crate) fn resume(&mut self, place: &Place, tx: &mut Tx) {
         match place {
-            Place::Ask(a) => {
+            Place::Ask(_) | Place::AskPart { .. } => {
                 self.close_ask();
                 let Some(kept) = self.kept.find(place).cloned() else {
                     return;
                 };
-                self.composer = Some(Composer {
-                    block: a.block.clone(),
-                    anchor: a.clone(),
-                    mark: None,
-                    rect: None,
-                    edit: TextEdit::new(&kept.text),
-                    kind: kept.kind,
-                });
+                self.composer = self.composer_at(place, &kept.text, kept.kind);
                 self.kept.ask = Some(kept);
                 tx.focus("ask-field", false);
                 tx.scroll_into_view("ask-inline");
@@ -376,6 +440,7 @@ impl Window {
         let decision = |id: &str| d.block(id).map(|b| b.content.decision().is_some());
         match place {
             Place::Ask(a) => decision(&a.block).is_some(),
+            Place::AskPart { block, .. } => decision(block) == Some(true),
             Place::Edit(id) => decision(id) == Some(false),
             Place::Own(id) => decision(id) == Some(true),
             Place::Reply(t) => d.thread(t).is_some_and(|t| !t.closed() && d.block(t.block()).is_some()),
@@ -385,14 +450,15 @@ impl Window {
     /// A question's record no longer fits its block: the words are gone or stand in several
     /// places, or the question is on a whole block that says something else now.
     pub(crate) fn moved_on(&self, rec: &Unfinished) -> bool {
-        let Place::Ask(a) = &rec.place else { return false };
-        self.snap
-            .document
-            .block(&a.block)
-            .is_some_and(|b| match a.resolve(&b.text()) {
+        let block = |id: &str| self.snap.document.block(id);
+        match &rec.place {
+            Place::Ask(a) => block(&a.block).is_some_and(|b| match a.resolve(&b.text()) {
                 Resolution::Resolved { .. } => false,
                 Resolution::WholeBlock => b.content_version() != rec.base,
                 _ => true,
-            })
+            }),
+            Place::AskPart { block: id, words } => block(id).is_some_and(|b| words.find(b).is_err()),
+            _ => false,
+        }
     }
 }

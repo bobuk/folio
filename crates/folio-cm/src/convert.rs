@@ -7,6 +7,9 @@
 //! - A comment is a thread `t` + its number in base32; messages get ids by place, and an
 //!   answer replies to the latest question before it. A person's message is a question: CM's
 //!   comments have no instructions.
+//! - CM's comments are on the words of a block. A thread on one part of a decision has no
+//!   place there: the conversion refuses it, since a comment without its part would read as
+//!   one on the answer. An option's id with no thread on it says nothing and is left out.
 //! - Accepted is Done; `auto` and `undo_until` stay in `CmDraft::lifecycle`.
 
 use std::collections::BTreeMap;
@@ -92,6 +95,7 @@ pub fn content(c: &wire::BlockContent) -> Content {
                     .options
                     .iter()
                     .map(|o| DecisionOption {
+                        id: None,
                         label: o.label.clone(),
                         text: o.text.clone(),
                     })
@@ -188,6 +192,7 @@ fn thread(c: &wire::Comment) -> Result<Thread, ConvertError> {
             suffix: String::new(),
             start: c.anchor.start,
             end: c.anchor.end,
+            part: None,
         },
         id,
         state: ThreadState::Open,
@@ -201,6 +206,12 @@ fn comment(t: &Thread) -> Result<wire::Comment, ConvertError> {
         return Err(ConvertError::NotCm(format!(
             "thread {} closed or with suggestions",
             t.id
+        )));
+    }
+    if let Some(part) = &t.anchor.part {
+        return Err(ConvertError::NotCm(format!(
+            "thread {} on the {} of a decision",
+            t.id, part.kind
         )));
     }
     if let Some(m) = t.messages.iter().find(|m| m.activation().is_some()) {
@@ -275,7 +286,8 @@ impl<P> CmDraft<P> {
 
 impl<P: Clone> CmDraft<P> {
     /// The Draft as CM stores it. Refused for what CM cannot hold: a block with no
-    /// section, a heading or attributes, a closed thread, a suggestion, an instruction, a title.
+    /// section, a heading or attributes, a closed thread, a suggestion, a thread on a part
+    /// of a decision, an instruction, a title.
     pub fn to_wire(&self) -> Result<wire::Draft<P>, ConvertError> {
         let doc = &self.document;
         if doc.meta.title.is_some() || !doc.meta.extra.is_empty() || !doc.preamble.is_empty() {

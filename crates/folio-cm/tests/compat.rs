@@ -44,6 +44,97 @@ fn a_comment_becomes_a_thread_with_ids_and_reply_links() {
     assert_eq!(d.readiness().open_comments, [1]);
 }
 
+/// CM's snapshot Draft with a question on its decision, by words of the answer or of a part.
+fn asked_on_a_decision(part: Option<folio_core::PartKind>) -> (CmDraft, String) {
+    use folio_core::{CharRange, Kind, Op, PartRange, Policy, apply};
+    let mut d = CmDraft::from_wire(serde_json::from_str(&fixture("draft_tests__draft.json")).unwrap()).unwrap();
+    let (block, decision) = d
+        .document
+        .blocks
+        .iter()
+        .find_map(|b| Some((b.id.clone(), b.content.decision()?.clone())))
+        .expect("the snapshot has a decision");
+    let own = Op::person(Kind::Own {
+        block: block.clone(),
+        text: "In git.".into(),
+        base: None,
+    });
+    d.document = apply(&d.document, own, &Policy::cm()).unwrap().document;
+    let decision = folio_core::Decision {
+        own: Some("In git.".into()),
+        ..decision
+    };
+    let range = CharRange { start: 0, end: 1 };
+    let kind = match part {
+        None => Kind::Ask {
+            thread: None,
+            block: block.clone(),
+            range: Some(range),
+            text: "why?".into(),
+            kind: Default::default(),
+        },
+        Some(part) => Kind::AskPart {
+            thread: None,
+            block: block.clone(),
+            words: match part.of_option() {
+                true => PartRange::of_option(&decision, part, 1, range),
+                false => PartRange::new(&decision, part, range),
+            }
+            .unwrap(),
+            text: "why?".into(),
+            kind: Default::default(),
+        },
+    };
+    let policy = Policy::cm();
+    d.document = apply(&d.document, Op::person(kind), &policy).unwrap().document;
+    (d, block)
+}
+
+#[test]
+fn a_question_on_the_words_of_an_answer_is_a_cm_comment_as_before() {
+    let (d, block) = asked_on_a_decision(None);
+    let wire = d.to_wire().unwrap();
+    let c = wire.comments.last().unwrap();
+    assert_eq!(
+        (c.anchor.block.as_str(), c.anchor.quote.as_str()),
+        (block.as_str(), "I")
+    );
+}
+
+#[rstest]
+#[case(folio_core::PartKind::Question)]
+#[case(folio_core::PartKind::OptionLabel)]
+#[case(folio_core::PartKind::OptionText)]
+#[case(folio_core::PartKind::Own)]
+#[case(folio_core::PartKind::Reason)]
+fn decision_part_anchors_are_refused_without_loss(#[case] part: folio_core::PartKind) {
+    let (mut d, _) = asked_on_a_decision(Some(part));
+    let refused = d.to_wire().unwrap_err().to_string();
+    assert!(refused.contains(part.name()), "{refused}");
+    // CM's own storage keeps the part, and the refusal changed nothing.
+    let stored = serde_json::to_string(&d).unwrap();
+    assert_eq!(serde_json::from_str::<CmDraft>(&stored).unwrap(), d);
+    d.document.threads.pop();
+    let json = serde_json::to_string(&d.to_wire().unwrap()).unwrap();
+    assert!(!json.contains("o0001"), "an option id has no place in CM's JSON");
+}
+
+#[test]
+fn an_option_id_changes_neither_readiness_nor_the_words_cm_stores() {
+    let (d, block) = asked_on_a_decision(Some(folio_core::PartKind::OptionText));
+    let mut plain = d.clone();
+    plain.document.threads.pop();
+    let with_id = plain.clone();
+    let b = plain.document.blocks.iter_mut().find(|b| b.id == block).unwrap();
+    let folio_core::Content::Decision(x) = &mut b.content else {
+        panic!("a decision")
+    };
+    assert!(x.options.iter_mut().any(|o| o.id.take().is_some()));
+    assert_eq!(with_id.readiness(), plain.readiness());
+    let json = |d: &CmDraft| serde_json::to_string(&d.to_wire().unwrap()).unwrap();
+    assert_eq!(json(&with_id), json(&plain));
+}
+
 /// CM's comments know only questions: they keep no kind in CM's JSON, are never inherited work,
 /// and an instruction is refused, not lost.
 #[test]

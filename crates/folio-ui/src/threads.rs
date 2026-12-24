@@ -2,7 +2,10 @@
 //! now, its suggestions as a diff with «Принять» and «Отклонить», and a reply field. A closed
 //! thread is folded to one line.
 
-use folio_core::{Author, Kind, Message, MessageId, Suggestion, SuggestionStatus, Thread, ThreadId};
+use folio_core::markdown::resolve_in;
+use folio_core::{
+    Author, Kind, Message, MessageId, PartKind, Resolution, Suggestion, SuggestionStatus, Thread, ThreadId,
+};
 use rune::{El, Key, Span, col, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Markdown, MarkdownStyle};
 
@@ -34,6 +37,7 @@ pub fn thread(s: &Window, t: &Thread, look: Look) -> El {
         format!("«{}»", t.anchor.quote)
     };
     c = c.child(text(quote).font(ty.note).color(k.c.text_muted).wrap());
+    c = c.children(part(s, t, look));
     let inherited: Vec<&MessageId> = t.inherited().map(|m| &m.id).collect();
     for m in &t.messages {
         let marks = search::marks(s, &Field::Message(m.id.clone()));
@@ -57,6 +61,42 @@ pub fn thread(s: &Window, t: &Thread, look: Look) -> El {
         c = c.child(text(words).font(ty.note).color(color).key(format!("live-{}", t.id)));
     }
     place(s, c.child(reply(s, t, look)), look)
+}
+
+/// The part of a decision the quote is in, or why it is not found there now. Nothing for a
+/// thread on the words of a block.
+fn part(s: &Window, t: &Thread, look: Look) -> Option<El> {
+    let at = t.anchor.part.as_ref()?;
+    let block = s.snap.document.block(t.block())?;
+    let found = resolve_in(block, &t.anchor);
+    let (words, color) = match found {
+        Resolution::Ambiguous { count } => (look.tf("why_ambiguous", &[("n", &count.to_string())]), look.holds),
+        Resolution::Orphaned => (look.tr("part_orphaned"), look.holds),
+        _ => {
+            let options = block
+                .content
+                .decision()
+                .map(|d| d.options.as_slice())
+                .unwrap_or_default();
+            let option = options.iter().find(|o| o.id.is_some() && o.id == at.option);
+            let what = option.map(|o| o.label.as_str()).unwrap_or_default();
+            let key = match at.kind {
+                PartKind::OptionLabel => "part_option_label",
+                PartKind::OptionText => "part_option_text",
+                PartKind::Own => "part_own",
+                PartKind::Reason => "part_reason",
+                PartKind::Question | PartKind::Unknown => "part_question",
+            };
+            (look.tf(key, &[("what", what)]), look.k.c.text_faint)
+        }
+    };
+    Some(
+        text(words)
+            .font(look.page.text.note)
+            .color(color)
+            .wrap()
+            .key(format!("part-of-{}", t.id)),
+    )
 }
 
 /// The Markdown a message is drawn from, and how many of its first bytes are the name: CM's

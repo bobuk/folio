@@ -5,7 +5,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::model::{
-    Activation, Author, DocState, Document, InstructionState, Message, MessageId, Report, Section, SuggestionId,
+    Activation, Author, DocState, Document, InstructionState, Message, MessageId, Part, Report, Section, SuggestionId,
     SuggestionStatus, Thread, ThreadId, Tldr,
 };
 
@@ -54,6 +54,9 @@ pub struct ThreadOutcome {
     pub id: ThreadId,
     pub block: String,
     pub quote: String,
+    /// The part of a decision the quote is in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part: Option<Part>,
     /// The question that waits for an answer.
     pub question: String,
 }
@@ -74,6 +77,9 @@ pub struct InstructionOutcome {
     pub thread: ThreadId,
     pub block: String,
     pub quote: String,
+    /// The part of a decision the quote is in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part: Option<Part>,
     /// The person's words.
     pub text: String,
     pub state: InstructionState,
@@ -97,6 +103,9 @@ pub struct InheritedOutcome {
     pub thread: ThreadId,
     pub block: String,
     pub quote: String,
+    /// The part of a decision the quote is in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part: Option<Part>,
     pub text: String,
     /// Always true.
     pub remaining: bool,
@@ -136,6 +145,7 @@ fn instruction(t: &Thread, m: &Message) -> Option<InstructionOutcome> {
         thread: t.id.clone(),
         block: t.block().to_string(),
         quote: t.anchor.quote.clone(),
+        part: t.anchor.part.clone(),
         text: m.text.clone(),
         state: current.state(),
         remaining: current.state() == InstructionState::Open,
@@ -189,6 +199,7 @@ impl Outcome {
                 id: t.id.clone(),
                 block: t.block().to_string(),
                 quote: t.anchor.quote.clone(),
+                part: t.anchor.part.clone(),
                 question: t.waiting_question().map(|m| m.text.clone()).unwrap_or_default(),
             })
             .collect();
@@ -206,6 +217,7 @@ impl Outcome {
                     thread: t.id.clone(),
                     block: t.block().to_string(),
                     quote: t.anchor.quote.clone(),
+                    part: t.anchor.part.clone(),
                     text: m.text.clone(),
                     remaining: true,
                 })

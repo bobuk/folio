@@ -1,21 +1,38 @@
-//! A decision's body (SPEC §3): the question, the options as a task list (`[x]` chosen,
-//! `{rec}` recommended, a label before `)` of at most 3 characters), `- own:` and the
-//! reason after the list. A decision has one `[x]`: with an own answer it stands there, not at
-//! the option the answer replaced. An older folio marked both; the own answer wins.
+//! A decision's body (SPEC §3): the question, the options as a task list (`[x]` chosen, a
+//! label before `)` of at most 3 characters, a brace at the end of the option's first line with
+//! `rec` for the recommended one, `label=…` and the option's id `#o0001`), `- own:` and the
+//! reason after the list. A text of many lines goes on indented under its item ([`super::list`]
+//! says how far). A decision has one `[x]`: with an own answer it stands there, not at the
+//! option the answer replaced. An older folio marked both; the own answer wins.
 
+use super::Severity;
 use super::attrs::{AttrList, Tok, trailing};
-use crate::model::{Author, Decision, DecisionOption};
+use super::list::{self, Item, undented};
+use super::render::text_body;
+use crate::model::{Author, Decision, DecisionOption, OptionId};
 
 /// Lines `first..=last` of the body.
 pub type Lines = (usize, usize);
+
+/// Where an option is: its lines, and the places in its first one that change alone.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct OptionPlace {
+    pub lines: Lines,
+    /// `[x]` or `[ ]` in the source.
+    pub checked: Option<bool>,
+    /// The byte of the character in the box.
+    pub mark: usize,
+    /// The brace with the option's attributes and the byte it starts at.
+    pub brace: Option<(usize, AttrList)>,
+    /// The byte the first line's words end at (a brace among them).
+    pub end: usize,
+}
 
 /// Where the parts of a decision are, by body line.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Layout {
     pub question: Option<Lines>,
-    pub items: Vec<Lines>,
-    /// Which items have `[x]` in the source.
-    pub checked: Vec<bool>,
+    pub items: Vec<OptionPlace>,
     pub own: Option<Lines>,
     pub reason: Option<Lines>,
 }
@@ -26,43 +43,17 @@ pub struct BodyLine<'a> {
     pub code: bool,
 }
 
-struct Item<'a> {
-    checked: Option<bool>,
-    rest: &'a str,
+/// A problem at a body line.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Problem {
+    pub line: usize,
+    pub severity: Severity,
+    pub rule: &'static str,
+    pub message: String,
 }
 
-/// A list item line: `- [x] rest`, `* rest`.
-fn item<'a>(line: &BodyLine<'a>) -> Option<Item<'a>> {
-    if line.code {
-        return None;
-    }
-    let t = line.text;
-    let indent = t.len() - t.trim_start_matches(' ').len();
-    let t = &t[indent..];
-    if indent > 3 || !t.starts_with(['-', '*', '+']) || !t[1..].starts_with([' ', '\t']) {
-        return None;
-    }
-    let t = t[1..].trim_start();
-    let boxed = |m: &str| t.strip_prefix(m).filter(|r| r.is_empty() || r.starts_with([' ', '\t']));
-    let (checked, rest) = if let Some(r) = boxed("[ ]") {
-        (Some(false), r)
-    } else if let Some(r) = boxed("[x]").or_else(|| boxed("[X]")) {
-        (Some(true), r)
-    } else {
-        (None, t)
-    };
-    Some(Item {
-        checked,
-        rest: rest.trim(),
-    })
-}
-
-fn own_text(rest: &str) -> Option<&str> {
+pub fn own_text(rest: &str) -> Option<&str> {
     rest.strip_prefix("own:").map(str::trim)
-}
-
-fn continuation(line: &BodyLine) -> bool {
-    !line.code && line.text.starts_with("  ") && !line.text.trim().is_empty() && item(line).is_none()
 }
 
 fn trimmed(lines: &[BodyLine], from: usize, to: usize) -> Option<Lines> {
@@ -76,47 +67,55 @@ fn join(lines: &[BodyLine], r: Option<Lines>) -> String {
         .unwrap_or_default()
 }
 
-/// The text of an item and its continuation lines.
+/// The text of an item: `first` and the lines under it without the indent they share. With an
+/// empty first line the text starts on the next one.
 fn item_text(first: &str, lines: &[BodyLine], (a, b): Lines) -> String {
-    let mut out = first.to_string();
-    for l in &lines[a + 1..=b] {
-        out.push('\n');
-        out.push_str(l.text.trim_start());
-    }
-    out
+    let under = undented(lines[a + 1..=b].iter().map(|l| l.text));
+    let skip = if first.is_empty() {
+        under.iter().take_while(|l| l.trim().is_empty()).count()
+    } else {
+        0
+    };
+    let first = (!first.is_empty()).then(|| first.to_string());
+    let all: Vec<String> = first.into_iter().chain(under.into_iter().skip(skip)).collect();
+    all.join("\n")
 }
 
-/// The label, the text and `{rec}` of an option. A trailing brace counts only when it
-/// holds `rec` and `label=…` alone.
-fn option(rest: &str, number: usize) -> (String, String, bool) {
-    let mut text = rest;
-    let mut label = None;
-    let mut rec = false;
-    if let Some((attrs, at)) = trailing(rest)
-        && attrs
-            .tokens
-            .iter()
-            .all(|t| t.tok == Tok::Word("rec".into()) || matches!(&t.tok, Tok::Pair(k, _) if k == "label"))
-        && !attrs.tokens.is_empty()
-    {
-        rec = attrs.has_word("rec");
-        label = attrs.pair("label").map(str::to_string);
-        text = rest[..at].trim_end();
-    }
+/// The attributes at the end of an option's first line. A brace counts when it has an option
+/// id (its other attributes are kept), or holds `rec` and `label=…` alone; any other is text.
+fn option_attrs(rest: &str) -> Option<(AttrList, usize)> {
+    let (attrs, at) = trailing(rest)?;
+    let known = |t: &Tok| *t == Tok::Word("rec".into()) || matches!(t, Tok::Pair(k, _) if k == "label");
+    let plain = !attrs.tokens.is_empty() && attrs.tokens.iter().all(|t| known(&t.tok));
+    (plain || option_id(&attrs).is_some()).then_some((attrs, at))
+}
+
+fn option_id(attrs: &AttrList) -> Option<OptionId> {
+    attrs.id().and_then(|id| id.parse().ok())
+}
+
+/// The label and the text on an option's first line, without its brace.
+fn label_and_text(text: &str, label: Option<&str>, number: usize) -> (String, String) {
     if let Some(label) = label {
-        return (label, text.to_string(), rec);
+        return (label.to_string(), text.to_string());
     }
     match text.split_once(')') {
-        Some((l, t)) if !l.is_empty() && l.chars().count() <= 3 && !l.contains(char::is_whitespace) => {
-            (l.to_string(), t.trim().to_string(), rec)
-        }
-        _ => (number.to_string(), text.to_string(), rec),
+        Some((l, t)) if short_label(l) => (l.to_string(), t.trim().to_string()),
+        _ => (number.to_string(), text.to_string()),
     }
 }
 
-/// Parses a decision body. Problems come back as (body line, message).
-pub fn parse(lines: &[BodyLine]) -> (Decision, Layout, Vec<(usize, String)>) {
+/// Parses a decision body.
+pub fn parse(lines: &[BodyLine]) -> (Decision, Layout, Vec<Problem>) {
     let mut problems = Vec::new();
+    let mut problem = |line: usize, severity: Severity, rule: &'static str, message: String| {
+        problems.push(Problem {
+            line,
+            severity,
+            rule,
+            message,
+        });
+    };
     let mut layout = Layout::default();
     let mut d = Decision {
         question: String::new(),
@@ -130,94 +129,112 @@ pub fn parse(lines: &[BodyLine]) -> (Decision, Layout, Vec<(usize, String)>) {
         waits: None,
         product: false,
     };
-    // The list: the first run of list lines that has a task item or `own:`.
-    let marked = lines
-        .iter()
-        .position(|l| item(l).is_some_and(|i| i.checked.is_some() || own_text(i.rest).is_some()));
-    let Some(marked) = marked else {
+    let items = list::find(lines);
+    let (Some(first), Some(last)) = (items.first(), items.last()) else {
         layout.question = trimmed(lines, 0, lines.len());
         d.question = join(lines, layout.question);
         return (d, layout, problems);
     };
-    let in_list = |l: &BodyLine| item(l).is_some() || continuation(l);
-    let mut start = marked;
-    while start > 0 && in_list(&lines[start - 1]) {
-        start -= 1;
-    }
-    while item(&lines[start]).is_none() {
-        start += 1;
-    }
-    let mut end = marked;
-    while end + 1 < lines.len() && in_list(&lines[end + 1]) {
-        end += 1;
-    }
+    let start = first.lines.0;
     layout.question = trimmed(lines, 0, start);
-    layout.reason = trimmed(lines, end + 1, lines.len());
+    layout.reason = trimmed(lines, last.lines.1 + 1, lines.len());
     d.question = join(lines, layout.question);
     d.reason = join(lines, layout.reason);
-    let mut i = start;
-    while i <= end {
-        let mut j = i;
-        while j < end && continuation(&lines[j + 1]) {
-            j += 1;
-        }
-        let it = item(&lines[i]).expect("a list line");
+    for it in &items {
+        let at = it.lines.0;
         if let Some(own) = own_text(it.rest) {
             if layout.own.is_some() {
-                problems.push((i, "a decision has one own: line".to_string()));
+                problem(at, Severity::Error, "decision", "a decision has one own: line".into());
             }
-            layout.own = Some((i, j));
-            let text = item_text(own, lines, (i, j));
+            layout.own = Some(it.lines);
+            let text = item_text(own, lines, it.lines);
             let empty_unchecked = it.checked.is_none() && text.is_empty();
             if it.checked != Some(false) && !empty_unchecked {
                 d.own = Some(text);
             }
-        } else {
-            let (label, first, rec) = option(it.rest, d.options.len() + 1);
-            let n = d.options.len();
-            if it.checked == Some(true) {
-                if d.chosen.is_some() {
-                    problems.push((i, "a decision has at most one [x]".to_string()));
-                } else {
-                    d.chosen = Some(n);
-                }
-            }
-            if rec {
-                if d.recommended.is_some() {
-                    problems.push((i, "a decision has at most one {rec}".to_string()));
-                } else {
-                    d.recommended = Some(n);
-                }
-            }
-            d.options.push(DecisionOption {
-                label,
-                text: item_text(&first, lines, (i, j)),
-            });
-            layout.items.push((i, j));
-            layout.checked.push(it.checked == Some(true));
+            continue;
         }
-        i = j + 1;
+        let n = d.options.len();
+        let (place, option, rec) = read_option(lines, it, n + 1);
+        if it.checked == Some(true) {
+            if d.chosen.is_some() {
+                problem(at, Severity::Error, "decision", "a decision has at most one [x]".into());
+            } else {
+                d.chosen = Some(n);
+            }
+        }
+        if rec {
+            if d.recommended.is_some() {
+                problem(
+                    at,
+                    Severity::Error,
+                    "decision",
+                    "a decision has at most one {rec}".into(),
+                );
+            } else {
+                d.recommended = Some(n);
+            }
+        }
+        if let Some(id) = &option.id
+            && d.options.iter().any(|o| o.id.as_ref() == Some(id))
+        {
+            problem(
+                at,
+                Severity::Error,
+                "option.duplicate",
+                format!("option {id} is there twice"),
+            );
+        }
+        if let Some((attrs, _)) = trailing(it.rest)
+            && let Some(id) = attrs.id()
+            && option_id(&attrs).is_none()
+        {
+            problem(
+                at,
+                Severity::Warning,
+                "option.id",
+                format!("#{id} is not an option id (o and 4 characters), so the brace is text"),
+            );
+        }
+        d.options.push(option);
+        layout.items.push(place);
     }
     if d.own.is_some() {
         d.chosen = None;
     }
     if !(2..=6).contains(&d.options.len()) {
-        problems.push((start, format!("a decision has 2 to 6 options, not {}", d.options.len())));
+        let message = format!("a decision has 2 to 6 options, not {}", d.options.len());
+        problem(start, Severity::Error, "decision", message);
     }
     let mut labels: Vec<&str> = d.options.iter().map(|o| o.label.as_str()).collect();
     labels.sort();
     if labels.windows(2).any(|w| w[0] == w[1]) {
-        problems.push((start, "option labels are unique".to_string()));
+        problem(start, Severity::Error, "decision", "option labels are unique".into());
     }
     (d, layout, problems)
 }
 
-/// Continuation lines of a multi-line text, indented under the item.
-fn with_continuation(first: String, text: &str) -> Vec<String> {
-    let mut lines = text.split('\n');
-    let mut out = vec![format!("{first}{}", lines.next().unwrap_or(""))];
-    out.extend(lines.map(|l| format!("  {l}")));
-    out
+fn read_option(lines: &[BodyLine], it: &Item, number: usize) -> (OptionPlace, DecisionOption, bool) {
+    let line = lines[it.lines.0].text;
+    let end = line.trim_end().len();
+    let attrs = option_attrs(it.rest);
+    let words = attrs.as_ref().map_or(it.rest, |(_, at)| it.rest[..*at].trim_end());
+    let a = attrs.as_ref().map(|(a, _)| a);
+    let (label, first) = label_and_text(words, a.and_then(|a| a.pair("label")), number);
+    let option = DecisionOption {
+        id: a.and_then(option_id),
+        label,
+        text: item_text(&first, lines, it.lines),
+    };
+    let rec = a.is_some_and(|a| a.has_word("rec"));
+    let place = OptionPlace {
+        lines: it.lines,
+        checked: it.checked,
+        mark: it.checked.and_then(|_| line.find('[')).map_or(0, |i| i + 1),
+        brace: attrs.map(|(a, at)| (end - it.rest.len() + at, a)),
+        end,
+    };
+    (place, option, rec)
 }
 
 /// The label reads back from `label) text`.
@@ -225,63 +242,87 @@ fn short_label(label: &str) -> bool {
     !label.is_empty() && label.chars().count() <= 3 && !label.contains(|c: char| c.is_whitespace() || c == ')')
 }
 
+/// The first line of a text would not read back, or not look the same, on the line of its
+/// item: the text then starts on the next line.
+fn starts_below(text: &str) -> bool {
+    let Some((first, rest)) = text.split_once('\n') else {
+        return false;
+    };
+    let mut filled = rest.split('\n').filter(|l| !l.trim().is_empty());
+    let block = |l: &str| {
+        let number = l.trim_start_matches(|c: char| c.is_ascii_digit());
+        let numbered = number.len() < l.len() && number.starts_with([')', '.']);
+        let marks = ["- ", "* ", "+ ", ">", "#", "|", "```", "~~~"];
+        numbered || marks.iter().any(|m| l.starts_with(m))
+    };
+    first.trim() != first || block(first) || filled.all(|l| l.starts_with([' ', '\t']))
+}
+
+/// An item: `head`, the text and the brace at the end of the first line.
+fn item_lines(head: &str, text: &str, below: bool, brace: &AttrList) -> Vec<String> {
+    let mut lines = text.split('\n');
+    let first = if below { "" } else { lines.next().unwrap_or("") };
+    let mut first = format!("{head}{first}").trim_end().to_string();
+    if !brace.tokens.is_empty() {
+        first.push(' ');
+        first.push_str(&brace.render());
+    }
+    let mut out = vec![first];
+    out.extend(lines.map(|l| if l.is_empty() { String::new() } else { format!("  {l}") }));
+    out
+}
+
 /// Option `i` has the decision's `[x]`: it is the choice, and no own answer replaced it.
 pub fn marked(d: &Decision, i: usize) -> bool {
     d.own.is_none() && d.chosen == Some(i)
 }
 
-/// One option line (and its continuation lines).
-pub fn render_option(d: &Decision, i: usize) -> Vec<String> {
+/// The attributes of option `i` that change apart from its words, over the ones written.
+pub fn state_attrs(d: &Decision, i: usize, base: Option<&AttrList>) -> AttrList {
+    let mut a = base.cloned().unwrap_or_default();
+    a.set_word("rec", d.recommended == Some(i));
+    a.set_id(d.options[i].id.as_ref().map(OptionId::as_str));
+    a
+}
+
+/// An option: its first line and the lines under it. `base`: the brace it had.
+pub fn render_option(d: &Decision, i: usize, base: Option<&AttrList>) -> Vec<String> {
     let o = &d.options[i];
+    let text = o.text.trim();
     let mark = if marked(d, i) { "[x]" } else { "[ ]" };
-    let number = (i + 1).to_string();
-    let reads_labelled = matches!(o.text.split_once(')'), Some((l, _)) if short_label(l));
-    let mut brace = AttrList::default();
-    let head = if o.label == number && !reads_labelled {
-        String::new()
-    } else if short_label(&o.label) {
-        format!("{}) ", o.label)
+    let first = text.split('\n').next().unwrap_or("");
+    let reads_labelled = matches!(first.split_once(')'), Some((l, _)) if short_label(l));
+    let numbered = o.label == (i + 1).to_string();
+    let short = !numbered && short_label(&o.label);
+    let below = starts_below(text) || (!short && own_text(first).is_some());
+    let in_brace = !short && (!numbered || (reads_labelled && !below));
+    let mut label = base.cloned().unwrap_or_default();
+    label.set_pair("label", in_brace.then_some(o.label.as_str()));
+    let brace = state_attrs(d, i, Some(&label));
+    // Words that end like an option's attributes stay words under a first line without them.
+    let below = below || (brace.tokens.is_empty() && option_attrs(first).is_some());
+    let head = if short {
+        format!("- {mark} {}) ", o.label)
     } else {
-        brace.set_pair("label", Some(&o.label));
-        String::new()
+        format!("- {mark} ")
     };
-    if d.recommended == Some(i) {
-        brace.set_word("rec", true);
-    }
-    let mut lines = with_continuation(format!("- {mark} {head}"), &o.text);
-    if !brace.tokens.is_empty() {
-        let last = lines.last_mut().expect("one line");
-        last.push(' ');
-        last.push_str(&brace.render());
-    }
-    lines
+    item_lines(&head, text, below, &brace)
 }
 
 /// The own line.
 pub fn render_own(d: &Decision) -> Vec<String> {
     match &d.own {
-        Some(t) => with_continuation("- [x] own: ".to_string(), t)
-            .into_iter()
-            .map(|l| l.trim_end().to_string())
-            .collect(),
+        Some(t) => item_lines("- [x] own: ", t.trim(), starts_below(t.trim()), &AttrList::default()),
         None => vec!["- own:".to_string()],
     }
 }
 
-fn text_lines(s: &str) -> Vec<String> {
-    if s.is_empty() {
-        Vec::new()
-    } else {
-        s.split('\n').map(str::to_string).collect()
-    }
-}
-
 pub fn render_question(d: &Decision) -> Vec<String> {
-    text_lines(&d.question)
+    text_body(&d.question)
 }
 
 pub fn render_reason(d: &Decision) -> Vec<String> {
-    text_lines(&d.reason)
+    text_body(&d.reason)
 }
 
 /// The whole body.
@@ -291,7 +332,7 @@ pub fn render(d: &Decision) -> Vec<String> {
         out.push(String::new());
     }
     for i in 0..d.options.len() {
-        out.extend(render_option(d, i));
+        out.extend(render_option(d, i, None));
     }
     out.extend(render_own(d));
     let reason = render_reason(d);
@@ -322,7 +363,8 @@ mod tests {
         assert_eq!(d.options[1].text, "quill — перо");
         assert_eq!((d.chosen, d.recommended, d.own.as_deref()), (Some(0), Some(1), None));
         assert_eq!(d.reason, "Мне ближе б), но это вкус.");
-        assert_eq!(layout.items, [(2, 2), (3, 3), (4, 4)]);
+        let places: Vec<Lines> = layout.items.iter().map(|i| i.lines).collect();
+        assert_eq!(places, [(2, 2), (3, 3), (4, 4)]);
         assert_eq!(render(&d).join("\n"), SPEC);
     }
 

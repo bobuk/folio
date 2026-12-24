@@ -35,7 +35,16 @@ pub fn navigated(doc: Document, policy: Policy, size: (f32, f32)) -> Win {
 
 /// The window over `host`, with a host's parts, at `size`.
 pub fn open(host: MemoryHost, parts: Option<Box<dyn FnOnce(Window) -> Window>>, size: (f32, f32)) -> Win {
-    let h = host.clone();
+    open_over(host.clone(), host, parts, size)
+}
+
+/// The window over `h`, a host of the test's own that keeps its document in `host`.
+pub fn open_over(
+    h: impl Host,
+    host: MemoryHost,
+    parts: Option<Box<dyn FnOnce(Window) -> Window>>,
+    size: (f32, f32),
+) -> Win {
     let mut rt = App::new(folio_ui::spec())
         .init(move || {
             let w = Window::with_clock(h, Options::default(), clock);

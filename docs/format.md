@@ -27,10 +27,14 @@ q> Then say so in the steps.
 Where does the app keep notes?
 
 - [ ] a) SQLite {rec}
-- [ ] b) Files
+  - one file to back up
+- [ ] b) Files, one per note {#o0001}
 - own:
 
 Files are easier to read by hand.
+
+q> {#t0002.1 «one per note» ctx="Files, |one per note|" at=7 part=option_text option=o0001 kind=question}
+q> How many is that?
 ```
 
 - A heading with `{#id}` starts a block; text before the first one is the preamble.
@@ -43,6 +47,19 @@ Files are easier to read by hand.
 - A decision is a block with `.decision`: options are task items (`[x]` chosen, `{rec}`
   recommended, the label before `)` when it is at most 3 characters, else `{label=…}` or the
   number), `- own: …` the person's own answer, the text after the list the reason.
+- The question, an option's text, the own answer and the reason are Markdown and may have many
+  lines. What is indented under an option or `own:` is its text: nested lists, paragraphs after a
+  blank line, tables, code. A nested task item is no option. The braces of an option stand at the
+  end of its first line.
+- A question on words of a decision names their part in its first id line: `part=question`,
+  `option_label`, `option_text`, `own` or `reason`; `ctx` and `at` count in that part. The two parts
+  of an option also have `option=`, the option's id: `o` and 4 characters (`0-9`, `a-z` without
+  `i`, `l`, `o`, `u`). folio writes it to the option (`{#o0001}`, `{rec #o0001}`) with the first question on
+  it; keep it when you move the option or change its words. With no `part=` a quote is of the
+  answer, as before; old files need no change.
+- `folio check` finds two options with one id, a part that has no such name, and an option that is
+  missing or not wanted (errors); an id that is none, and a quote that is gone from its part or is
+  there more than once (warnings). A quote is never looked for in another part.
 - One `[x]` in a decision. An own answer takes it from the option (`- [x] own: On paper`); choosing
   an option takes it back and leaves `- own:` empty; `{rec}` does not move. A file with `[x]` at
   both, as folio 0.1.0 wrote it, means the own answer; the next choice takes the other mark away.
@@ -105,7 +122,7 @@ the window reads it; no command prints it. It goes from the file when it is sent
 | Key | What it says |
 |---|---|
 | `folio_unfinished` | the version of the file, `1` |
-| `items[].place` | `ask` (the block, the quote with its context), `reply` (a thread), `own` (a decision) or `edit` (a block) |
+| `items[].place` | `ask` (the block, the quote with its context), `ask_part` (the block, and the part of its decision with the option and the words as they were seen), `reply` (a thread), `own` (a decision) or `edit` (a block) |
 | `items[].text` | the words exactly as typed |
 | `items[].base` | the version of the block when the field opened |
 | `items[].name`, `source`, `start` | the block's heading, what the place said then, and the words the field opened with |

@@ -13,7 +13,7 @@ use crate::look::Look;
 use crate::navigation::place;
 use crate::search::{self, Field};
 use crate::win::Window;
-use crate::{agent, composer, pick, threads, unfinished};
+use crate::{agent, composer, decision, pick, threads, unfinished};
 
 /// The key of a block's words; a selection's path starts with it.
 pub const WORDS: &str = "md-";
@@ -56,6 +56,7 @@ pub fn block(s: &Window, b: &Block, look: Look) -> El {
             Some(e) => edit::editor(s, e, Some(text.clone()), look),
             None => editable(words(s, b, text, k.c.text_base, look), &b.id, look),
         },
+        Content::Decision(dec) if s.decision_parts() => decision::decision(s, b, dec, look),
         Content::Decision(dec) => pick::decision(s, b, dec, look),
     };
     // A block with no heading starts with its words, as in CM's Draft; «Спросить» stands
@@ -122,7 +123,7 @@ fn mark(b: &Block, fresh: bool, look: Look) -> Option<String> {
 pub fn words(s: &Window, b: &Block, t: &str, color: Color, look: Look) -> El {
     let k = look.k;
     let style = MarkdownStyle::from_kit(k).body_font(look.page.text.body).text(color);
-    let at = |a: &folio_core::Anchor| match a.resolve(t) {
+    let at = |a: &folio_core::Anchor| match b.resolve(a) {
         Resolution::Resolved { start, end } => Some(byte_range(t, start..end)),
         _ => None,
     };

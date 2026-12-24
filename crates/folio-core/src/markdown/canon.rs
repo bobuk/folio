@@ -24,6 +24,9 @@ fn block(b: &mut Block) {
         Content::Decision(d) => {
             d.question = trim_blank_lines(&d.question);
             d.reason = trim_blank_lines(&d.reason);
+            if let Some(own) = &mut d.own {
+                *own = own.trim().to_string();
+            }
             for o in &mut d.options {
                 o.text = o.text.trim().to_string();
                 o.label = o.label.trim().to_string();

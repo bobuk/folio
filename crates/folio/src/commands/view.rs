@@ -7,11 +7,18 @@ use folio_core::markdown::{Severity, parse};
 use folio_core::{Author, Content, Document, InstructionState, Report, Resolution};
 use serde_json::json;
 
+use crate::host::events::part_name;
+
 use crate::commands::ops::word;
 use crate::host::{self, HostError, Result};
 
 fn indent(text: &str, by: &str) -> String {
     text.lines().map(|l| format!("{by}{l}")).collect::<Vec<_>>().join("\n")
+}
+
+/// The lines of an option after its first one, under it.
+fn under(text: &str) -> String {
+    text.replace('\n', "\n      ")
 }
 
 fn who(a: Author) -> &'static str {
@@ -74,10 +81,11 @@ pub fn human(doc: &Document, s: &host::Snapshot) -> String {
                         "[ ]"
                     };
                     let rec = if d.recommended == Some(i) { " {rec}" } else { "" };
-                    out.push(format!("  {mark} {}) {}{rec}", o.label, o.text));
+                    let id = o.id.as_ref().map(|id| format!(" #{id}")).unwrap_or_default();
+                    out.push(format!("  {mark} {}) {}{rec}{id}", o.label, under(&o.text)));
                 }
                 if let Some(own) = &d.own {
-                    out.push(format!("  [x] own: {own}"));
+                    out.push(format!("  [x] own: {}", under(own)));
                 }
                 if !d.reason.is_empty() {
                     out.push(d.reason.clone());
@@ -89,7 +97,9 @@ pub fn human(doc: &Document, s: &host::Snapshot) -> String {
             let quote = if t.anchor.is_whole_block() {
                 String::new()
             } else {
-                format!(" «{}»", t.anchor.quote)
+                let part = t.anchor.part.as_ref();
+                let part = part_name(part.map(|p| p.kind), part.and_then(|p| p.option.as_ref()));
+                format!("{part} «{}»", t.anchor.quote)
             };
             out.push(format!("  {}{quote}{state}", t.id));
             for m in &t.messages {
@@ -177,7 +187,11 @@ pub fn result(file: &Path, json: bool) -> Result<i32> {
         println!("suggestion {} {} {}: {}", s.id, word(s.status), s.block, s.text);
     }
     for t in &out.open_threads {
-        println!("open {} {} «{}»: {}", t.id, t.block, t.quote, t.question);
+        let part = part_name(
+            t.part.as_ref().map(|p| p.kind),
+            t.part.as_ref().and_then(|p| p.option.as_ref()),
+        );
+        println!("open {} {}{part} «{}»: {}", t.id, t.block, t.quote, t.question);
     }
     // `remaining` starts every line of work the agent still has to do.
     for i in &out.instructions {
@@ -231,7 +245,8 @@ pub fn pending(file: &Path, json: bool) -> Result<i32> {
             (Some(n), Some(InstructionState::Open)) => format!(" instruction {n} open"),
             _ => String::new(),
         };
-        println!("{}{work} in {}{quote}: {}", p.message, p.block, p.text);
+        let part = part_name(p.part, p.option.as_ref());
+        println!("{}{work} in {}{part}{quote}: {}", p.message, p.block, p.text);
     }
     Ok(0)
 }

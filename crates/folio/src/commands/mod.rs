@@ -2,6 +2,7 @@
 
 pub mod files;
 pub mod ops;
+pub mod parts;
 pub mod queue;
 pub mod view;
 

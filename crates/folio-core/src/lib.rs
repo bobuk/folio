@@ -19,7 +19,7 @@ pub mod result;
 
 pub use error::{Error, ExitCode, Result, Thing};
 pub use model::*;
-pub use ops::{Changes, CharRange, Kind, NewBlock, Op, apply};
+pub use ops::{Changes, CharRange, Kind, NewBlock, Op, PartRange, apply};
 pub use policy::Policy;
 pub use readiness::Readiness;
 pub use result::Outcome;

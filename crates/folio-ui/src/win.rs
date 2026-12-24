@@ -10,13 +10,14 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use folio_core::{
-    Anchor, CharRange, Content, Error, Kind, MessageId, MessageKind, Op, Resolution, SuggestionId, ThreadId,
+    Anchor, CharRange, Content, Error, Kind, MessageId, MessageKind, Op, PartRange, Resolution, SuggestionId, ThreadId,
 };
 use rune::{TextEdit, TextMark, Tx, Waker};
 
 use folio_look::Saved;
 
 use crate::agent;
+use crate::decision::Waiting;
 use crate::edit::Editor;
 use crate::host::{Host, Snapshot};
 use crate::links::Link;
@@ -48,6 +49,12 @@ pub struct Composer {
     /// The selection's box; the composer stands under it. `None` with no `mark`: under the block.
     pub rect: Option<[f32; 4]>,
     pub edit: TextEdit,
+    /// The words when they are in one part of a decision, as they were picked: the host checks
+    /// them against its document when the question comes.
+    pub words: Option<PartRange>,
+    /// Why the question was not taken; the typed words stay, and words selected anew take the
+    /// place of these.
+    pub refused: Option<String>,
     /// A question, unless the person said it is an instruction.
     pub kind: MessageKind,
 }
@@ -94,6 +101,11 @@ pub struct Window {
     /// The clock; tests set their own.
     pub clock: fn() -> i64,
     pub composer: Option<Composer>,
+    /// The last selection made no question (it went over two parts of a decision): why, and
+    /// the box it stands under.
+    pub hint: Option<(String, Option<[f32; 4]>)>,
+    /// A click on an option that may still be the first of a double click.
+    pub(crate) waiting: Option<Waiting>,
     /// The person's own words being written on a block: its text, or a decision's own answer.
     pub editor: Option<Editor>,
     /// Reply fields by thread, kept while typed.
@@ -152,6 +164,8 @@ impl Window {
             now,
             clock,
             composer: None,
+            hint: None,
+            waiting: None,
             editor: None,
             replies: BTreeMap::new(),
             reply_kinds: BTreeMap::new(),
@@ -184,6 +198,11 @@ impl Window {
         self.host.restyle(look)
     }
 
+    /// The host takes questions on the parts of a decision ([`Host::decision_parts`]).
+    pub(crate) fn decision_parts(&self) -> bool {
+        self.host.decision_parts()
+    }
+
     pub fn lang(&self) -> Lang {
         self.options.lang
     }
@@ -207,6 +226,7 @@ impl Window {
         self.now = now;
         // Before a new snapshot: what the person typed in this frame is kept first.
         let kept = self.keep_typed() | self.keep_again(tx);
+        let picked = self.finish_pick(Some(tx.clock()));
         let moved = self.dirty.swap(false, Ordering::SeqCst);
         if moved {
             self.reload();
@@ -225,7 +245,7 @@ impl Window {
         self.copied &= line.is_some_and(|l| l.needs_person());
         let parts = self.parts();
         let theirs = parts.poll(self, moved, tx);
-        moved || (ticked && waits) || theirs || kept
+        moved || picked || (ticked && waits) || theirs || kept
     }
 
     /// A new snapshot; the composer's words are found again in the new text.
@@ -240,9 +260,12 @@ impl Window {
             && let Some(b) = self.snap.document.block(&c.block)
         {
             let text = b.text();
-            if let Resolution::Resolved { start, end } = c.anchor.resolve(&text)
-                && let Some(a) = Anchor::capture(&c.block, &text, start, end)
-            {
+            let now = match (&c.words, c.anchor.resolve(&text)) {
+                (Some(words), _) => words.find(b).ok().map(|(_, a)| a),
+                (None, Resolution::Resolved { start, end }) => Anchor::capture(&c.block, &text, start, end),
+                _ => None,
+            };
+            if let Some(a) = now {
                 c.anchor = a;
             }
         }
@@ -321,7 +344,7 @@ impl Window {
             return;
         }
         self.close_ask();
-        self.open_ask(Anchor::whole(block), None, None);
+        self.open_ask(Place::Ask(Anchor::whole(block)), None, None);
         tx.focus("ask-field", false);
         // It opens under the block, maybe below what the window shows.
         tx.scroll_into_view("ask-inline");
@@ -337,6 +360,9 @@ impl Window {
         self.keep_typed();
         let Some(c) = self.composer.take() else { return };
         let text = c.edit.text.trim().to_owned();
+        if c.words.is_some() {
+            return self.send_part(c, text);
+        }
         let range = match self.snap.document.block(&c.block) {
             Some(b) => match c.anchor.resolve(&b.text()) {
                 Resolution::WholeBlock => Ok(None),
@@ -368,6 +394,32 @@ impl Window {
             kind: c.kind,
         };
         if !self.op(kind, None) {
+            self.composer = Some(c);
+        } else if let Some(rec) = self.kept.ask.take() {
+            self.forget(&rec.place);
+        }
+    }
+
+    /// Sends a question on words of one part as they were picked. The host looks for them in the
+    /// document it has now; refused, the question stays in its field with the reason.
+    fn send_part(&mut self, mut c: Composer, text: String) {
+        let Some(words) = c.words.clone().filter(|_| !text.is_empty()) else {
+            self.composer = Some(c);
+            return;
+        };
+        let kind = Kind::AskPart {
+            thread: None,
+            block: c.block.clone(),
+            words,
+            text,
+            kind: c.kind,
+        };
+        if let Err(e) = self.op_result(kind, None) {
+            self.error = None;
+            c.refused = Some(match e.rule().starts_with("part.") {
+                true => texts::t(self.lang(), "part_moved").to_owned(),
+                false => refusal(self.lang(), &e),
+            });
             self.composer = Some(c);
         } else if let Some(rec) = self.kept.ask.take() {
             self.forget(&rec.place);
@@ -433,6 +485,7 @@ impl Window {
     }
 
     pub fn done(&mut self) {
+        self.finish_pick(None);
         if self.snap.readiness.ready() && !self.snap.document.done() {
             let at = (self.clock)();
             self.op(Kind::Done { at }, None);

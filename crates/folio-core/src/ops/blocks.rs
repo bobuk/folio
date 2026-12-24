@@ -81,6 +81,7 @@ impl Changes {
         let b = self.block_at(id, Some(base))?;
         check_content(&content, policy)?;
         super::decisions::admit(b.content.decision(), &mut content, Author::Agent, policy)?;
+        super::parts::keep_option_ids(b.content.decision(), &mut content);
         b.content = content;
         if let Some(d) = depends_on {
             b.depends_on = d;
@@ -166,6 +167,10 @@ pub(super) fn check_content(c: &Content, policy: &Policy) -> Result<()> {
         return Ok(());
     };
     let n = d.options.len();
+    let ids: Vec<_> = d.options.iter().filter_map(|o| o.id.as_ref()).collect();
+    if ids.iter().collect::<BTreeSet<_>>().len() != ids.len() {
+        return Err(Error::refused("decision.option_ids", "option ids are unique"));
+    }
     if !(2..=6).contains(&n) {
         return Err(Error::refused("decision.options", "a decision has 2 to 6 options"));
     }

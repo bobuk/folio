@@ -63,6 +63,12 @@ temp folder, no sleeps for timing, files under 600 lines (aim for 300).
   alone never counts as a choice. A changed choice marks blocks whose `depends_on` names it `rewrite`;
   confirming the same option again changes nothing (keeps CM's plan). The agent may settle a choice
   (op `Settle`, standalone): the blocks it names lose `rewrite`, their words and author stay.
+- **Parts of a decision**: `question`, `option_label`, `option_text`, `own`, `reason`. An option has a
+  persistent id (`o` + 4 base32 chars) from the first question on its label or text; until then it has none,
+  and nothing asks for one. The id is the option's identity: not its place, not its label. It is no words, so
+  it is in neither `content_version` nor the version of `by=person@…`. A `revise` that leaves an id
+  out keeps it on the option whose label and text stay the same; any other option with no id is a new one, and
+  never gets an id that a thread names.
 - **Thread**: a stable id (`t` + 4 base32 chars), its block, an Anchor, state (`open`, `closed`), messages.
   **Message**: id (`<thread>.<n>`), author, text, `in_reply_to` (for an answer: the question it answers);
   the person's also have a `kind` (`question`, `instruction`, or none) and `activations` (below).
@@ -93,14 +99,23 @@ temp folder, no sleeps for timing, files under 600 lines (aim for 300).
   **inherited** unfinished work, in open and closed threads. An explicit question or instruction is
   never inherited, and an unrelated edit never gives a kind to an old message.
 - **Outcome**: beside decisions, suggestions and open threads, `instructions` (every message that was one:
-  message, thread, block, quote, text, state, `remaining`, activation, report, `history` of the earlier
-  activations) and `inherited`. `remaining: true` is work still to do. Done freezes it: no kind, report or
+  message, thread, block, quote, part of a decision, text, state, `remaining`, activation, report, `history`
+  of the earlier activations) and `inherited`. `remaining: true` is work still to do. Done freezes it: no kind, report or
   withdrawal after it until the document is opened again.
 - **Anchor**: block, quote, a short prefix and suffix (up to 24 chars each), character offsets at the time.
   Resolving it against the current block gives `whole_block` (no quote), `resolved(range)`, `ambiguous`
   (the quote with its context matches more than once) or `orphaned` (not found). A suggestion on an
   `ambiguous` or `orphaned` anchor cannot be accepted until the thread is anchored again; it never widens to
   the whole block.
+- **Anchor on a part**: also the part and, for a label or a text, the option's id; the quote, its context and
+  the offsets are of that part's text. It resolves in that part of that option only: a part that is gone, an
+  option that is gone or a quote that is not there is `orphaned`, a quote that fits more than once is
+  `ambiguous`; it never falls back to another part or to the whole decision. An anchor with no part means what
+  it meant: the words of the answer (the chosen option's text or the own answer), or the whole decision.
+- **Op `AskPart`** (and `ReanchorPart`) brings the words as the person saw them: the part, its text, the range
+  and, for an option, the option. They are looked for in the document as it is now, so a change after the
+  words were picked moves the question with them or refuses it (`part.text`, `part.option`, `part.gone`,
+  `part.moved`); coordinates of an old text never land on other words. `Ask` and its meaning are unchanged.
 - **Readiness** (Done for standalone, Accept for CM): no waiting decision, no `rewrite` block, a document
   with at least one block, and (CM policy) no thread whose last message is a question.
 
@@ -127,7 +142,8 @@ a> Потому что так им можно пользоваться и вне
 Как назвать инструмент?
 
 - [x] а) folio — лист с пометками
-- [ ] б) quill — перо {rec}
+- [ ] б) quill — перо {rec #o0001}
+  - коротко
 - [ ] в) margin — поля
 - own:
 
@@ -158,6 +174,16 @@ a> Потому что так им можно пользоваться и вне
   an option. A decision has one `[x]`: an own answer takes it from the option, a later option takes it back
   and leaves `- own:` empty; `{rec}` stays where it is. folio 0.1.0 left `[x]` at the replaced option too:
   such a file reads with the own answer, and the next choice takes the old mark away. Attributes: `waits=…`, `by=person@<content_version>` or `by=agent`, `.product`.
+- **Parts of more than one line**: what is indented under an option or `own:` is its text (nested lists,
+  paragraphs after a blank line, tables, code); a nested task item is no option. The question is what stands
+  before the first option, the reason what stands after the list. `{rec}`, `{label=…}` and the option's id
+  stand in one brace at the end of the option's first line: `{rec #o0001}`.
+- **Part anchors**: the first id line of a thread has `part=` (`question`, `option_label`, `option_text`,
+  `own`, `reason`) and, for the two of an option, `option=o0001`; `ctx` and `at` count in that part. A question
+  that needs an id adds it to that option's first line and touches no other line. Checks: two options with one
+  id (`option.duplicate`) and a part that does not name itself whole (`anchor.part`: an unknown name, an
+  option missing or not wanted) are errors; an id that is none (`option.id`), and quotes that are gone or
+  doubled in their part, are warnings. A file with no ids and no parts opens as it is and is not rewritten.
 - **No guessing**: folio writes no words of a language into the file. States are attributes; the window
   draws «принято», «закрыто» and the like in the person's language from its settings.
 - **Lossless**: the parser keeps byte spans; an op rewrites only the lines it owns, so CRLF, a BOM, a file
@@ -201,6 +227,8 @@ pending too, in an open or a closed thread, until a report, a withdrawal or Done
 
 - `folio pending FILE [--json]` — every pending question and open instruction with its id, `kind`, `state`,
   `activation`, block, anchor text and the block's text; `closed: true` when its thread is closed.
+  One on a part of a decision also has `part`, `option` (its id, when it is of one) and `part_text`: the text
+  of that part, also of an option nobody chose. The same is in every event about its messages.
 - `folio wait FILE [--since CURSOR] [--timeout 30] [--json]` — returns at once with the events after CURSOR
   (or all pending questions with no cursor), else waits up to the timeout; prints a new cursor. It works in
   any tool loop: the agent calls it, answers, calls it again.
@@ -300,6 +328,9 @@ Exit codes: 0 ok, 2 bad usage, 3 not found, 4 refused, 5 precondition failed, 6 
 - The first slice runs one scenario both ways, Markdown file and CM SQLite: a question, an answer, a pick,
   a rewrite of a dependent block, Accept; the states must match after every step.
 - CM.app's Draft window becomes `folio-ui` with CM's host.
+- CM's Draft has no parts of a decision in its anchors: the conversion refuses a document with such a thread
+  and names it; it never drops the part. An option's id, which only such threads use, stays behind. CM's JSON,
+  readiness and op log are unchanged, and its window keeps its page: `Host::decision_parts` is off by default.
 - The live Analyst is a separate change in CM: comments stop being `Comment` tasks in the Analyst queue
   (`task_prompt.rs`); a warm Analyst session per open Draft takes questions from the same queue (§5)
   and answers with `working` then `answer`.
@@ -313,13 +344,29 @@ Exit codes: 0 ok, 2 bad usage, 3 not found, 4 refused, 5 precondition failed, 6 
   or Tab starts the question, and a click elsewhere or Esc closes one nobody typed in. A selection over
   several blocks is one selection: ⌘C copies all of it, and no question opens, since a question is about
   one block. «Спросить» on a block opens a question on all of it, with the focus in its field.
+- **Decisions as Markdown** (`Host::decision_parts`, off by default, on in the file host): the question, the
+  labels and texts of the options, the own answer and the reason are Markdown in the page's body text, and
+  words of each can be asked about.
+  - One click on an option chooses it, when the time of a double click is over (its row is lit meanwhile);
+    a drag or a double click selects words and chooses nothing. A link opens and chooses nothing. The saved
+    own answer opens by its button «Изменить»; its words only select.
+  - A selection over two parts of a decision makes no question: the window says to select inside one part.
+    One that goes on into another block only copies, as between any two blocks.
+  - The question, or the instruction, goes as `AskPart`. Refused (the words changed meanwhile), its text
+    stays in the field with the reason, and other words selected then take it over.
+  - The quote is painted in its own part. The thread names the part, or says that the words are gone or
+    doubled.
+  - What was typed and not sent (below) is kept with the part and the option as they were seen, so it opens
+    again on the same part. The search finds the words of a part as they are drawn, without the marks.
+  - Long words break; a wide table or code scrolls inside its own box.
 - **Kinds** (only where `Host::instructions` says true; by default false, and the window is as before):
   «Вопрос ⌘⇧I» under a new message and beside a reply changes the kind of what is being written; under each
   sent message of the person stand its kind and state, the button of the other kind, and the agent's
   reports, also in a closed thread. ⌘⇧I changes the field with the focus, the question open at a selection
-  while nothing has the focus, or the selected message (a press or Tab selects it), and nothing else; the typed words and the focus stay. A folded closed thread says how
-  many instructions are open in it. The exact number for the document stands beside «Готово» until Done; it
-  does not hold «Готово», and nothing asks to confirm.
+  while nothing has the focus, or the selected message (a press or Tab selects it), and nothing else; the
+  typed words and the focus stay. A folded closed thread says how many instructions are open in it. The
+  exact number for the document stands beside «Готово» until Done; it does not hold «Готово», and nothing
+  asks to confirm.
 - Thread status from §5 (в очереди, агент отвечает · note, агент не слушает). The state of a choice
   stands beside who chose; a block marked `rewrite` says «ждёт переписывания», and «переписывается»
   only while the agent's word about it is fresh.

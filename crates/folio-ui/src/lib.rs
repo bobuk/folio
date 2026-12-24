@@ -19,10 +19,12 @@ mod agent;
 pub mod anchor;
 mod blocks;
 mod composer;
+mod decision;
 pub mod edit;
 pub mod host;
 mod icons;
 mod instructions;
+mod leaves;
 pub mod links;
 pub mod look;
 mod marks;
@@ -30,6 +32,7 @@ mod navigation;
 mod panels;
 mod parts;
 mod pick;
+mod picked;
 mod places;
 pub mod sample;
 mod search;
@@ -89,6 +92,7 @@ pub fn on_key(s: &mut Window, ev: &KeyEvent, tx: &mut Tx) -> bool {
         return true;
     }
     if ev.is_command('w') {
+        s.finish_pick(None);
         s.keep_typed();
         tx.close_window();
         return true;

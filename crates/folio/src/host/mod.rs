@@ -23,7 +23,7 @@ use std::path::{Path, PathBuf};
 
 use folio_core::markdown::{Diagnostic, Parsed, Severity, Unwritable, canonical, parse};
 use folio_core::{
-    Author, Changes, ContentVersion, Document, InstructionState, MessageId, Op, Outcome, Policy, Readiness,
+    Author, Changes, ContentVersion, Document, InstructionState, Kind, MessageId, Op, Outcome, Policy, Readiness,
 };
 
 pub use events::{Event, EventKind, Pending};
@@ -166,6 +166,9 @@ pub fn apply(file: &Path, op: Op, now: i64) -> Result<Applied> {
 fn apply_locked(held: &store::Lock, file: &Path, op: Op, now: i64) -> Result<Applied> {
     let paths = &Paths::of(file);
     let disk = writable(file, read(file)?)?;
+    // Words of a part are checked in the file as it is now: in an older version they may be
+    // there and in the file gone, or their option may have no id there.
+    let on_part = matches!(op.kind, Kind::AskPart { .. } | Kind::ReanchorPart { .. });
     let base = std::fs::read_to_string(paths.base())
         .ok()
         .filter(|b| b != disk.source())
@@ -176,6 +179,7 @@ fn apply_locked(held: &store::Lock, file: &Path, op: Op, now: i64) -> Result<App
     let mut lost = Vec::new();
     let ours = base
         .as_ref()
+        .filter(|_| !on_part)
         .and_then(|b| folio_core::apply(&b.doc, op.clone(), &POLICY).ok());
     let (changes, doc) = match (base, ours) {
         (Some(b), Some(c)) => {

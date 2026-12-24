@@ -217,6 +217,17 @@ impl AttrList {
         })
     }
 
+    /// Sets the id (after the other attributes when there was none), or removes it.
+    pub fn set_id(&mut self, id: Option<&str>) {
+        if self.id() == id {
+            return;
+        }
+        self.retain(|t| !matches!(t, Tok::Id(_)));
+        if let Some(id) = id {
+            self.push(Tok::Id(id.to_string()));
+        }
+    }
+
     pub fn classes(&self) -> impl Iterator<Item = &str> {
         self.tokens.iter().filter_map(|t| match &t.tok {
             Tok::Class(c) => Some(c.as_str()),

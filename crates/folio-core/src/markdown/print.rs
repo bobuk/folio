@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 use std::ops::Range;
 
-use super::decision;
+use super::decision_edit;
 use super::front::{self, key_lines};
 use super::render::{self, block_attrs, heading_line, text_body};
 use super::threads::{first_attrs, message_attrs, suggestion_attrs};
@@ -18,8 +18,8 @@ struct Edit {
     order: usize,
 }
 
-struct Out<'a> {
-    src: &'a str,
+pub(super) struct Out<'a> {
+    pub src: &'a str,
     eol: &'static str,
     edits: Vec<Edit>,
     /// Message spans rewritten or removed: they get no separate id line.
@@ -29,7 +29,7 @@ struct Out<'a> {
 }
 
 impl Out<'_> {
-    fn push(&mut self, r: Range<usize>, text: String) {
+    pub fn push(&mut self, r: Range<usize>, text: String) {
         let order = self.edits.len();
         self.edits.push(Edit {
             start: r.start,
@@ -44,7 +44,7 @@ impl Out<'_> {
     }
 
     /// Lines in place of `seg` (none: the lines go).
-    fn replace(&mut self, seg: Seg, lines: &[String]) {
+    pub fn replace(&mut self, seg: Seg, lines: &[String]) {
         let mut text = self.join(lines);
         if seg.eol && !lines.is_empty() {
             text.push_str(self.eol);
@@ -53,7 +53,7 @@ impl Out<'_> {
     }
 
     /// Lines after the line that ends at `slot.end`, with a blank line before them when `blank`.
-    fn insert(&mut self, slot: Seg, lines: &[String], blank: bool) {
+    pub fn insert(&mut self, slot: Seg, lines: &[String], blank: bool) {
         let mut text = String::new();
         if !slot.eol {
             text.push_str(self.eol);
@@ -238,7 +238,7 @@ fn edit_block(out: &mut Out, p: &Parsed, ob: &Block, nb: &Block, span: &BlockSpa
     }
     if ob.content != nb.content {
         let partial = match (&ob.content, &nb.content, &span.decision) {
-            (Content::Decision(a), Content::Decision(b), Some(ds)) => edit_decision(out, a, b, ds),
+            (Content::Decision(a), Content::Decision(b), Some(ds)) => decision_edit::edit(out, a, b, ds),
             _ => false,
         };
         if !partial {
@@ -270,51 +270,6 @@ fn edit_block(out: &mut Out, p: &Parsed, ob: &Block, nb: &Block, span: &BlockSpa
             }
         }
     }
-}
-
-/// Rewrites only the decision's parts that changed; false when it cannot.
-fn edit_decision(
-    out: &mut Out,
-    a: &crate::model::Decision,
-    b: &crate::model::Decision,
-    ds: &super::DecisionSpan,
-) -> bool {
-    let n = b.options.len();
-    if a.options.len() != n || ds.items.len() != n || n == 0 {
-        return false;
-    }
-    if a.question != b.question && (ds.question.is_none() || b.question.is_empty()) {
-        return false;
-    }
-    if a.question != b.question
-        && let Some(q) = ds.question
-    {
-        out.replace(q, &decision::render_question(b));
-    }
-    // A source an older folio wrote may mark an option beside the own answer: a new choice
-    // takes that mark away too, any other change leaves the line.
-    let chose = (a.chosen, &a.own) != (b.chosen, &b.own);
-    for (i, item) in ds.items.iter().enumerate() {
-        let now = decision::render_option(b, i);
-        let mark_differs = ds.checked.get(i) != Some(&decision::marked(b, i));
-        if decision::render_option(a, i) != now || (chose && mark_differs) {
-            out.replace(*item, &now);
-        }
-    }
-    if a.own != b.own {
-        match ds.own {
-            Some(s) => out.replace(s, &decision::render_own(b)),
-            None => out.insert(ds.list_end, &decision::render_own(b), false),
-        }
-    }
-    if a.reason != b.reason {
-        let lines = decision::render_reason(b);
-        match ds.reason {
-            Some(s) => out.replace(s, &lines),
-            None => out.insert(ds.list_end, &lines, true),
-        }
-    }
-    true
 }
 
 fn remove_thread(out: &mut Out, ts: &ThreadSpan) {

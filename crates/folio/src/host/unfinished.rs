@@ -10,7 +10,7 @@ use std::io;
 use std::path::Path;
 use std::sync::Arc;
 
-use folio_core::{Anchor, ContentVersion, MessageKind, ThreadId};
+use folio_core::{Anchor, ContentVersion, MessageKind, PartRange, ThreadId};
 use folio_ui::{Place, Unfinished};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -45,6 +45,7 @@ struct Item {
 #[serde(rename_all = "snake_case")]
 enum At {
     Ask(Anchor),
+    AskPart { block: String, words: PartRange },
     Reply(ThreadId),
     Own(String),
     Edit(String),
@@ -55,6 +56,7 @@ impl From<&Unfinished> for Item {
         Item {
             place: match u.place.clone() {
                 Place::Ask(a) => At::Ask(a),
+                Place::AskPart { block, words } => At::AskPart { block, words },
                 Place::Reply(t) => At::Reply(t),
                 Place::Own(b) => At::Own(b),
                 Place::Edit(b) => At::Edit(b),
@@ -74,6 +76,7 @@ impl From<Item> for Unfinished {
         Unfinished {
             place: match i.place {
                 At::Ask(a) => Place::Ask(a),
+                At::AskPart { block, words } => Place::AskPart { block, words },
                 At::Reply(t) => Place::Reply(t),
                 At::Own(b) => Place::Own(b),
                 At::Edit(b) => Place::Edit(b),

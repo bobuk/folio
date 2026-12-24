@@ -100,9 +100,18 @@ impl Source {
     }
 }
 
-/// Every searched text, in the order of the page. One with no words is not drawn; `reports`: the
-/// window draws the agent's reports ([`crate::Host::instructions`]).
-fn sources(d: &Document, lang: Lang, reports: bool) -> Vec<Source> {
+/// How the window of this host draws the document.
+#[derive(Clone, Copy, Default)]
+struct Draws {
+    /// The agent's reports are on the page ([`crate::Host::instructions`]).
+    reports: bool,
+    /// The parts of a decision are Markdown ([`crate::Host::decision_parts`]).
+    parts: bool,
+}
+
+/// Every searched text, in the order of the page. One with no words is not drawn.
+fn sources(d: &Document, lang: Lang, draws: Draws) -> Vec<Source> {
+    let part = if draws.parts { Source::markdown } else { Source::plain };
     let line = |l: &Option<String>| l.clone().unwrap_or_default();
     let mut out = vec![
         Source::plain(Field::Title, &line(&d.meta.title)),
@@ -117,14 +126,14 @@ fn sources(d: &Document, lang: Lang, reports: bool) -> Vec<Source> {
         match &b.content {
             Content::Text { text } => out.push(Source::markdown(Field::Body(id()), text)),
             Content::Decision(dec) => {
-                out.push(Source::plain(Field::Question(id()), &dec.question));
+                out.push(part(Field::Question(id()), &dec.question));
                 for (i, o) in dec.options.iter().enumerate() {
                     let (label, n) = (o.label.clone(), nth(dec, i));
-                    out.push(Source::plain(Field::Label(id(), label.clone(), n), &o.label));
-                    out.push(Source::plain(Field::Words(id(), label, n), &o.text));
+                    out.push(part(Field::Label(id(), label.clone(), n), &o.label));
+                    out.push(part(Field::Words(id(), label, n), &o.text));
                 }
-                out.push(Source::plain(Field::Own(id()), &line(&dec.own)));
-                out.push(Source::plain(Field::Reason(id()), &dec.reason));
+                out.push(part(Field::Own(id()), &line(&dec.own)));
+                out.push(part(Field::Reason(id()), &dec.reason));
             }
         }
         for t in d.threads.iter().filter(|t| t.block() == b.id) {
@@ -137,7 +146,7 @@ fn sources(d: &Document, lang: Lang, reports: bool) -> Vec<Source> {
                     }
                 };
                 out.push(said(Field::Message(m.id.clone()), threads::who(m, lang), &m.text));
-                let mine = reports && m.author == Author::Person;
+                let mine = draws.reports && m.author == Author::Person;
                 for (i, a) in m.activations.iter().enumerate().filter(|_| mine) {
                     if let (Some(who), Some(r)) = (instructions::report_name(m, i + 1, lang), &a.report) {
                         out.push(said(Field::Report(m.id.clone(), i + 1), &who, &r.text));
@@ -249,6 +258,13 @@ fn follow(was: &Hit, old: &[Source], new: &[Source], hits: &[Hit]) -> Option<usi
 }
 
 impl Window {
+    fn draws(&self) -> Draws {
+        Draws {
+            reports: self.instructions,
+            parts: self.decision_parts(),
+        }
+    }
+
     /// Opens the search, or goes back to its field; `back` is what had the focus.
     pub(crate) fn open_search(&mut self, back: Back, tx: &mut Tx) {
         let s = &mut self.nav.search;
@@ -267,7 +283,7 @@ impl Window {
     /// The query changed: the match goes on from where it was, else from the first one.
     pub(crate) fn typed_search(&mut self, tx: &mut Tx) {
         let found = hits(
-            &sources(&self.snap.document, self.lang(), self.instructions),
+            &sources(&self.snap.document, self.lang(), self.draws()),
             &self.nav.search.edit.text,
         );
         let s = &mut self.nav.search;
@@ -326,11 +342,12 @@ impl Window {
         if self.nav.search.open.is_none() || self.nav.search.edit.text.is_empty() {
             return;
         }
-        let new = sources(&self.snap.document, self.lang(), self.instructions);
+        let draws = self.draws();
+        let new = sources(&self.snap.document, self.lang(), draws);
         let s = &mut self.nav.search;
         let found = hits(&new, &s.edit.text);
         s.active = match s.active.and_then(|i| s.hits.get(i)) {
-            Some(was) => follow(was, &sources(old, old_lang, self.instructions), &new, &found),
+            Some(was) => follow(was, &sources(old, old_lang, draws), &new, &found),
             None => from(&found, 0, 0),
         };
         s.hits = found;
@@ -441,7 +458,7 @@ mod tests {
     #[test]
     fn the_name_before_a_message_is_not_searched() {
         let d = sample::document();
-        let all = sources(&d, Lang::En, false);
+        let all = sources(&d, Lang::En, Draws::default());
         let m = all.iter().find(|s| matches!(s.field, Field::Message(_))).unwrap();
         assert!(m.text.starts_with("You: "), "{}", m.text);
         assert!(m.find("You").is_empty());

@@ -428,6 +428,7 @@ dependencies = [
  "folio-look",
  "insta",
  "proptest",
+ "pulldown-cmark",
  "rstest",
  "rune",
  "rune-kit",

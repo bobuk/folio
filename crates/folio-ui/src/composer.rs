@@ -5,14 +5,16 @@
 //! ([`crate::anchor`]). A selection over several blocks only copies: a question is about one. Where
 //! the host takes instructions, ⌘⇧I or a button makes it one.
 
-use folio_core::{Anchor, Document};
-use rune::{Align, Cx, El, Key, KeyEvent, SelectionChange, Side, Tx, col, row, text};
+use folio_core::{Anchor, Document, PartRange};
+use rune::{Align, Cx, El, ElementInfo, Key, KeyEvent, SelectionChange, Side, TextSelection, Tx, col, row, text};
 use rune_kit::{Button, ButtonVariant};
 
 use crate::blocks::WORDS;
 use crate::instructions;
 use crate::look::{Look, field, main_button};
-use crate::unfinished;
+use crate::picked::{Picked, in_parts, picked};
+use crate::texts;
+use crate::unfinished::{self, Place};
 use crate::win::{Composer, Window};
 
 /// Before the view: keep the last selection box; with no selection, paint the quote being asked
@@ -46,10 +48,14 @@ pub fn close_untouched(s: &mut Window) {
 
 /// A finished selection in one block opens the composer on its source characters. It takes
 /// neither the selection nor the focus: the person may only want to copy.
-pub fn take_selection(s: &mut Window, c: &SelectionChange, _: &mut Tx) {
+pub fn take_selection(s: &mut Window, c: &SelectionChange, tx: &mut Tx) {
+    if let Some(sel) = c.selection() {
+        s.forget_pick(sel);
+    }
     if c.dragging() {
         return;
     }
+    s.hint = None;
     let Some(sel) = c.selection() else {
         // A press elsewhere; one into the question itself takes the selection too.
         if !s.in_ask {
@@ -62,10 +68,16 @@ pub fn take_selection(s: &mut Window, c: &SelectionChange, _: &mut Tx) {
     if s.composer.as_ref().is_some_and(gone) {
         s.close_ask();
     }
-    if s.asking() {
+    if s.holds_words() {
         return;
     }
     let d = &s.snap.document;
+    if s.decision_parts() && in_parts(sel) {
+        let sel = sel.clone();
+        // The whole of the drawn texts says where in them the words are.
+        tx.read_elements(move |s: &mut Window, els, _| take_part(s, &sel, els));
+        return;
+    }
     let picked: Vec<_> = sel.texts().iter().filter(|t| t.is_selected()).collect();
     let Some(first) = picked.first() else { return };
     let Some((block, hint)) = block_of(first.path(), d) else {
@@ -105,7 +117,58 @@ pub fn take_selection(s: &mut Window, c: &SelectionChange, _: &mut Tx) {
     let anchor = at
         .and_then(|r| Anchor::capture(&block, &full, r.start, r.end))
         .unwrap_or_else(|| Anchor::whole(&block));
-    s.open_ask(anchor, Some(first.mark()), s.last_rect.get());
+    s.ask_at(Place::Ask(anchor), Some(first.mark()), s.last_rect.get());
+}
+
+/// A selection with words of a decision's parts: a question when they are of one part, else what
+/// to do instead.
+fn take_part(s: &mut Window, sel: &TextSelection, els: &[ElementInfo]) {
+    let text = |path: &str| els.iter().find(|e| e.path == path).and_then(|e| e.text.as_deref());
+    let key = match picked(sel, &s.snap.document, text) {
+        Picked::NoPart => return,
+        Picked::Blocks => return close_untouched(s),
+        Picked::Across => "one_part",
+        Picked::Unclear => "part_unclear",
+        Picked::Words { block, words } => return ask_words(s, block, words, sel),
+    };
+    let why = texts::t(s.lang(), key).to_owned();
+    close_untouched(s);
+    match &mut s.composer {
+        // A refused question waits for other words: it says why these are none.
+        Some(c) => c.refused = Some(why),
+        None => s.hint = Some((why, s.last_rect.get())),
+    }
+}
+
+/// Opens the composer on words of one part of a decision.
+fn ask_words(s: &mut Window, block: String, words: PartRange, sel: &TextSelection) {
+    // The word a double click selects, when the field of the own answer is open.
+    if s.editor.as_ref().is_some_and(|e| e.block == block) {
+        return;
+    }
+    let mark = sel.texts().iter().find(|t| t.is_selected()).map(|t| t.mark());
+    s.ask_at(Place::AskPart { block, words }, mark, s.last_rect.get());
+}
+
+/// Why the last selection made no question, where the composer would be.
+fn hint(s: &Window, look: Look) -> Option<El> {
+    let (words, rect) = s.hint.as_ref()?;
+    let k = look.k;
+    let card = col()
+        .key("part-hint")
+        .max_w(340.0)
+        .padding(12.0)
+        .radius(10.0)
+        .fill(k.c.surface_raised_base)
+        .border(1.0, look.holds)
+        .child(
+            text(words)
+                .font(look.page.text.small)
+                .color(k.c.text_strong)
+                .wrap()
+                .key("part-hint-words"),
+        );
+    Some(card.anchored_rect((*rect)?, Side::Bottom, Align::Start, 6.0))
 }
 
 /// While a selection has its question open and the field has no focus yet, Tab goes to the field,
@@ -132,7 +195,9 @@ pub fn on_key(s: &mut Window, ev: &KeyEvent, tx: &mut Tx) -> bool {
 /// The composer at the selection, over the text: under it from its left edge, and where the
 /// window has no room there, above it or moved left, so that all of it shows.
 pub fn floating(s: &Window, look: Look) -> Option<El> {
-    let c = s.composer.as_ref()?;
+    let Some(c) = s.composer.as_ref() else {
+        return hint(s, look);
+    };
     // A selection made by a key has no box before the next frame.
     let at = c.rect.or_else(|| c.mark.as_ref().and(s.last_rect.get()))?;
     Some(
@@ -167,6 +232,15 @@ pub fn card(s: &Window, c: &Composer, look: Look) -> El {
                 .wrap()
                 .max_lines(3),
         );
+    if let Some(why) = &c.refused {
+        card = card.child(
+            text(why)
+                .font(look.page.text.note)
+                .color(look.holds)
+                .wrap()
+                .key("ask-refused"),
+        );
+    }
     if let Some(rec) = s.kept.ask.as_ref().filter(|r| s.moved_on(r)) {
         card = card.child(unfinished::was(rec, "ask-was", look));
     }

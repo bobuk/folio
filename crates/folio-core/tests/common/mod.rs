@@ -19,10 +19,12 @@ pub fn decision_content(waits: Option<WaitReason>) -> Decision {
         question: "Where do drafts live?".into(),
         options: vec![
             DecisionOption {
+                id: None,
                 label: "a".into(),
                 text: "Drafts live in the Board database.".into(),
             },
             DecisionOption {
+                id: None,
                 label: "b".into(),
                 text: "Drafts live in files.".into(),
             },

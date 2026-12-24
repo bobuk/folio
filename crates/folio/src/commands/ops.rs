@@ -13,6 +13,7 @@ use folio_core::{
 };
 
 use crate::cli::{Command, KindArg, Who};
+use crate::commands::parts::Words;
 use crate::host::{self, HostError, Result, events};
 
 /// The words of a text argument; `-` reads stdin. A trailing line break goes.
@@ -25,7 +26,7 @@ pub fn text(arg: &str) -> Result<String> {
     Ok(s.trim_end_matches(['\n', '\r']).to_string())
 }
 
-fn usage(m: impl Into<String>) -> HostError {
+pub fn usage(m: impl Into<String>) -> HostError {
     HostError::Usage(m.into())
 }
 
@@ -95,14 +96,18 @@ fn who(cli: Option<Who>, default: Author) -> Author {
     }
 }
 
-fn option_index(doc: &Document, block: &str, option: &str) -> Result<usize> {
+pub fn option_index(doc: &Document, block: &str, option: &str) -> Result<usize> {
     let d = doc
         .block(block)
         .ok_or_else(|| HostError::NotFound(format!("block {block} does not exist")))?
         .content
         .decision()
         .ok_or_else(|| HostError::Refused(format!("block {block} is text, not a decision")))?;
+    let named = |o: &folio_core::DecisionOption| o.id.as_ref().is_some_and(|id| id.as_str() == option);
     if let Some(i) = d.options.iter().position(|o| o.label == option) {
+        return Ok(i);
+    }
+    if let Some(i) = d.options.iter().position(named) {
         return Ok(i);
     }
     match option.parse::<usize>() {
@@ -111,14 +116,17 @@ fn option_index(doc: &Document, block: &str, option: &str) -> Result<usize> {
     }
 }
 
+pub fn char_range(r: &str) -> Result<CharRange> {
+    let (a, b) = r.split_once("..").ok_or_else(|| usage("--range is START..END"))?;
+    match (a.parse(), b.parse()) {
+        (Ok(start), Ok(end)) => Ok(CharRange { start, end }),
+        _ => Err(usage("--range is START..END in characters")),
+    }
+}
+
 fn range(doc: &Document, block: &str, quote: Option<&str>, range: Option<&str>) -> Result<Option<CharRange>> {
     if let Some(r) = range {
-        let (a, b) = r.split_once("..").ok_or_else(|| usage("--range is START..END"))?;
-        let (start, end) = (a.parse(), b.parse());
-        return match (start, end) {
-            (Ok(start), Ok(end)) => Ok(Some(CharRange { start, end })),
-            _ => Err(usage("--range is START..END in characters")),
-        };
+        return char_range(r).map(Some);
     }
     let Some(q) = quote else { return Ok(None) };
     match events::find_quote(doc, block, q) {
@@ -142,6 +150,28 @@ pub fn op(cmd: &Command, doc: &Document, cli: Option<Who>, now: i64) -> Result<O
         kind: k,
     };
     Ok(Some(match cmd {
+        Command::Ask {
+            block,
+            part: Some(part),
+            option,
+            quote,
+            range: r,
+            instruction,
+            text: t,
+            ..
+        } => {
+            let words = Words {
+                quote: quote.as_deref(),
+                range: r.as_deref(),
+            };
+            person(Kind::AskPart {
+                thread: None,
+                block: block.clone(),
+                words: super::parts::words(doc, block, part, option.as_deref(), words)?,
+                text: text(t)?,
+                kind: asked(*instruction),
+            })
+        }
         Command::Ask {
             block,
             quote,

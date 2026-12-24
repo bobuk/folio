@@ -1,10 +1,11 @@
 //! A block: a piece of text or a decision with its id, author and flags (SPEC §2).
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use super::{Author, ContentVersion, Decision};
+use super::{Anchor, Author, ContentVersion, Decision, PartText, Resolution};
 
 /// The sections of a CM Draft, in order. Standalone documents have none.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -50,6 +51,14 @@ impl Content {
         }
     }
 
+    /// The same words and state. Option ids are identity, not content, and do not count.
+    pub fn same(&self, other: &Content) -> bool {
+        match (self, other) {
+            (Content::Decision(a), Content::Decision(b)) => a.plain() == b.plain(),
+            _ => self == other,
+        }
+    }
+
     pub fn decision(&self) -> Option<&Decision> {
         match self {
             Content::Decision(d) => Some(d),
@@ -87,6 +96,30 @@ impl Block {
         self.content.text()
     }
 
+    /// Where `anchor` is now: in the part it was made on and in no other, or, with no part,
+    /// in the block's words.
+    pub fn resolve(&self, anchor: &Anchor) -> Resolution {
+        let Some(part) = &anchor.part else {
+            return anchor.resolve(&self.text());
+        };
+        match self.content.decision().map(|d| d.part_text(part)) {
+            Some(PartText::Text(text)) => anchor.resolve(text),
+            Some(PartText::Repeated(count)) => Resolution::Ambiguous { count },
+            Some(PartText::Gone) | None => Resolution::Orphaned,
+        }
+    }
+
+    /// The text `anchor` counts its characters in; `None` when its part is gone.
+    pub fn anchored_text(&self, anchor: &Anchor) -> Option<String> {
+        let Some(part) = &anchor.part else {
+            return Some(self.text());
+        };
+        match self.content.decision()?.part_text(part) {
+            PartText::Text(text) => Some(text.to_string()),
+            _ => None,
+        }
+    }
+
     /// The content version: SHA-256 over the heading, the meaningful attributes (class,
     /// section, `depends_on`, and for a decision `waits`, `by`, `product`) and the body.
     /// Author, `rewrite` and `seen` are state, not content.
@@ -99,12 +132,20 @@ impl Block {
             depends_on: &'a [String],
             content: &'a Content,
         }
+        // An option's id is identity, not content: giving one to an option voids nothing.
+        let plain = match &self.content {
+            Content::Decision(d) => match d.plain() {
+                Cow::Owned(d) => Some(Content::Decision(d)),
+                Cow::Borrowed(_) => None,
+            },
+            Content::Text { .. } => None,
+        };
         ContentVersion::of(&Meaning {
             heading: &self.heading,
             classes: &self.attrs.classes,
             section: self.section,
             depends_on: &self.depends_on,
-            content: &self.content,
+            content: plain.as_ref().unwrap_or(&self.content),
         })
     }
 }

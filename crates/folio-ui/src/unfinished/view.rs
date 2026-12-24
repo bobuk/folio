@@ -17,6 +17,10 @@ fn what(i: &Unfinished, look: Look) -> String {
     match &i.place {
         Place::Ask(a) if a.is_whole_block() => look.tr(key("kept_ask_block", "kept_order_block")),
         Place::Ask(a) => look.tf(key("kept_ask", "kept_order"), &[("quote", &a.quote)]),
+        Place::AskPart { block, words } => {
+            let quote = words.picked(block).map(|a| a.quote).unwrap_or_default();
+            look.tf(key("kept_ask", "kept_order"), &[("quote", &quote)])
+        }
         Place::Reply(_) => look.tr(key("kept_reply", "kept_reply_order")),
         Place::Own(_) => look.tr("kept_own"),
         Place::Edit(_) => look.tr("kept_edit"),
@@ -55,7 +59,7 @@ pub fn on_block(s: &Window, b: &Block, look: Look) -> Vec<El> {
     };
     let mine = |i: &&Unfinished| match &i.place {
         Place::Ask(a) => a.block == b.id,
-        Place::Own(id) | Place::Edit(id) => *id == b.id,
+        Place::Own(id) | Place::Edit(id) | Place::AskPart { block: id, .. } => *id == b.id,
         Place::Reply(_) => false,
     };
     let closed = s.kept.items.iter().filter(mine);
