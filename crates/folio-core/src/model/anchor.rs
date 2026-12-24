@@ -109,6 +109,12 @@ impl Anchor {
         self.quote.is_empty() && self.part.is_none()
     }
 
+    /// Nothing is known of what stood around the words: CM's comments and old files keep no
+    /// context. Only at the start of a text can an anchor with none be a whole text.
+    pub(crate) fn is_bare(&self) -> bool {
+        self.prefix.is_empty() && self.suffix.is_empty() && self.start > 0
+    }
+
     fn places(&self, text: &str) -> Vec<Place> {
         let chars: Vec<char> = text.chars().collect();
         let quote: Vec<char> = self.quote.chars().collect();
@@ -140,8 +146,12 @@ impl Anchor {
         self.places(text).into_iter().map(|p| p.start).collect()
     }
 
-    /// The places of the exact quote whose whole context is there on both sides.
+    /// The places of the exact quote whose whole context is there on both sides; none when no
+    /// context is known, as the end of a text would pass for one.
     pub(crate) fn whole_places(&self, text: &str) -> Vec<usize> {
+        if self.is_bare() {
+            return Vec::new();
+        }
         let whole = |p: &Place| p.whole_before && p.whole_after;
         self.places(text).into_iter().filter(whole).map(|p| p.start).collect()
     }

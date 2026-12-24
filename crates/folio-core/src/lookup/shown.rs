@@ -71,8 +71,8 @@ pub(crate) fn shown(src: &str) -> Shown {
 }
 
 impl Shown {
-    /// The source bytes of drawn characters `span`. Markup that stands whole in the span goes
-    /// with it, so the words can be replaced and no mark is left alone.
+    /// The source bytes of drawn characters `span`, which has at least one. Markup that stands
+    /// whole in the span goes with it, so the words can be replaced and no mark is left alone.
     pub fn source(&self, span: &Range<usize>) -> Range<usize> {
         let (mut start, mut end) = (self.chars[span.start].1, self.chars[span.end - 1].2);
         for (inside, whole) in &self.marks {

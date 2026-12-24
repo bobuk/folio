@@ -213,7 +213,7 @@ same file gives the same answer everywhere:
 | `SAME_CONTEXT` | 25 | The same words need this much of their context beside them, or less than this much of it is left in the whole text |
 | `LONG_WORDS`, `LONG_LETTERS` | 3, 12 | A quote with this many words and letters is found in its block with any context |
 | `SURE_LETTERS` | 30 | A shorter quote is refused where its old neighbours stand better in another place |
-| `EDITED_WORDS` | 60 | Changed words agree at least this much with the quote |
+| `EDITED_WORDS` | 60 | Changed words agree at least this much with the quote, also when the ends of paragraphs in it are not counted |
 | `EDITED_CONTEXT` | 75 | And their context this much, on both sides |
 | `MOVED_CONTEXT` | 50 | In another block the context agrees this much, on both sides |
 | `MOVED_LETTERS` | 20 | And the quote with that context has this many letters |
@@ -224,6 +224,8 @@ same file gives the same answer everywhere:
 - `at=` never chooses between two places, and neither does a sign or the edge of a text beside them.
   The same words with the same text around them are `ambiguous`; nothing good enough is `orphaned`.
   folio does not guess: the person says where such a thread belongs.
+- A quote with no `ctx` and an `at=` after the start of its text (an old file, a comment of CM) is found only
+  where the same words are there once, in its own block. Nothing says it stood at the end of a text.
 - Opening a file writes nothing. The next save, of any op, writes the certain places down: the quote, `ctx`
   and `at` as they are now, and the thread's lines under their new block. An uncertain quote stays as it was.
 - A thread that went to another block makes its open suggestions `status=stale` for good. A

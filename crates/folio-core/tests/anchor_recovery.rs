@@ -1,6 +1,8 @@
 //! Finding the words of a thread after an edit (SPEC §2): the corpus against the lookup before
 //! this one, and the limits of every threshold.
 
+#[path = "anchor_recovery/bare.rs"]
+mod bare;
 #[path = "anchor_recovery/corpus.rs"]
 mod corpus;
 #[path = "anchor_recovery/old.rs"]

@@ -71,6 +71,27 @@ fn a_comment_keeps_its_quote_and_waits_for_an_answer() {
     );
 }
 
+/// CM keeps no text around a quote, so nothing tells which of the same words the comment is on.
+#[test]
+fn a_stored_comment_on_repeated_words_does_not_go_to_the_end_of_the_block() {
+    let mut d = written(None);
+    d.apply_person(&PersonOp::Edit {
+        block: "goal".into(),
+        text: "Keep Drafts, show Drafts".into(),
+    })
+    .unwrap();
+    d.apply_person(&PersonOp::Comment {
+        block: "goal".into(),
+        start: 5,
+        end: 11,
+        text: "why?".into(),
+    })
+    .unwrap();
+    let d = CmDraft::from_wire(d.to_wire().unwrap()).unwrap();
+    let found = d.document.find(&d.document.threads[0].anchor);
+    assert_eq!(found, folio_core::Found::Ambiguous { count: 2 });
+}
+
 #[test]
 fn auto_accept_only_when_nobody_had_to_wait() {
     let mut d = written(None);

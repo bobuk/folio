@@ -43,7 +43,7 @@ pub const LONG_LETTERS: usize = 12;
 /// Shorter ones, and long ones up to this many letters, are not found where the words that stood
 /// beside them stand better somewhere else: that place had the same words before.
 pub const SURE_LETTERS: usize = 30;
-/// Changed words must agree this much with the quote.
+/// Changed words must agree this much with the quote, with the ends of paragraphs and without them.
 pub const EDITED_WORDS: usize = 60;
 /// And their context this much on both sides, the edge of a text too.
 pub const EDITED_CONTEXT: usize = 75;

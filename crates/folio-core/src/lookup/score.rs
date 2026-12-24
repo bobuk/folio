@@ -178,7 +178,8 @@ impl<'a> Finder<'a> {
         let before = context_tokens(p, anchor.start == p.chars().count() && !long(p));
         let mut after = context_tokens(s, false);
         let is_break = |t: Option<&Token>| t.is_some_and(|t| t.kind == Kind::Break);
-        if !long(s) && !is_break(after.last()) {
+        // An anchor that knows nothing around its words does not know of an edge either.
+        if !long(s) && !anchor.is_bare() && !is_break(after.last()) {
             after.push(Token::edge(0));
         }
         let mut quote = tokens(&shown(&anchor.quote).chars);
@@ -314,17 +315,40 @@ impl<'a> Finder<'a> {
         if self.quote.is_empty() || !self.shares(words, least) {
             return;
         }
+        let said = no_breaks(&self.quote);
         let mut fits = fits(&self.quote, words);
         fits.sort_by_key(|f| (std::cmp::Reverse(f.agrees), f.span.len(), f.span.start));
         for fit in fits {
-            let span = self.widened(words, &fit);
-            let agrees = agreement(&self.quote, &words[span.clone()]).min(99);
+            let span = self.trimmed(words, self.widened(words, &fit));
+            // The end of a paragraph has no characters, so it alone is no place, and it does not
+            // make up for words that are gone: they agree enough without it too.
+            let place = &words[span.clone()];
+            let agrees = agreement(&self.quote, place)
+                .min(agreement(&said, &no_breaks(place)))
+                .min(99);
+            if agrees < least {
+                continue;
+            }
             let at = words[span.start].at.start..words[span.end - 1].at.end;
             let r = char_range(text, shown.source(&at));
-            if agrees >= least && !out.iter().any(|c| c.overlaps(&r)) {
+            if !out.iter().any(|c| c.overlaps(&r)) {
                 out.push(self.candidate(r, shown, at, agrees));
             }
         }
+    }
+
+    /// `span` with no end of a paragraph at a side where the quote has none: such an end belongs to
+    /// the text around the place.
+    fn trimmed(&self, words: &[Token], span: Range<usize>) -> Range<usize> {
+        let is_break = |t: Option<&Token>| t.is_some_and(|t| t.kind == Kind::Break);
+        let Range { mut start, mut end } = span;
+        while start < end && is_break(words.get(start)) && !is_break(self.quote.first()) {
+            start += 1;
+        }
+        while start < end && is_break(words.get(end - 1)) && !is_break(self.quote.last()) {
+            end -= 1;
+        }
+        start..end
     }
 
     /// Enough of the quote's words are in the text at all: a quick look before the slow one.
@@ -462,6 +486,11 @@ impl<'a> Finder<'a> {
             anew: false,
         }
     }
+}
+
+/// The words and signs of `tokens`.
+fn no_breaks(tokens: &[Token]) -> Vec<Token> {
+    tokens.iter().filter(|t| t.kind != Kind::Break).cloned().collect()
 }
 
 /// A letter of a word that has more than one.
