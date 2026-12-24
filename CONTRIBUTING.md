@@ -48,6 +48,9 @@ maintainer works: send an ordinary pull request.
   ```
 - The test `relay_transport` builds blindrelay's server and installs its npm client, so it needs Node 22 or
   newer with `npm`, and the network the first time.
+- The test `phone` uses the page of `web/` in Chromium and WebKit, and needs Node 24 or newer. It gets the browsers
+  and, on Linux with `apt`, the libraries of WebKit by itself the first time; a browser that does not start fails it
+  ([more](docs/phone.md#working-on-the-page)).
 - A new language for the window is a new table in `crates/folio-ui/src/texts/`.
 
 Contributions are under the [MIT licence](LICENSE), as the project is.

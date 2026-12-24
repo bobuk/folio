@@ -140,6 +140,23 @@ impl Computer {
         let r = self.threads.block_on(s.request("GET", path, None)).unwrap();
         (r.status, r.body)
     }
+
+    /// `phone` has no right any more: it gets a session, which tells it so and ends.
+    pub fn hears_it_is_out(&self, url: &str, phone: &Phone) {
+        let s = self
+            .connect(url, phone)
+            .expect("a device that was away hears that it is out");
+        self.threads.block_on(async {
+            let mut stream = s.subscribe(0).await.ok();
+            // The refusal, or the end of the session when that came first.
+            let list = s.request("GET", "/documents", None).await;
+            assert!(list.is_err() || list.unwrap().status == 404);
+            if let Some(stream) = &mut stream {
+                assert_eq!(stream.recv().await, None, "the stream ends with the session");
+            }
+        });
+        assert!(s.revoked());
+    }
 }
 
 pub fn question(text: &str) -> Kind {

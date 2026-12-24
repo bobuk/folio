@@ -5,7 +5,18 @@
 - Your other devices can open a document: read it, ask, instruct, choose, accept, finish. They reach this computer
   through a [blindrelay](https://github.com/bobuk/blindrelay) service that you name; it passes sealed messages on and
   cannot read them. Off until you turn it on. `folio share address|on|invite|cancel|devices|revoke|off|status|stop`,
-  and the same in the window. Folio comes with no service and no page for the device.
+  and the same in the window. Folio comes with no service.
+- A page for the browser of a phone or another computer ([docs/phone.md](docs/phone.md)): build it from `web/` and
+  serve it yourself. It shows a document with its decisions and discussions, takes choices, own answers, questions
+  and instructions on selected words, replies and Done, with the next decision and Done under the thumb.
+- The page works with no connection: the last state, unfinished input and what you did are kept in the browser and
+  delivered in order later, each act once. A choice or a question that meets changed words waits until you decide
+  again; nothing is aimed anew for you.
+- A browser that lost its access erases its copy, input and queue before it sends anything. A copy that is away
+  cannot be erased until it comes back.
+- `done` of a device can name the decisions the person saw: folio does not finish a document where one of them has
+  changed since. A device that lost its rights while it was away now hears so at its next connection.
+- `cargo run -p folio --example folio_phone -- FOLDER` writes a made-up document to try the page with.
 - An invitation is a QR code or its text, for one device and one document, for five minutes. A device sees only
   the documents it was let in to; `revoke` and `off` end its open sessions at once.
 - While a document is shared one helper process keeps the connection, also with no window. It ends with the last

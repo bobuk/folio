@@ -9,12 +9,13 @@
 //! the parts of one action. Only a plain editor does, since it takes no lock: its edit is merged
 //! as at any write ([`super::merge`]), and never lost.
 
+use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io;
 use std::path::{Path, PathBuf};
 
 use folio_core::markdown::{Include, clean_copy, parse};
-use folio_core::{Document, Op};
+use folio_core::{ContentVersion, Document, Op};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -408,6 +409,14 @@ fn finish(held: &Lock, places: &Places, m: &Manifest, go_on: GoOn, now: i64) -> 
     Ok(receipt.answer)
 }
 
+/// The version of every decision, by the id of its block.
+pub type Decided = BTreeMap<String, ContentVersion>;
+
+pub fn decided(doc: &Document) -> Decided {
+    let all = doc.blocks.iter().filter(|b| b.content.decision().is_some());
+    all.map(|b| (b.id.clone(), b.content_version())).collect()
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Text {
     /// The document has the action, or had it before a later edit by hand.
@@ -434,7 +443,14 @@ fn document(real: &Paths, places: &Places, m: &Manifest) -> Result<Text> {
     }
     let (before, after) = (read(&places.before())?.doc, read(&copies.file)?.doc);
     let disk = fs::read_to_string(&real.file).ok().map(|t| parse(&t));
-    let merged = disk.filter(|d| d.folio && !d.has_errors()).map(|disk| {
+    let disk = disk.filter(|d| d.folio && !d.has_errors());
+    // Nobody finishes a decision that changed at the last moment. There is nothing of theirs to
+    // keep: the document stays open, and they look again.
+    let finishes = after.done() && !before.done();
+    if finishes && disk.as_ref().is_some_and(|d| decided(&d.doc) != decided(&before)) {
+        return Ok(Text::Clash);
+    }
+    let merged = disk.map(|disk| {
         // It does not matter whether the file had the action: what both have is there once.
         let m = merge::merge3(&before, &disk.doc, &after);
         (disk, m)

@@ -950,3 +950,41 @@ action then, not what the document is now.
 
 **Following** is a call that waits for a version other than the one the device has, and brings the whole state. A
 device that was away needs no list of what it missed.
+
+### 10.1. The page
+
+`web/` is a page for the browser of a device: one narrow column with the controls at the bottom, or the text with
+the controls beside it. [docs/phone.md](docs/phone.md) tells the person how to build, serve and use it. It is static files with
+blindrelay's npm client of folio's own revision inside, and it uses the calls of docs/relay.md and no others.
+
+**folio decides.** Readiness, the model, the anchors and the queue of the agent are folio's; the page shows them
+and has no rules of its own beside them. It offers choosing, an own answer, a question, an instruction, a
+reply and Done. The language of the page never goes into a document.
+
+**Kept before it is done.** The last snapshot, unfinished input and the queue of each document are in the
+browser's store, each written and on the disk before the page says so. What could not be kept stays on the screen, is
+told, and is not sent.
+
+- An act has an id and its words for good from its first sending, and is written down as sent before it leaves.
+- It goes out of the queue only when folio's answer is written down. No answer, 408, 429 and 5xx are no answer to it.
+- One queue for a document, whatever the number of tabs; one tab sends, in the order of the person.
+- After every connection the rights come first, then the lost answers, the state of now, then the rest.
+
+**Nothing lands on words the person did not see.** `base` is never made newer for them:
+
+- A choice or an own answer on a decision that has another version waits, with the decision of now and the saved
+  answer both on the page. A new choice is a new act. Only their own earlier act may have changed the version.
+- Words of a question are followed by the rule of folio's own lookup (§2). A place that is not certain waits
+  for words selected anew; it never becomes the whole block.
+- What comes later in the queue waits behind it and stays.
+
+**Done** goes when all before it is answered and nothing waits. It names the versions of all decisions the person saw
+(`done.decisions`); folio compares them under the document's lock and once more with an edit by hand that
+came in between, and leaves the document open when one is another. Without the field Done is as before.
+
+**A right that is gone** takes the document, its input and its queue out of the store before anything is sent; with the
+last right of a computer the browser's key for it goes too. A line that is lost is no lost right: a device that was
+revoked gets a session that says so. A copy with no connection cannot be erased from afar, and the page says it.
+
+**A document is text.** No HTML of it is made, nothing is loaded for it, only links to the web can be pressed.
+Whoever serves the page is trusted with everything the person can read there.

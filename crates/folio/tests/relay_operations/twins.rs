@@ -333,14 +333,14 @@ pub fn a_choice_confirmed() {
     t.same(&w);
 }
 
-fn write(w: &mut Win, block: &'static str, writes: Writes, text: &'static str) {
+pub fn write(w: &mut Win, block: &'static str, writes: Writes, text: &'static str) {
     w.rt.update(move |s, tx| {
         assert!(s.open_editor(block, writes, tx));
         *s.editor_field() = TextEdit::new(text);
     });
 }
 
-fn save(w: &mut Win) {
+pub fn save(w: &mut Win) {
     w.rt.update(|s, _| s.save_editor());
     w.rest();
 }

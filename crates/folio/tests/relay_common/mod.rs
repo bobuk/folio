@@ -199,12 +199,17 @@ impl Desk {
     /// Starts a service and the helper as a task, and waits until they are connected.
     pub fn online(&self) -> Online {
         let (url, service) = self.block_on(spawn_local(Limits::default())).unwrap();
-        self.share.set_address(&url, self.now()).unwrap();
+        let task = self.online_at(&url);
+        Online { url, service, task }
+    }
+
+    /// The same with a service that runs already.
+    pub fn online_at(&self, url: &str) -> tokio::task::JoinHandle<folio::host::Result<()>> {
+        self.share.set_address(url, self.now()).unwrap();
         let duty = Duty::taken(&self.share).unwrap();
         let task = self.threads.spawn(helper::serve(self.relay.clone(), duty));
-        let online = Online { url, service, task };
         self.linked(Link::Connected);
-        online
+        task
     }
 
     /// Waits until the helper says so of its connection.

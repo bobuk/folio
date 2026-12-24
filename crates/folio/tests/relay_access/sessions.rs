@@ -2,6 +2,7 @@
 
 use blindrelay::daemon::Handler;
 use blindrelay::device::DeviceSession;
+use blindrelay::devices::DeviceStore;
 use blindrelay::envelope::ApiEvent;
 use folio::host::DocFile;
 use serde_json::json;
@@ -83,7 +84,8 @@ pub fn a_live_session_ends_with_its_right() {
         assert_eq!(stream.recv().await, None, "the stream ends with the session");
     });
     assert!(first.ended() && first.revoked(), "the device hears why");
-    assert!(d.connect(&on, &one).is_err(), "and gets no new session");
+    hears_it_is_out(&d, &on, &one);
+    assert!(d.connect(&on, &Phone::new()).is_err(), "a stranger gets no session");
     assert!(!second.ended());
     assert!(list(&d, &second).contains("apple"));
 }
@@ -112,6 +114,34 @@ fn is_out(d: &Desk, (session, mut stream): Live) {
     assert!(session.ended() && session.revoked());
 }
 
+/// One that was away gets a session, in which every call is refused and which says why it ends.
+fn hears_it_is_out(d: &Desk, on: &Online, phone: &Phone) {
+    let session = d.connect(on, phone).expect("it hears that it is out");
+    d.block_on(async {
+        let stream = session.subscribe(0).await;
+        // Either the refusal, or the end of the session came first.
+        let heard = session.request("GET", "/documents", None).await;
+        assert!(heard.is_err() || heard.unwrap().status == 404);
+        if let Ok(mut stream) = stream {
+            let end = tokio::time::timeout(LONG, stream.recv()).await;
+            assert_eq!(end.expect("the stream ends"), None);
+        }
+    });
+    assert!(session.ended() && session.revoked());
+}
+
+/// It would keep the helper by coming again and again.
+pub fn with_nothing_shared_nobody_comes_in() {
+    let d = desk();
+    let (a, _) = d.shared("a.md", "apple");
+    let (b, _) = d.shared("b.md", "berry");
+    let phone = d.device(&a);
+    d.share.disable(&a, NOW).unwrap();
+    assert!(d.relay.active(&phone.info().key).unwrap().revoked);
+    d.share.disable(&b, NOW).unwrap();
+    assert!(d.relay.active(&phone.info().key).is_none());
+}
+
 pub fn a_right_taken_right_after_the_pairing() {
     let d = desk();
     let (a, _) = d.shared("a.md", "apple");
@@ -122,7 +152,7 @@ pub fn a_right_taken_right_after_the_pairing() {
         let live = comes_in(&d, &on, &phone, &a);
         d.share.revoke(&phone.id(), NOW).unwrap().unwrap();
         is_out(&d, live);
-        assert!(d.connect(&on, &phone).is_err());
+        hears_it_is_out(&d, &on, &phone);
 
         let (b, _) = d.shared("b.md", "berry");
         let live = comes_in(&d, &on, &Phone::new(), &b);

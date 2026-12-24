@@ -21,7 +21,8 @@ device. The commands are in [commands.md](commands.md#documents-on-your-other-de
 ## What you need
 
 Sharing is off until you turn it on. It needs the address of a blindrelay service; folio comes with
-none and runs none. A page for the device comes from the same service or from anywhere else.
+none and runs none. The device needs a page or an app: folio has [a page](phone.md) that you build and
+serve yourself, from the same service or from anywhere else.
 
 Folio is built and tested with one revision of blindrelay, for its Rust library, its server and its
 npm client: `388b4d51cfd17c7e0e28437bbd7e51f2c1a15c58`.
@@ -34,7 +35,8 @@ Install the server of that revision once:
 cargo install --locked --git https://github.com/bobuk/blindrelay --rev 388b4d51cfd17c7e0e28437bbd7e51f2c1a15c58 blindrelay-server
 ```
 
-Then one command is the service and the web server of a page. `page` is a folder with an `index.html`:
+Then one command is the service and the web server of a page. `page` is a folder with an `index.html`
+([building folio's own page](phone.md#building-it)):
 
 ```sh
 blindrelay --listen 127.0.0.1:7373 --app 127.0.0.1=page
@@ -238,7 +240,14 @@ person's: there is no field for an author, and an unknown field or an unknown `d
 | `accept` | `suggestion`, `base` | Takes a suggestion of the agent |
 | `reject` | `suggestion` | Declines it |
 | `close`, `reopen_thread` | `thread` | Closes a thread, opens it again |
-| `done`, `reopen` | none | Finishes the document, opens it again |
+| `done` | `decisions`? | Finishes the document |
+| `reopen` | none | Opens it again |
+
+`decisions` of `done` are the versions of *all* decisions as the person saw them, `{"store": "a1b2c3d4"}`, from
+`versions` of the snapshot. With it folio finishes only a document that has exactly these: a decision that
+changed or came is `409 stale`, one that went `404 no_block`, and one that somebody changes in the file at that very
+moment `409 clash`; the document stays open. Send it when the person may have decided some time ago. Without it `done`
+asks for the readiness only.
 
 `kind` is `question` (when it is not given) or `instruction`. `base` is the version the person saw. A
 range is `{"start", "end"}` in characters. `words` of `ask_part` are `{"part", "option"?, "seen", "range"}`:
@@ -281,13 +290,16 @@ The body is `{"rule", "message"}`; `rule` is for the program, `message` for a lo
 | 429 | `busy` | More than 16 calls of this device run at once |
 | 503 | `unreadable`, `failed` | It cannot be done now. Send the same id again later |
 
-A device that was revoked or is not let in cannot open a session, or its session ends (`revoked` in the
-client). Any status 0 or a closed session means the computer is not there: folio did not hear the call,
-or its answer was lost. Connect again, then send the same action again.
+A device that lost all its rights hears it: its session ends (`revoked` in the client), and when it was away, it gets
+one session at its next `connect`, where every call is `404 no_document`, and which ends the same way. So `404
+no_document` to `GET /documents` means that nothing is left to it. The end can come before the answer. A device that
+nobody let in cannot open a session, and nobody can while nothing is shared. Any status 0 or a closed session means
+the computer is not there: folio did not hear the call, or its answer was lost. Connect again, then send the same
+action again.
 
 ### Connecting again
 
-1. `connect` with the kept key.
+1. `connect` with the kept key, then `GET /documents`: what this device may open now. Forget what is not in it.
 2. For each action with no answer: send it again with its id, or ask
    `GET /documents/{id}/actions/{action}`. The answer is the saved one, as it was *then*.
 3. `GET /documents/{id}` for the document as it is *now*. A saved answer never has the document in it.

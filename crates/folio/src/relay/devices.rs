@@ -23,13 +23,19 @@ fn info(d: &Device) -> Option<DeviceInfo> {
 }
 
 impl Relay {
+    /// The device with this key, also when its rights are gone: then it is marked as revoked. With
+    /// nothing shared nobody new comes in, or one that comes again and again would keep the helper.
     fn known(&self, key: &[u8; 32]) -> Option<DeviceInfo> {
-        self.share().active(key).ok().flatten().as_ref().and_then(info)
+        let state = self.share().state().ok().filter(|s| !s.documents.is_empty())?;
+        state.device(key).and_then(info)
     }
 }
 
 /// Every error of the file means no: a device is let in only when the file says so.
 impl DeviceStore for Relay {
+    /// A device that lost its rights gets a session too, marked as revoked: every call of it is
+    /// refused, and the helper ends it. Without one the library hangs up with no word, and a device
+    /// that was away could not tell that from a bad line. A key nobody let in gets nothing.
     fn active(&self, key: &[u8; 32]) -> Option<DeviceInfo> {
         let mut inside = lock(&self.inner.inside);
         let known = self.known(key)?;

@@ -29,6 +29,9 @@ you change first.
   default); `commands/` the
   CLI; `agent.rs` the agent skill (`skills/folio/SKILL.md` at the root, built in) and where
   `folio agent install` puts it.
+- `web/`: the page for a browser of a device (docs/phone.md): TypeScript and no framework, built by
+  `web/scripts/build.mjs`. `queue.ts` has the rules of what waits (pure), `store.ts` what the browser keeps, `sync.ts` the
+  delivery. Its unit tests are in `web/tests`; the whole way in real browsers is `crates/folio/tests/phone.rs`.
 - `docs/`: the format, the commands, the README's pictures (CONTRIBUTING.md says how to make
   them). RELEASING.md: how a release is made.
 

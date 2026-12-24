@@ -22,10 +22,10 @@ pub fn the_last_document() {
         std::thread::yield_now();
     }
     assert!(!names(c.at.home().state()).iter().any(|n| n.ends_with("helper.json")));
-    // On again there is a new one, and the old device is a stranger to it.
+    // On again there is a new one, and the old device has no right there.
     c.ok(&["on", "a.md"]);
     assert_ne!(c.linked(Link::Connected).pid, pid);
-    assert!(c.connect(&url, &phone).is_err());
+    c.hears_it_is_out(&url, &phone);
 }
 
 pub fn stop() {
@@ -55,7 +55,7 @@ pub fn stop() {
     c.ok(&["stop"]);
     c.ok(&["on", "a.md"]);
     assert_ne!(c.linked(Link::Connected).pid, pid);
-    assert!(c.connect(&url, &phone).is_err());
+    c.hears_it_is_out(&url, &phone);
     let code = open.split('"').find(|p| p.starts_with("folio1:")).unwrap().to_string();
     let late = crate::relay_common::Phone::new();
     let pair = blindrelay::device::pair("folio1", &code, &late.keys, "late", "phone");
@@ -121,7 +121,7 @@ pub fn revoked_by_command() {
     );
     assert_eq!(c.threads.block_on(stream.recv()), None);
     assert!(first.revoked());
-    assert!(c.connect(&url, &one).is_err());
+    c.hears_it_is_out(&url, &one);
     assert_eq!(c.get(&second, "/documents").0, 200);
     host::apply(&doc, folio_core::Op::person(question("still here?")), host::now()).unwrap();
     assert!(c.share.followed(now, PATIENCE).unwrap());

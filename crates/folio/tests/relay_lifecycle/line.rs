@@ -74,8 +74,8 @@ pub fn another_service() {
     let phone = c.phone("a.md");
     let open = c.ok(&["invite", "a.md", "--json"]);
     let (other, second) = c.service();
-    c.ok(&["address", &other]);
     let me = first.daemon_ids();
+    c.ok(&["address", &other]);
     while second.daemon_ids().is_empty() || !first.daemon_ids().is_empty() {
         std::thread::yield_now();
     }

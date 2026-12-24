@@ -112,6 +112,7 @@ refused rather than misplaced.
 
 - [Commands](docs/commands.md) and exit codes
 - [Your documents on another device](docs/relay.md), and what the service in between can see
+- [The page for a phone](docs/phone.md): how to build, serve and use it
 - [The file format](docs/format.md), and [an example](docs/example.md)
 - [The agent's skill](skills/folio/SKILL.md)
 - [The design](SPEC.md)

@@ -150,7 +150,8 @@ impl State {
         self.documents.iter().find(|d| d.path == **doc)
     }
 
-    fn device(&self, key: &[u8; 32]) -> Option<&Device> {
+    /// The device with this key, also when it may open nothing any more.
+    pub(crate) fn device(&self, key: &[u8; 32]) -> Option<&Device> {
         let key = hex(key);
         self.devices.iter().find(|d| d.key == key)
     }

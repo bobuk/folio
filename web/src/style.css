@@ -1,0 +1,163 @@
+/* The colours are those of folio's own theme (crates/folio-look/themes/cm.toml). */
+:root {
+  color-scheme: light dark;
+  --bg: #f5f4ef;
+  --card: #fdfcf9;
+  --fg: #1d2423;
+  --soft: #59605b;
+  --line: #d9d7ce;
+  --accent: #0b6a63;
+  --on-accent: #ffffff;
+  --holds: #a83e17;
+  --holds-bg: #fbe9e1;
+  --mine: #e2efec;
+  --mark: #cfe8e4;
+  --touch: 48px;
+  --bar: 96px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #121716;
+    --card: #1a201f;
+    --fg: #e9eeeb;
+    --soft: #a6b0ac;
+    --line: #333c39;
+    --accent: #3fc0b2;
+    --on-accent: #08110f;
+    --holds: #ff9a70;
+    --holds-bg: #33211a;
+    --mine: #1c302d;
+    --mark: #24504a;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+/* The page keeps the reading place itself, the same in every browser. */
+html { overflow-anchor: none; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scroll-padding: 16px 0 calc(var(--bar) + 16px); }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font: 17px/1.5 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  overflow-wrap: anywhere;
+}
+button, textarea, input { font: inherit; color: inherit; }
+button, .button {
+  min-height: var(--touch);
+  min-width: var(--touch);
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+button.main, .button.main { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+button.quiet { background: transparent; border-color: transparent; color: var(--accent); padding-inline: 8px; }
+button:disabled { opacity: .5; cursor: default; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+textarea, input[type=text] {
+  display: block;
+  width: 100%;
+  min-height: var(--touch);
+  padding: 10px 12px;
+  border: 1px solid var(--soft);
+  border-radius: 10px;
+  background: var(--card);
+}
+textarea { min-height: 96px; resize: vertical; }
+h1 { font-size: 1.6rem; line-height: 1.25; margin: 8px 0 12px; }
+h2 { font-size: 1.25rem; line-height: 1.3; margin: 0 0 8px; }
+h3, h4, h5, h6 { font-size: 1.05rem; margin: 16px 0 4px; }
+p { margin: 0 0 12px; }
+ul, ol { margin: 0 0 12px; padding-left: 26px; }
+a { color: var(--accent); }
+code, pre { font: .92em/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+code { background: color-mix(in srgb, var(--fg) 8%, transparent); border-radius: 4px; padding: 0 3px; }
+pre { margin: 0 0 12px; padding: 12px; overflow-x: auto; background: color-mix(in srgb, var(--fg) 6%, transparent); border-radius: 10px; overflow-wrap: normal; }
+pre code { background: none; padding: 0; }
+blockquote { margin: 0 0 12px; padding-left: 14px; border-left: 3px solid var(--line); }
+hr { border: 0; border-top: 1px solid var(--line); }
+.wide { overflow-x: auto; margin-bottom: 12px; }
+table { border-collapse: collapse; overflow-wrap: normal; }
+th, td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; vertical-align: top; }
+.task { list-style: none; margin-left: -22px; }
+.box::before { content: attr(data-mark) ' '; }
+.image { border: 1px dashed var(--line); border-radius: 6px; padding: 2px 8px; color: var(--soft); }
+
+.page { max-width: 1080px; margin: 0 auto; padding: 12px max(16px, env(safe-area-inset-right)) 24px max(16px, env(safe-area-inset-left)); }
+.page.simple { max-width: 640px; }
+.stack > * { margin: 0 0 14px; }
+.soft { color: var(--soft); }
+.small { font-size: .88rem; }
+.notice { padding: 10px 14px; border-radius: 10px; background: var(--mine); }
+.notice.bad, .held { background: var(--holds-bg); border-left: 4px solid var(--holds); }
+.list { list-style: none; margin: 0; padding: 0; }
+.list button { width: 100%; text-align: left; margin-bottom: 10px; padding: 12px 16px; }
+.list strong { display: block; }
+
+.tldr { margin: 0 0 20px; padding: 12px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+.tldr p { margin: 0 0 6px; }
+.tldr p:last-child { margin: 0; }
+.block { margin: 0 0 28px; scroll-margin-top: 16px; }
+.block.decision { padding: 14px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
+.block.waits { border-color: var(--holds); border-width: 2px; }
+.badge { display: inline-block; font-size: .82rem; color: var(--soft); margin: 0 8px 6px 0; }
+.badge.hot { color: var(--holds); font-weight: 600; }
+.badge.mine { color: var(--accent); font-weight: 600; }
+.option { display: grid; grid-template-columns: var(--touch) 1fr; gap: 4px 10px; align-items: start; padding: 6px 0; border-top: 1px solid var(--line); }
+.option > .choose { padding: 0; width: var(--touch); height: var(--touch); border-radius: 50%; display: grid; place-items: center; border-color: transparent; background: transparent; }
+.choose::before { content: ''; width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--soft); }
+.choose[aria-checked=true]::before { border: 8px solid var(--accent); }
+.option .words { padding-top: 11px; }
+.option .words > div { display: inline; }
+.option .words p:last-child { margin-bottom: 4px; }
+.option .words .text > p:first-child { display: inline; }
+/* The signs stand after the last word, on its line. */
+.option .words > .sign { display: inline; margin-left: 8px; }
+.option .words > .sign .badge { margin-bottom: 0; }
+.label { font-weight: 700; margin-right: 8px; }
+.own { border-top: 1px solid var(--line); padding: 10px 0; }
+.reason { border-top: 1px solid var(--line); padding-top: 10px; color: var(--soft); }
+.threads { margin-top: 10px; }
+.thread { margin: 0 0 12px; padding: 10px 14px; border-left: 3px solid var(--accent); background: var(--mine); border-radius: 0 12px 12px 0; }
+.thread.closed { opacity: .75; }
+.quote { color: var(--soft); font-style: italic; margin: 0 0 8px; }
+.message { margin: 0 0 8px; }
+.message .who { font-size: .82rem; color: var(--soft); }
+.message .who b { color: var(--fg); }
+.message p { margin-bottom: 4px; }
+.report { margin: 4px 0 0; padding-left: 10px; border-left: 2px solid var(--line); }
+.field { margin: 10px 0; padding: 12px; background: var(--card); border: 1px solid var(--accent); border-radius: 12px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+.kinds { display: inline-flex; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.kinds button { border: 0; border-radius: 0; }
+.kinds button[aria-pressed=true] { background: var(--accent); color: var(--on-accent); }
+.held { margin: 10px 0; padding: 12px 14px; border-radius: 0 12px 12px 0; }
+.said { white-space: pre-wrap; font-weight: 600; margin: 6px 0; }
+
+.bar { position: fixed; inset: auto 0 0; z-index: 5; background: var(--card); border-top: 1px solid var(--line); padding: 8px max(12px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+.bar .why { font-size: .88rem; color: var(--soft); margin: 0 4px 6px; max-height: 5.4em; overflow-y: auto; }
+.bar .why ul, .bar .why li { display: inline; margin: 0; padding: 0; }
+.bar .why li + li::before { content: ' · '; }
+.bar .buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.bar .buttons > .full { grid-column: 1 / -1; }
+.bar button { width: 100%; }
+.reading { padding-bottom: calc(var(--bar) + 24px); }
+::highlight(folio-quote) { background-color: var(--mark); }
+::highlight(folio-picked) { background-color: var(--accent); color: var(--on-accent); }
+
+@media (min-width: 900px) {
+  .page.document { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 32px; }
+  .reading { padding-bottom: 60vh; }
+  .bar { position: sticky; top: 16px; bottom: auto; align-self: start; border: 1px solid var(--line); border-radius: 14px; padding: 14px; }
+  .bar .why { max-height: 40vh; }
+  .bar .why ul { display: block; padding-left: 18px; }
+  .bar .why li { display: list-item; }
+  .bar .why li + li::before { content: none; }
+  .bar .buttons { grid-template-columns: 1fr; }
+  html { scroll-padding: 16px 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html { scroll-behavior: auto; }
+}

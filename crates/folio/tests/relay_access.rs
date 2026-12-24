@@ -65,6 +65,10 @@ fn invitation_and_device_permissions_are_document_scoped() {
             sessions::let_in_again_and_revoked_at_once,
         ),
         (
+            "with nothing shared nobody comes in",
+            sessions::with_nothing_shared_nobody_comes_in,
+        ),
+        (
             "a document of many devices ends all their sessions",
             sessions::a_document_of_many_devices,
         ),

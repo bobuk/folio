@@ -213,13 +213,17 @@ pub fn one_revision() {
     let source = locked["source"].as_str().unwrap();
     assert!(source.ends_with(&format!("?rev={rev}#{rev}")), "{source}");
 
-    let json = |f: &str| -> Value { serde_json::from_slice(&std::fs::read(client().join(f)).unwrap()).unwrap() };
-    let wanted = format!("github:bobuk/blindrelay#{rev}");
-    assert_eq!(json("package.json")["dependencies"]["blindrelay"], wanted);
-    let lock = json("package-lock.json");
-    assert_eq!(lock["packages"][""]["dependencies"]["blindrelay"], wanted);
-    let from = format!("git+https://github.com/bobuk/blindrelay.git#{rev}");
-    assert_eq!(lock["packages"]["node_modules/blindrelay"]["resolved"], from);
+    // The page of these tests, and the one people build.
+    let page = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web");
+    for at in [client(), page] {
+        let json = |f: &str| -> Value { serde_json::from_slice(&std::fs::read(at.join(f)).unwrap()).unwrap() };
+        let wanted = format!("github:bobuk/blindrelay#{rev}");
+        assert_eq!(json("package.json")["dependencies"]["blindrelay"], wanted);
+        let lock = json("package-lock.json");
+        assert_eq!(lock["packages"][""]["dependencies"]["blindrelay"], wanted);
+        let from = format!("git+https://github.com/bobuk/blindrelay.git#{rev}");
+        assert_eq!(lock["packages"]["node_modules/blindrelay"]["resolved"], from);
+    }
 
     let install = &commands("cargo install")[0];
     let after = |flag: &str| install.iter().skip_while(|w| **w != flag).nth(1).copied();

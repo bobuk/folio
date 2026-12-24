@@ -5,12 +5,12 @@
 use std::cell::Cell;
 
 use folio_core::{CharRange, ContentVersion, Document, Error, Kind, MessageId, MessageKind, Op, PartRange};
-use folio_core::{SuggestionId, ThreadId};
+use folio_core::{SuggestionId, Thing, ThreadId};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::Relay;
-use crate::host::actions::{self, Asked, Doing, Done};
+use crate::host::actions::{self, Asked, Decided, Doing, Done, decided};
 use crate::host::share::hex;
 use crate::host::{Applied, HostError, Result};
 
@@ -99,6 +99,26 @@ impl Reply {
     }
 }
 
+/// Refuses when the decisions of `doc` are not those of `seen`: one changed, came or went.
+fn same_decisions(doc: &Document, seen: &Decided) -> Result<()> {
+    let now = decided(doc);
+    let new = now.iter().find(|(id, v)| seen.get(*id) != Some(*v));
+    if let Some((id, v)) = new {
+        return Err(HostError::Core(Error::Stale {
+            what: Thing::Block,
+            id: id.clone(),
+            current: v.to_string(),
+        }));
+    }
+    match seen.keys().find(|id| !now.contains_key(*id)) {
+        Some(gone) => Err(HostError::Core(Error::NotFound {
+            what: Thing::Block,
+            id: gone.clone(),
+        })),
+        None => Ok(()),
+    }
+}
+
 /// Everything a device may do. An op the window does not have, or that only an agent does, is not
 /// here and has no way in.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -161,7 +181,12 @@ pub enum Act {
     ReopenThread {
         thread: ThreadId,
     },
-    Done {},
+    /// `decisions`: the version of every decision as the person saw them. With it the document is
+    /// finished only when they are the decisions it has now.
+    Done {
+        #[serde(default)]
+        decisions: Option<Decided>,
+    },
     Reopen {},
 }
 
@@ -214,7 +239,7 @@ impl Act {
                     && b.content_version() != base
                 {
                     return Err(HostError::Core(Error::Stale {
-                        what: folio_core::Thing::Block,
+                        what: Thing::Block,
                         id: block,
                         current: b.content_version().to_string(),
                     }));
@@ -271,7 +296,14 @@ impl Act {
             Act::Reject { suggestion } => Kind::Reject { suggestion },
             Act::Close { thread } => Kind::CloseThread { thread },
             Act::ReopenThread { thread } => Kind::ReopenThread { thread },
-            Act::Done {} => Kind::Done { at: now },
+            Act::Done { decisions } => {
+                if let Some(seen) = &decisions
+                    && !doc.done()
+                {
+                    same_decisions(doc, seen)?;
+                }
+                Kind::Done { at: now }
+            }
             Act::Reopen {} => Kind::Reopen,
         };
         Ok(Some(Op::person(kind)))
@@ -427,20 +459,20 @@ mod tests {
 
     #[test]
     fn a_refusal_names_no_file_of_the_computer() {
-        let path = std::path::PathBuf::from("/home/ann/secret/plan.md");
+        let path = std::path::PathBuf::from("/work/ann/secret/plan.md");
         for e in [
             HostError::Missing(path.clone()),
             HostError::NotFolio(path.clone()),
             HostError::Check(path.clone(), Vec::new()),
-            HostError::Refused("a text with /home/ann/secret".into()),
-            HostError::Unknown("a text with /home/ann/secret".into()),
+            HostError::Refused("a text with /work/ann/secret".into()),
+            HostError::Unknown("a text with /work/ann/secret".into()),
             HostError::Clash {
                 what: "p1".into(),
                 kept: path,
             },
         ] {
             let said = Reply::error(&e).body.to_string();
-            assert!(!said.contains("/home") && !said.contains("secret"), "{e:?}: {said}");
+            assert!(!said.contains("/work") && !said.contains("secret"), "{e:?}: {said}");
         }
     }
 }
