@@ -2,21 +2,24 @@
 //! now, its suggestions as a diff with «Принять» and «Отклонить», and a reply field. A closed
 //! thread is folded to one line.
 
-use folio_core::{Author, Kind, MessageId, Suggestion, SuggestionStatus, Thread, ThreadId};
+use folio_core::{Author, Kind, Message, MessageId, Suggestion, SuggestionStatus, Thread, ThreadId};
 use rune::{El, Key, Span, col, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Markdown, MarkdownStyle};
 
 use crate::instructions;
 use crate::look::{Look, field};
+use crate::navigation::place;
+use crate::search::{self, Field};
 use crate::status::{self, Live};
 use crate::suggest::{self, Gate, Piece};
+use crate::texts::{self, Lang};
 use crate::unfinished::{self, Place};
 use crate::win::Window;
 
 pub fn thread(s: &Window, t: &Thread, look: Look) -> El {
     let k = look.k;
     if t.closed() && !s.unfolded.contains(&t.id) {
-        return folded(s, t, look);
+        return place(s, folded(s, t, look), look);
     }
     let fresh = s.fresh(t);
     let (ty, space) = (&look.page.text, &look.page.space);
@@ -33,20 +36,16 @@ pub fn thread(s: &Window, t: &Thread, look: Look) -> El {
     c = c.child(text(quote).font(ty.note).color(k.c.text_muted).wrap());
     let inherited: Vec<&MessageId> = t.inherited().map(|m| &m.id).collect();
     for m in &t.messages {
-        let who = match m.author {
-            Author::Person => "you",
-            Author::Agent => "agent",
-            Author::Daemon => "daemon",
-        };
-        let words = message(format!("msg-{}", m.id), &look.tr(who), &m.text, look);
+        let marks = search::marks(s, &Field::Message(m.id.clone()));
+        let words = message(format!("msg-{}", m.id), who(m, look.lang), &m.text, marks, look);
         c = c.child(if s.instructions() && m.author == Author::Person {
             instructions::sent(s, m, inherited.contains(&&m.id), words, look)
         } else {
-            words
+            place(s, words, look)
         });
     }
     for sg in &t.suggestions {
-        c = c.child(suggestion(s, t, sg, look));
+        c = c.child(place(s, suggestion(s, t, sg, look), look));
     }
     if let Some(l) = status::live(t, &s.snap.agent, s.opened, s.now) {
         let color = if l == Live::NotListening {
@@ -57,7 +56,26 @@ pub fn thread(s: &Window, t: &Thread, look: Look) -> El {
         let words = live_words(l, "answering", look);
         c = c.child(text(words).font(ty.note).color(color).key(format!("live-{}", t.id)));
     }
-    c.child(reply(s, t, look))
+    place(s, c.child(reply(s, t, look)), look)
+}
+
+/// The Markdown a message is drawn from, and how many of its first bytes are the name: CM's
+/// thread line, «Кто: слова». Before several paragraphs (a list, code) the name stands above.
+pub(crate) fn drawn(who: &str, words: &str) -> (String, usize) {
+    let words = words.trim();
+    if words.contains('\n') || words.starts_with(['-', '*', '#', '>', '`', '|', '+']) {
+        return (words.to_owned(), 0);
+    }
+    (format!("{who}: {words}"), who.len() + 2)
+}
+
+pub(crate) fn who(m: &Message, lang: Lang) -> &'static str {
+    let key = match m.author {
+        Author::Person => "you",
+        Author::Agent => "agent",
+        Author::Daemon => "daemon",
+    };
+    texts::t(lang, key)
 }
 
 /// What the agent does about a message; `busy` is the key of the words when it works on it.
@@ -70,29 +88,24 @@ pub fn live_words(l: Live, busy: &str, look: Look) -> String {
     }
 }
 
-/// A message as CM's thread line, «Кто: слова» (Markdown); one of several paragraphs (a list,
-/// code) puts the name above its words.
-pub fn message(key: String, who: &str, words: &str, look: Look) -> El {
+/// A message as CM's thread line, «Кто: слова» (Markdown), with the `marks` of the search.
+pub fn message(key: String, who: &str, words: &str, marks: search::Marks, look: Look) -> El {
     let k = look.k;
-    let words = words.trim();
     let style = MarkdownStyle::from_kit(k)
         .body_font(look.page.text.small)
         .text(k.c.text_base);
-    let plain = !words.contains('\n') && !words.starts_with(['-', '*', '#', '>', '`', '|', '+']);
-    let md = |t: String| {
-        crate::links::wire(Markdown::new(t).style(style.clone()), look.accent)
-            .build(k)
-            .w_full()
-    };
-    if plain {
-        return md(format!("{who}: {words}")).key(key);
+    let (words, name) = drawn(who, words);
+    let md = Markdown::new(words).style(style).highlights(marks);
+    let md = crate::links::wire(md, look.accent).build(k).w_full();
+    if name > 0 {
+        return md.key(key);
     }
     col()
         .key(key)
         .w_full()
         .gap(look.page.space.tight)
         .child(text(format!("{who}:")).font(look.page.text.small).color(k.c.text_base))
-        .child(md(words.to_owned()))
+        .child(md)
 }
 
 fn folded(s: &Window, t: &Thread, look: Look) -> El {
@@ -137,13 +150,15 @@ fn suggestion(s: &Window, t: &Thread, sg: &Suggestion, look: Look) -> El {
         .iter()
         .filter(|(_, p)| *p == Piece::Gone)
         .map(|(r, _)| (r.start, r.end, None));
+    let hits = s.hits_in(&Field::Suggestion(sg.id.clone())).into_iter();
+    let hits = hits.map(|(at, on)| (at.into_iter().flat_map(|r| suggest::in_line(&pieces, r)).collect(), on));
     let (ty, space) = (&look.page.text, &look.page.space);
     let c = look
         .page
         .suggestion
         .on(col().key(format!("suggestion-{}", sg.id)).w_full().gap(space.block))
         .child(text(look.tr("suggestion")).font(ty.note_strong).color(k.c.text_strong))
-        .child(
+        .child(search::paint_at(
             text(line)
                 .font(ty.small)
                 .color(k.c.text_base)
@@ -151,7 +166,9 @@ fn suggestion(s: &Window, t: &Thread, sg: &Suggestion, look: Look) -> El {
                 .spans(spans)
                 .strikes(strikes)
                 .key(format!("diff-{}", sg.id)),
-        );
+            hits.collect(),
+            k,
+        ));
     let gate = suggest::gate(doc, t, sg);
     if let Gate::Decided(status) = gate {
         let key = match status {

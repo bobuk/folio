@@ -11,7 +11,9 @@ use rune::{El, KeyEvent, col, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize};
 
 use crate::look::Look;
+use crate::search::{self, Field};
 use crate::status;
+use crate::texts::{self, Lang};
 use crate::threads;
 use crate::win::Window;
 
@@ -163,7 +165,7 @@ pub fn sent(s: &Window, m: &Message, inherited: bool, words: El, look: Look) -> 
         .child(words)
         .child(line);
     for (i, a) in m.activations.iter().enumerate() {
-        c = c.children(report(m, i + 1, a, look));
+        c = c.children(report(s, m, i + 1, a, look));
     }
     if done {
         return c;
@@ -204,22 +206,27 @@ fn state_key(state: InstructionState) -> &'static str {
     }
 }
 
-/// What the agent reported on activation `n`; an earlier one says its number and how it ended.
-fn report(m: &Message, n: usize, a: &Activation, look: Look) -> Option<El> {
-    let earlier = n < m.activations.len();
-    let mut who = a.report.as_ref().map(|r| {
-        look.tr(match r.outcome {
-            ReportOutcome::Completed => "report_completed",
-            ReportOutcome::NotPerformed => "report_not_performed",
-        })
+/// How activation `n` ended; an earlier one says its number too.
+pub(crate) fn report_name(m: &Message, n: usize, lang: Lang) -> Option<String> {
+    let ended = m.activations.get(n - 1)?.report.as_ref().map(|r| match r.outcome {
+        ReportOutcome::Completed => "report_completed",
+        ReportOutcome::NotPerformed => "report_not_performed",
     });
-    if earlier {
-        let ended = who.unwrap_or_else(|| look.tr("state_withdrawn"));
-        who = Some(look.tf("earlier", &[("n", &n.to_string()), ("what", &ended)]));
+    if n < m.activations.len() {
+        let what = texts::t(lang, ended.unwrap_or("state_withdrawn"));
+        return Some(texts::tf(lang, "earlier", &[("n", &n.to_string()), ("what", what)]));
     }
-    let (key, who) = (format!("report-{}-{n}", m.id), who?);
+    ended.map(|key| texts::t(lang, key).to_owned())
+}
+
+/// What the agent reported on activation `n`.
+fn report(s: &Window, m: &Message, n: usize, a: &Activation, look: Look) -> Option<El> {
+    let (key, who) = (format!("report-{}-{n}", m.id), report_name(m, n, look.lang)?);
     Some(match &a.report {
-        Some(r) => threads::message(key, &who, &r.text, look),
+        Some(r) => {
+            let marks = search::marks(s, &Field::Report(m.id.clone(), n));
+            threads::message(key, &who, &r.text, marks, look)
+        }
         None => text(who).font(look.page.text.small).color(look.k.c.text_base).key(key),
     })
 }

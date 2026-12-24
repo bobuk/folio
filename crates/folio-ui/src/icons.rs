@@ -17,6 +17,48 @@ pub static CHECK: Icon = Icon {
     body: r#"<circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.55" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M5.3 8.2l1.8 1.8 3.6-3.9" stroke="currentColor" stroke-width="1.55" fill="none" stroke-linecap="round" stroke-linejoin="round"/>"#,
 };
 
+/// The outline of the document.
+pub static OUTLINE: Icon = Icon {
+    name: "folio-outline",
+    view: 16.0,
+    body: r#"<path d="M2.5 4h.1M5.5 4h8M2.5 8h.1M7.5 8h6M2.5 12h.1M7.5 12h6" stroke="currentColor" stroke-width="1.55" fill="none" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+
+/// The search.
+pub static SEARCH: Icon = Icon {
+    name: "folio-search",
+    view: 16.0,
+    body: r#"<path d="M7 2.5a4.5 4.5 0 1 0 0 9a4.5 4.5 0 1 0 0-9M10.3 10.3L13.5 13.5" stroke="currentColor" stroke-width="1.55" fill="none" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+
+/// The keys of the window.
+pub static HELP: Icon = Icon {
+    name: "folio-help",
+    view: 16.0,
+    body: r#"<path d="M8 2a6 6 0 1 0 0 12a6 6 0 1 0 0-12M6.3 6.4a1.7 1.7 0 1 1 2.5 1.5c-.5.3-.8.6-.8 1.2M8 11.3v.1" stroke="currentColor" stroke-width="1.55" fill="none" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+
+/// The match before.
+pub static UP: Icon = Icon {
+    name: "folio-up",
+    view: 16.0,
+    body: r#"<path d="M4 10l4-4 4 4" stroke="currentColor" stroke-width="1.55" fill="none" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+
+/// The next match.
+pub static DOWN: Icon = Icon {
+    name: "folio-down",
+    view: 16.0,
+    body: r#"<path d="M4 6l4 4 4-4" stroke="currentColor" stroke-width="1.55" fill="none" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+
+/// Closes a panel.
+pub static CLOSE: Icon = Icon {
+    name: "folio-close",
+    view: 16.0,
+    body: r#"<path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.55" fill="none" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+
 pub fn ic(i: &'static Icon, size: f32, color: Color) -> El {
     icon(i, size).color(color)
 }

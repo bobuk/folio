@@ -331,7 +331,8 @@ Exit codes: 0 ok, 2 bad usage, 3 not found, 4 refused, 5 precondition failed, 6 
   with «Принять» and «Отклонить», disabled with the reason when the anchor is ambiguous or orphaned or the
   base is stale.
 - Marks on the margin for answers and block changes since the person last looked.
-- «Готово» at the bottom, disabled with the list of what holds it.
+- «Готово» at the bottom, with the list of what holds it. While something does, it writes nothing:
+  disabled, or with `Host::attention` it leads to the first thing in the list.
 - Reloads on change without losing scroll or the composer's text; shows a conflict file when §4 made one.
 - CM.app's look (`folio-look`): its theme, mode and text size, and its Draft window's styling (the bar
   under the traffic lights, accent edges on new blocks, thread boxes, CM's pill and list rows for
@@ -340,6 +341,28 @@ Exit codes: 0 ok, 2 bad usage, 3 not found, 4 refused, 5 precondition failed, 6 
   `look.files`, `look.lang`), and restyles live when they change; with no CM: CM's default theme, the
   system's mode, 13 pt. `folio open --theme ID --mode light|dark|system --size N` override.
 - ⌘Enter sends, ⌘⇧I changes the kind of a message, ⌘W closes, ⌘D Done.
+- Ways through a long document, each turned on by a method of `Host` that is `false` by default:
+  `outline`, `search`, `attention`. The file host turns all of them on; with none the window is as it
+  was. They write nothing, and only going to an answer marks its thread as looked at.
+  - The outline (⇧⌘O): the section titles and the blocks as the page has them, a section that comes
+    again as its own row; a block with no heading by its first words, else by its id. It marks the
+    place being read, what waits and what is new. From 900 pt of width it stands left of the text,
+    below that it opens over it. A choice takes the page and the focus there and closes the panel.
+  - The search (⌘F): the words as they are, in any case, in the title, the TL;DR, the preamble, the
+    blocks, the questions and options, own answers and reasons, the messages, reports and suggestions of
+    every thread; not in ids, attributes or the window's own words. A block's words come before its
+    threads. Enter and ⇧Enter go to the next and the previous match and round; the focus stays in
+    the search, and Enter there never sends. A match in a closed thread unfolds it, and it stays closed.
+  - The next thing that waits (⇧⌘J, «Дальше · N»): decisions that wait, answers not looked at in open
+    threads, and suggestions nobody decided, also in closed threads; in the order of the page, in a
+    block its decision first. From the place the person came to, or after they scrolled, from what the
+    page shows; round at the end. When nothing waits, a line says so.
+  - What holds Done: each line leads to its place (a decision, a block to rewrite, an open thread; an
+    empty document has none, and a line says why).
+  - The keys (⌘/): a list of all of the above. Esc closes the top panel and gives the focus back; a
+    question at a selection floats over the panels and closes first.
+  - Places are ids, never positions: a reload keeps the query, the match and the place; when the place
+    itself is gone, the person goes on from the next one after it that is still there.
 - The person's own words in place: a double click on a text block's words opens its editor, «Свой
   вариант…» under a decision's options opens the field of an own answer; ⌘Enter saves (Edit or Own on
   the version the field opened on), Esc closes. A block changed meanwhile keeps the typed words and

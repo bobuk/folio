@@ -67,6 +67,14 @@
   of a choice and of the main button, apart from `Look::holds` (what waits for the person). A
   host that gives nothing has the page as it was, and so does folio's own window.
   `MemoryHost::set_restyle` for tests.
+- Ways through a long document. An outline (⇧⌘O) beside the text, or over it in a narrow window, with
+  the place being read, what waits and what is new. A search (⌘F) in the words of the document,
+  its threads and suggestions. ⇧⌘J goes to the next decision, new answer or suggestion that waits.
+  ⌘/ lists the keys.
+- Done that something holds is not a dead button any more: it, ⌘D and each line of what holds it
+  lead to the place. It still finishes nothing until everything is answered.
+- folio-ui: `Host::{outline, search, attention}` turn these on; all are off by default, and a host
+  without them has the window as it was. `MemoryHost::{with_navigation, set_document}` for tests.
 
 ## 0.1.0
 

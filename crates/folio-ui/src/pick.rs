@@ -2,7 +2,7 @@
 //! that waits for the person is highlighted with the reason. Ported from CM.app's pill and list
 //! (`draft/pick.rs`), open in the text instead of a popover.
 
-use folio_core::{Author, Block, Decision, WaitReason};
+use folio_core::{Author, Block, Decision, DecisionOption, WaitReason};
 use folio_look::Surface;
 use rune::{El, Tx, col, el, row, text};
 
@@ -10,6 +10,8 @@ use crate::agent;
 use crate::edit::{self, Writes};
 use crate::icons;
 use crate::look::Look;
+use crate::navigation::place;
+use crate::search::{self, Field, nth};
 use crate::win::Window;
 
 /// The size of the check, and of its empty room.
@@ -50,7 +52,12 @@ pub fn decision(s: &Window, b: &Block, dec: &Decision, look: Look) -> El {
         .key(format!("decision-{}", b.id))
         .w_full()
         .gap(space.block)
-        .child(text(&dec.question).font(ty.small_strong).color(k.c.text_strong).wrap());
+        .child(search::paint(
+            s,
+            text(&dec.question).font(ty.small_strong).color(k.c.text_strong).wrap(),
+            &Field::Question(b.id.clone()),
+            k,
+        ));
     if let Some(who) = who {
         let mut r = row().w_full().child(pill(b, dec, who, look));
         if let Some(step) = agent::step(s, b, dec, look) {
@@ -64,31 +71,22 @@ pub fn decision(s: &Window, b: &Block, dec: &Decision, look: Look) -> El {
         .decision
         .on(col().key(format!("options-{}", b.id)).w_full().gap(space.tight));
     for (i, o) in dec.options.iter().enumerate() {
-        list = list.child(option(
-            b,
-            i,
-            &o.label,
-            &o.text,
-            current == Some(i),
-            dec.recommended == Some(i),
-            look,
-        ));
+        list = list.child(option(s, b, dec, i, o, current == Some(i), look));
     }
-    list = list.child(own(b, dec, look));
+    list = list.child(own(s, b, dec, look));
     if !dec.reason.is_empty() {
-        list = list.child(
-            text(&dec.reason)
-                .font(ty.note)
-                .color(k.c.text_faint)
-                .wrap()
-                .px(look.page.option.padding[0])
-                .pt(space.lines)
-                .pb(space.tight),
-        );
+        let reason = text(&dec.reason)
+            .font(ty.note)
+            .color(k.c.text_faint)
+            .wrap()
+            .px(look.page.option.padding[0])
+            .pt(space.lines)
+            .pb(space.tight);
+        list = list.child(search::paint(s, reason, &Field::Reason(b.id.clone()), k));
     }
     c = c.child(list);
     if let Some(e) = s.editor_on(&b.id, Writes::Own) {
-        return c.child(edit::editor(s, e, dec.own.clone(), look));
+        return place(s, c.child(edit::editor(s, e, dec.own.clone(), look)), look);
     }
     if let Some(e) = s.error.as_ref().filter(|e| e.at.as_deref() == Some(&b.id)) {
         c = c.child(
@@ -99,7 +97,7 @@ pub fn decision(s: &Window, b: &Block, dec: &Decision, look: Look) -> El {
                 .key(format!("pick-error-{}", b.id)),
         );
     }
-    c
+    place(s, c, look)
 }
 
 /// CM's pill: a capsule in the colour of who stands behind the decision.
@@ -157,16 +155,23 @@ fn pill(b: &Block, dec: &Decision, who: Who, look: Look) -> El {
 
 /// One option row of CM's list: a check for the current one, the label, «рекомендую», and its
 /// words; a press picks it.
-fn option(b: &Block, i: usize, label: &str, words: &str, chosen: bool, recommended: bool, look: Look) -> El {
+fn option(s: &Window, b: &Block, dec: &Decision, i: usize, o: &DecisionOption, chosen: bool, look: Look) -> El {
     let k = look.k;
+    let (label, words) = (&o.label, &o.text);
+    let field = |f: fn(String, String, usize) -> Field| f(b.id.clone(), label.clone(), nth(dec, i));
     let (ty, space) = (&look.page.text, &look.page.space);
     let mut head = row()
         .w_full()
         .gap(space.inline)
         .items_center()
         .child(check(chosen, look))
-        .child(text(label).font(ty.small_strong).color(k.c.text_strong).wrap().shrink());
-    if recommended {
+        .child(search::paint(
+            s,
+            text(label).font(ty.small_strong).color(k.c.text_strong).wrap().shrink(),
+            &field(Field::Label),
+            k,
+        ));
+    if dec.recommended == Some(i) {
         head = head.child(
             text(look.tr("recommended"))
                 .font(ty.note)
@@ -180,13 +185,16 @@ fn option(b: &Block, i: usize, label: &str, words: &str, chosen: bool, recommend
         .cursor(rune::Cursor::Pointer)
         .label(format!("{label}: {words}"))
         .child(head)
-        .child(
+        .child(search::paint(
+            s,
             text(words)
                 .font(ty.note)
                 .color(k.c.text_muted)
                 .wrap()
                 .pl(CHECK + space.inline),
-        )
+            &field(Field::Words),
+            k,
+        ))
         .on_press(move |s: &mut Window| s.pick(&id, i))
 }
 
@@ -198,7 +206,7 @@ fn row_box(chosen: bool, look: Look) -> Surface {
 
 /// The row of the own answer (CM's «Свой вариант…»): the answer with a check when there is
 /// one; a press opens its field.
-fn own(b: &Block, dec: &Decision, look: Look) -> El {
+fn own(s: &Window, b: &Block, dec: &Decision, look: Look) -> El {
     let k = look.k;
     let (words, color) = match &dec.own {
         Some(own) => (own.clone(), k.c.text_base),
@@ -218,14 +226,17 @@ fn own(b: &Block, dec: &Decision, look: Look) -> El {
         r = r.child(el().size(0.0, 0.0).key(format!("own-chosen-{}", b.id)));
     }
     let id = b.id.clone();
-    r.child(
+    r.child(search::paint(
+        s,
         text(words)
             .font(look.page.text.small)
             .color(color)
             .wrap()
             .grow(1.0)
             .min_w(0.0),
-    )
+        &Field::Own(b.id.clone()),
+        k,
+    ))
     .on_press(move |s: &mut Window, tx: &mut Tx| {
         s.open_editor(&id, Writes::Own, tx);
     })

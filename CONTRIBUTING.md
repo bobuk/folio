@@ -45,6 +45,6 @@ maintainer works: send an ordinary pull request.
     cargo run -p folio --example snapshot -- docs/example.md --size 900x960 --theme $t --snap docs/window-$t.png
   done
   ```
-- A new language for the window is a new table in `crates/folio-ui/src/texts.rs`.
+- A new language for the window is a new table in `crates/folio-ui/src/texts/`.
 
 Contributions are under the [MIT licence](LICENSE), as the project is.

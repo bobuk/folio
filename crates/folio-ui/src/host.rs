@@ -112,6 +112,21 @@ pub trait Host: 'static {
     fn document_path(&self) -> Option<PathBuf> {
         None
     }
+    /// The window has an outline of the document: on the left of the text, or over it in a narrow
+    /// window (⇧⌘O). `false`: no such column, button or key. The window asks once, as it opens.
+    fn outline(&self) -> bool {
+        false
+    }
+    /// The window searches in the document's words (⌘F). `false`: ⌘F stays the host's.
+    fn search(&self) -> bool {
+        false
+    }
+    /// The window goes to the next thing that waits for the person (⇧⌘J), and while something
+    /// holds Done, ⌘D and the list of what holds it lead there. `false`: the list is only words,
+    /// and «Готово» is disabled.
+    fn attention(&self) -> bool {
+        false
+    }
     /// The host keeps instructions: a message of the person with a kind, and what came of it
     /// (`Kind::SetKind`, `Kind::Report`, the kind of an `Ask` or a `Reply`). The window then lets
     /// the person choose the kind and shows the states. False: the window has no such parts, and
@@ -157,6 +172,7 @@ struct Inner {
     restyle: Option<Restyle>,
     root: Option<PathBuf>,
     path: Option<PathBuf>,
+    navigation: bool,
     instructions: bool,
     /// The unfinished input; `None`: this host keeps none.
     unfinished: Option<Vec<Unfinished>>,
@@ -178,6 +194,7 @@ impl MemoryHost {
                 restyle: None,
                 root: None,
                 path: None,
+                navigation: false,
                 instructions: false,
                 unfinished: None,
                 broken: None,
@@ -239,6 +256,18 @@ impl MemoryHost {
     pub fn with_document_path(self, path: impl Into<PathBuf>) -> MemoryHost {
         self.lock().path = Some(path.into());
         self
+    }
+
+    /// The window has the outline, the search and the way to what waits ([`Host::outline`],
+    /// [`Host::search`], [`Host::attention`]).
+    pub fn with_navigation(self) -> MemoryHost {
+        self.lock().navigation = true;
+        self
+    }
+
+    /// The document is `doc` now, as after an edit of its file by hand.
+    pub fn set_document(&self, doc: Document) {
+        self.change(|i| i.doc = doc);
     }
 
     /// The host takes instructions ([`Host::instructions`]).
@@ -318,6 +347,18 @@ impl Host for MemoryHost {
 
     fn document_path(&self) -> Option<PathBuf> {
         self.lock().path.clone()
+    }
+
+    fn outline(&self) -> bool {
+        self.lock().navigation
+    }
+
+    fn search(&self) -> bool {
+        self.lock().navigation
+    }
+
+    fn attention(&self) -> bool {
+        self.lock().navigation
     }
 
     fn instructions(&self) -> bool {

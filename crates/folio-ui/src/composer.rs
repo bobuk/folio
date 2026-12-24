@@ -6,7 +6,7 @@
 //! the host takes instructions, ⌘⇧I or a button makes it one.
 
 use folio_core::{Anchor, Document};
-use rune::{Align, Cx, El, Key, SelectionChange, Side, Tx, col, row, text};
+use rune::{Align, Cx, El, Key, KeyEvent, SelectionChange, Side, Tx, col, row, text};
 use rune_kit::{Button, ButtonVariant};
 
 use crate::blocks::WORDS;
@@ -106,6 +106,27 @@ pub fn take_selection(s: &mut Window, c: &SelectionChange, _: &mut Tx) {
         .and_then(|r| Anchor::capture(&block, &full, r.start, r.end))
         .unwrap_or_else(|| Anchor::whole(&block));
     s.open_ask(anchor, Some(first.mark()), s.last_rect.get());
+}
+
+/// While a selection has its question open and the field has no focus yet, Tab goes to the field,
+/// ⌘⇧I changes its kind and Esc closes it.
+pub fn on_key(s: &mut Window, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    if tx.focused().is_some() || s.composer.as_ref().is_none_or(|c| c.mark.is_none()) {
+        return false;
+    }
+    if ev.key == Key::Tab {
+        s.in_ask = true;
+        tx.focus("ask-field", true);
+        return true;
+    }
+    if s.field_shortcut(None, ev) {
+        return true;
+    }
+    if ev.key == Key::Escape && s.may_close(s.asking()) {
+        s.close_ask();
+        return true;
+    }
+    false
 }
 
 /// The composer at the selection, over the text: under it from its left edge, and where the

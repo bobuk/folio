@@ -3,11 +3,14 @@
 
 #![allow(dead_code)]
 
-use folio_core::{Attrs, Author, Block, Content, Document, Op, Policy, ThreadId};
-use folio_ui::{MemoryHost, Options, Parts, Window, sample};
+use folio_core::{Attrs, Author, Block, Content, Document, Kind, Op, Policy, ThreadId};
+use folio_ui::{Host, MemoryHost, Options, Parts, Window, sample};
 use rune::{App, Env, Key, KeyEvent, Mods, Runtime};
 
 pub const SIZE: (f32, f32) = (980.0, 2600.0);
+/// The outline opens over the text, or stands beside it.
+pub const NARROW: (f32, f32) = (560.0, 420.0);
+pub const WIDE: (f32, f32) = (960.0, 860.0);
 
 /// A fixed clock: the statuses read it.
 pub fn clock() -> i64 {
@@ -23,6 +26,11 @@ pub struct Win {
 /// folio's sample in the standalone window.
 pub fn window() -> Win {
     open(MemoryHost::new(sample::document(), Policy::standalone()), None, SIZE)
+}
+
+/// The window of a host that has the outline, the search and the way to what waits.
+pub fn navigated(doc: Document, policy: Policy, size: (f32, f32)) -> Win {
+    open(MemoryHost::new(doc, policy).with_navigation(), None, size)
 }
 
 /// The window over `host`, with a host's parts, at `size`.
@@ -153,6 +161,53 @@ impl Win {
         self.settle();
     }
 
+    pub fn shift_cmd(&mut self, key: char) {
+        let mods = Mods {
+            cmd: true,
+            shift: true,
+            ..Default::default()
+        };
+        self.key(Key::Command(key), mods);
+    }
+
+    pub fn shift(&mut self, key: Key) {
+        let mods = Mods {
+            shift: true,
+            ..Default::default()
+        };
+        self.key(key, mods);
+    }
+
+    /// The key of the element with the focus, when the focus shows.
+    pub fn focus(&self) -> Option<String> {
+        let e = self.rt.elements().into_iter().find(|e| e.focused)?;
+        e.focus_visible.then_some(e.key).flatten()
+    }
+
+    /// The text drawn in the element keyed `key`, or in what is inside it.
+    pub fn words(&self, key: &str) -> String {
+        let els = self.rt.elements();
+        let at = els.iter().position(|e| e.key.as_deref() == Some(key));
+        let path = &els[at.unwrap_or_else(|| panic!("no element `{key}`"))].path;
+        let mine = els.iter().filter(|e| e.path.starts_with(path.as_str()));
+        mine.filter_map(|e| e.text.clone()).collect::<Vec<_>>().join(" ")
+    }
+
+    /// Turns the wheel over the page, as the person does.
+    pub fn wheel(&mut self, dy: f32) {
+        let [x, y, w, h] = self.rect("page");
+        self.rt.wheel(x + w / 2.0, y + h / 2.0, dy);
+        self.settle();
+        self.settle();
+    }
+
+    /// The element keyed `key` starts on the page where the person sees it.
+    pub fn on_page(&self, key: &str) -> bool {
+        let [_, y, _, h] = self.rect("page");
+        let top = self.top(key);
+        top >= y && top < y + h
+    }
+
     pub fn cmd(&mut self, key: Key) {
         let mods = Mods {
             cmd: true,
@@ -204,4 +259,27 @@ impl Win {
     pub fn last_op(&self) -> Option<Op> {
         self.host.applied().last().cloned()
     }
+}
+
+/// The window's words in the language of the tests.
+pub fn text_of(key: &'static str) -> &'static str {
+    folio_ui::texts::t(folio_ui::Lang::Ru, key)
+}
+
+pub fn person(w: &Win, kind: Kind) {
+    w.host.apply(Op::person(kind)).unwrap();
+}
+
+pub fn agent(w: &Win, kind: Kind) {
+    w.host.apply(Op::agent(kind)).unwrap();
+}
+
+/// The element is whole inside the window.
+pub fn inside(w: &Win, key: &str, size: (f32, f32)) {
+    let [x, y, width, height] = w.rect(key);
+    assert!(
+        x >= 0.0 && y >= 0.0 && x + width <= size.0 && y + height <= size.1 && width > 0.0 && height > 0.0,
+        "`{key}` is not inside the window: {:?}",
+        [x, y, width, height]
+    );
 }

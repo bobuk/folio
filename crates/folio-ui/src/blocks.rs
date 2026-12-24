@@ -10,6 +10,8 @@ use rune_kit::{Badge, BadgeVariant, Button, ButtonVariant, ControlSize, Markdown
 
 use crate::edit::{self, Writes};
 use crate::look::Look;
+use crate::navigation::place;
+use crate::search::{self, Field};
 use crate::win::Window;
 use crate::{agent, composer, pick, threads, unfinished};
 
@@ -32,12 +34,13 @@ pub fn block(s: &Window, b: &Block, look: Look) -> El {
     top = top.child(match &b.heading {
         Some(h) => {
             titled = true;
-            text(h)
+            let h = text(h)
                 .font(look.page.text.block)
                 .color(k.c.text_strong)
                 .wrap()
                 .grow(1.0)
-                .min_w(0.0)
+                .min_w(0.0);
+            search::paint(s, h, &Field::Heading(b.id.clone()), k)
         }
         None => el().grow(1.0),
     });
@@ -98,10 +101,9 @@ pub fn block(s: &Window, b: &Block, look: Look) -> El {
     }
     if why.is_some() {
         let id = b.id.clone();
-        c.on_press(move |s: &mut Window| s.look_block(&id))
-    } else {
-        c
+        c = c.on_press(move |s: &mut Window| s.look_block(&id));
     }
+    place(s, c, look)
 }
 
 /// What is new on a block: it changed, an answer came, or both.
@@ -132,7 +134,7 @@ pub fn words(s: &Window, b: &Block, t: &str, color: Color, look: Look) -> El {
         .iter()
         .filter(|th| th.block() == b.id && !th.closed())
         .filter_map(|th| at(&th.anchor))
-        .map(|r| (r, quiet.clone()))
+        .map(|r| (vec![r], quiet.clone()))
         .collect();
     if let Some(r) = s
         .composer
@@ -140,8 +142,9 @@ pub fn words(s: &Window, b: &Block, t: &str, color: Color, look: Look) -> El {
         .filter(|c| c.block == b.id)
         .and_then(|c| at(&c.anchor))
     {
-        marks.push((r, Highlight::new().bg(look.accent.alpha(0.3)).radius(3.0)));
+        marks.push((vec![r], Highlight::new().bg(look.accent.alpha(0.3)).radius(3.0)));
     }
+    marks.extend(search::marks(s, &Field::Body(b.id.clone())));
     let md = Markdown::new(t.to_owned())
         .selectable(true)
         .style(style)

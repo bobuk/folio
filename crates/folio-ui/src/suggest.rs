@@ -128,6 +128,21 @@ pub fn diff(old: &str, new: &str) -> (String, Vec<(Range<usize>, Piece)>) {
     (line, pieces)
 }
 
+/// Bytes `at` of the new text in the line of its [`diff`]: the pieces that are the same or new are
+/// that text; words taken out may stand between them.
+pub(crate) fn in_line(pieces: &[(Range<usize>, Piece)], at: Range<usize>) -> Vec<Range<usize>> {
+    let mut from = 0;
+    let mut out = Vec::new();
+    for (r, _) in pieces.iter().filter(|(_, p)| *p != Piece::Gone) {
+        let (start, end) = (at.start.max(from), at.end.min(from + r.len()));
+        if start < end {
+            out.push(r.start + start - from..r.start + end - from);
+        }
+        from += r.len();
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -151,6 +166,15 @@ mod tests {
             diff("рядом с кодом", "в папке docs/plans").0,
             "рядом с кодом в папке docs/plans"
         );
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn a_part_of_the_new_text_is_found_in_the_line(old in "[aбв  ]{0,16}", new in "[aбв  ]{0,16}") {
+            let (line, pieces) = diff(&old, &new);
+            let all: String = in_line(&pieces, 0..new.len()).into_iter().map(|r| &line[r]).collect();
+            proptest::prop_assert_eq!(all, new);
+        }
     }
 
     #[test]

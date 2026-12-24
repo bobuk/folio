@@ -21,6 +21,7 @@ use crate::edit::Editor;
 use crate::host::{Host, Snapshot};
 use crate::links::Link;
 use crate::look::{Look, LookChoice};
+use crate::navigation::{Can, Nav};
 use crate::parts::{NoParts, Parts};
 use crate::status::{self, Line};
 use crate::texts::{self, Lang};
@@ -108,6 +109,8 @@ pub struct Window {
     pub copied: bool,
     /// The last selection box the view saw; the selection handler reads it.
     pub last_rect: Cell<Option<[f32; 4]>>,
+    /// The outline, the search and the way to what waits, as far as the host has them.
+    pub(crate) nav: Nav,
     /// The pointer is over the question at the selection, or Tab goes into it: when the
     /// selection clears now, the question stays.
     pub(crate) in_ask: bool,
@@ -136,6 +139,10 @@ impl Window {
             snap: host.snapshot(),
             cm,
             path: host.document_path(),
+            nav: Nav {
+                can: Can::of(&host),
+                ..Nav::default()
+            },
             instructions: host.instructions(),
             host: Box::new(host),
             parts: Rc::new(NoParts),
@@ -223,7 +230,8 @@ impl Window {
 
     /// A new snapshot; the composer's words are found again in the new text.
     pub fn reload(&mut self) {
-        self.snap = self.host.snapshot();
+        let old = std::mem::replace(&mut self.snap, self.host.snapshot());
+        let old_lang = self.lang();
         if let Some(l) = self.host.look() {
             self.options.lang = Lang::of_code(&l.lang);
             self.cm = l;
@@ -239,6 +247,7 @@ impl Window {
             }
         }
         self.read_kept();
+        self.reload_nav(&old.document, old_lang);
     }
 
     /// The person's op, through the host. A refusal shows at `at` (or on top); a success

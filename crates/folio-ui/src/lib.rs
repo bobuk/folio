@@ -8,7 +8,9 @@
 //! ```
 //!
 //! Keys: ⌘Enter sends a question or a reply, ⌘W closes, ⌘D is «Готово»; where the host takes
-//! instructions ([`Host::instructions`]), ⌘⇧I makes a message an instruction and back.
+//! instructions ([`Host::instructions`]), ⌘⇧I makes a message an instruction and back. A host may
+//! turn on more ([`Host::outline`], [`Host::search`], [`Host::attention`]): ⇧⌘O the outline, ⌘F
+//! the search, ⇧⌘J the next thing that waits for the person, ⌘/ the list of all keys.
 //!
 //! A host adds its own parts (a header, a side column, its footer action, an overlay, keys,
 //! links) through [`Parts`] and [`Window::with_parts`]; with none the window is folio's own.
@@ -24,9 +26,13 @@ mod instructions;
 pub mod links;
 pub mod look;
 mod marks;
+mod navigation;
+mod panels;
 mod parts;
 mod pick;
+mod places;
 pub mod sample;
+mod search;
 pub mod status;
 pub mod suggest;
 pub mod texts;
@@ -35,7 +41,7 @@ mod unfinished;
 mod view;
 pub mod win;
 
-use rune::{App, AppSpec, Key, KeyEvent, Tx};
+use rune::{App, AppSpec, KeyEvent, Tx};
 
 pub use edit::{Editor, Writes};
 pub use folio_look;
@@ -72,26 +78,15 @@ pub fn spec() -> AppSpec<Window> {
     }
 }
 
-/// The host's keys first ([`Parts::on_key`]); then ⌘W closes, ⌘D is Done (only when nothing
-/// holds it). While a selection has its question open and the field has no focus yet, Tab goes to
-/// the field, ⌘⇧I changes its kind and Esc closes it.
+/// The host's keys first ([`Parts::on_key`]); then those of a question at a selection
+/// ([`composer::on_key`]) and the panels'; ⌘W closes, ⌘D is Done (only when nothing holds it; else
+/// it leads to what does, where the host has that).
 pub fn on_key(s: &mut Window, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if s.parts().on_key(s, ev, tx) {
         return true;
     }
-    if tx.focused().is_none() && s.composer.as_ref().is_some_and(|c| c.mark.is_some()) {
-        if ev.key == Key::Tab {
-            s.in_ask = true;
-            tx.focus("ask-field", true);
-            return true;
-        }
-        if s.field_shortcut(None, ev) {
-            return true;
-        }
-        if ev.key == Key::Escape && s.may_close(s.asking()) {
-            s.close_ask();
-            return true;
-        }
+    if composer::on_key(s, ev, tx) || s.nav_key(ev, tx) {
+        return true;
     }
     if ev.is_command('w') {
         s.keep_typed();
@@ -99,7 +94,7 @@ pub fn on_key(s: &mut Window, ev: &KeyEvent, tx: &mut Tx) -> bool {
         return true;
     }
     if ev.is_command('d') {
-        s.done();
+        s.finish(tx);
         return true;
     }
     false

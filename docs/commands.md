@@ -31,6 +31,24 @@
 | `folio agent install\|uninstall claude\|codex [--global] [--json]` | Puts the skill where the agent reads it, or removes it |
 | `folio completions SHELL` | Completions for bash, zsh, fish, elvish or powershell |
 
+## Keys of the window
+
+| Key | What it does |
+|---|---|
+| ⇧⌘O | Shows or hides the outline: beside the text in a wide window, over it in a narrow one |
+| ⌘F | Searches the words of the document, also in threads and suggestions |
+| Enter, ⇧Enter | In the search: the next or the previous match |
+| ⇧⌘J | Goes to the next thing that waits for you: a decision, a new answer, a suggestion |
+| ⌘Enter | Sends a question or a reply, saves your own text |
+| ⌘⇧I | Makes the message being written, or the selected one, an instruction and back |
+| ⌘D | Done; while something holds it, goes to the first thing that does |
+| ⌘W | Closes the window |
+| Esc | Closes the top panel or field |
+| ⌘/ | Shows these keys |
+
+Tab and ⇧Tab move between the buttons and rows, Enter and Space press them. A press on a line of
+what holds Done goes to its place.
+
 ## What the agent says about a choice
 
 Each choice of the person is a `pick` event with an `id`: another option, an own answer

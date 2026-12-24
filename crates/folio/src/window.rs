@@ -157,6 +157,18 @@ impl Host for FileHost {
         Some(self.paths.file.clone())
     }
 
+    fn outline(&self) -> bool {
+        true
+    }
+
+    fn search(&self) -> bool {
+        true
+    }
+
+    fn attention(&self) -> bool {
+        true
+    }
+
     fn instructions(&self) -> bool {
         true
     }

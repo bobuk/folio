@@ -2,17 +2,21 @@
 //! bottom with what holds it. The question being written floats over the text.
 
 use folio_core::{Document, Readiness, Section};
-use rune::{Cx, El, ScrollSpec, col, el, row, text};
+use rune::{Cx, El, ScrollSpec, Tx, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, Markdown, MarkdownStyle};
 
 use crate::look::{Look, main_button};
+use crate::navigation::place;
+use crate::places::{self, section_key};
+use crate::search::{self, Field};
 use crate::win::Window;
-use crate::{agent, blocks, composer, instructions, status, unfinished};
+use crate::{agent, blocks, composer, instructions, panels, status, unfinished};
 
 pub fn root(s: &Window, cx: &mut Cx<Window>) -> El {
     let look = Look::of(s, cx);
     let k = look.k;
     composer::track_selection(s, cx);
+    let entries = panels::track(s, cx);
     let parts = s.parts();
     // CM's Draft window: the text on the left, up to the look's width.
     let space = &look.page.space;
@@ -31,7 +35,7 @@ pub fn root(s: &Window, cx: &mut Cx<Window>) -> El {
     if let Some(side) = parts.side(s, look) {
         text_row = text_row.gap(space.page).child(side);
     }
-    let page = col()
+    let mut page = col()
         .key("page")
         .w_full()
         .grow(1.0)
@@ -39,24 +43,38 @@ pub fn root(s: &Window, cx: &mut Cx<Window>) -> El {
         .fill(k.c.bg_base)
         .scroll(ScrollSpec::default())
         .child(text_row);
+    if s.nav.can.any() {
+        // Always in a row, so the page keeps its scroll when the outline comes and goes.
+        page = page.min_w(0.0).h_full().on_scroll_offset_state(Window::scrolled);
+        page = row()
+            .key("main")
+            .w_full()
+            .grow(1.0)
+            .min_h(0.0)
+            .children(panels::rail(s, &entries, look))
+            .child(page);
+    }
     let window = col()
         .w_full()
         .h_full()
-        .child(bar(cx, look))
+        .child(bar(s, cx, look))
+        .children(panels::strips(s, look))
         .child(page)
         .children(agent::line(s, look))
         .child(footer(s, look));
     let mut layer: Vec<El> = composer::floating(s, look).into_iter().collect();
+    layer.extend(panels::over(s, &entries, look, cx.window_size()));
     layer.extend(parts.overlay(s, look));
     rune_kit::root(window, layer)
 }
 
 /// The window's own bar under the traffic lights, as CM's Draft window: the text scrolls below
 /// it, never under the lights (the window draws its content to the top edge).
-fn bar(cx: &mut Cx<Window>, look: Look) -> El {
+fn bar(s: &Window, cx: &mut Cx<Window>, look: Look) -> El {
     let k = look.k;
     let inset = cx.titlebar_inset().max(0.0);
-    row()
+    let (left, right) = panels::tools(s, look);
+    let mut bar = row()
         .key("bar")
         .w_full()
         .min_h(38.0)
@@ -65,8 +83,11 @@ fn bar(cx: &mut Cx<Window>, look: Look) -> El {
         .center_y()
         .window_drag()
         .fill(k.c.bg_base)
-        .border_sides([0.0, 0.0, 0.5, 0.0], k.c.border_weak)
-        .child(el().grow(1.0))
+        .border_sides([0.0, 0.0, 0.5, 0.0], k.c.border_weak);
+    if !right.is_empty() {
+        bar = bar.gap(look.page.space.inline);
+    }
+    bar.children(left).child(el().grow(1.0)).children(right)
 }
 
 fn head(s: &Window, look: Look) -> El {
@@ -77,7 +98,8 @@ fn head(s: &Window, look: Look) -> El {
     if let Some(p) = s.parts().header(s, look) {
         h = h.child(p);
     }
-    h = h.child(text(title).font(look.page.text.title).color(k.c.text_strong).wrap());
+    let title = text(title).font(look.page.text.title).color(k.c.text_strong).wrap();
+    h = h.child(search::paint(s, title, &Field::Title, k));
     if let Some(c) = &s.snap.conflict {
         h = h.child(line(look.tf("conflict", &[("what", c)]), look.holds, look).key("conflict"));
     }
@@ -87,7 +109,7 @@ fn head(s: &Window, look: Look) -> El {
     h = h
         .children(unfinished::error(s, look))
         .children(unfinished::lost(s, look));
-    if let Some(t) = tldr(d, look) {
+    if let Some(t) = tldr(s, look) {
         h = h.child(t);
     }
     if !d.preamble.trim().is_empty() {
@@ -95,10 +117,15 @@ fn head(s: &Window, look: Look) -> El {
             .body_font(look.page.text.body)
             .text(k.c.text_base);
         h = h.child(
-            crate::links::wire(Markdown::new(d.preamble.clone()).style(style), look.accent)
-                .build(k)
-                .key("preamble")
-                .w_full(),
+            crate::links::wire(
+                Markdown::new(d.preamble.clone())
+                    .style(style)
+                    .highlights(search::marks(s, &Field::Preamble)),
+                look.accent,
+            )
+            .build(k)
+            .key("preamble")
+            .w_full(),
         );
     }
     let n = s.unlooked();
@@ -120,7 +147,8 @@ fn line(t: String, color: rune::Color, look: Look) -> El {
     text(t).font(look.page.text.note).color(color).wrap()
 }
 
-fn tldr(d: &Document, look: Look) -> Option<El> {
+fn tldr(s: &Window, look: Look) -> Option<El> {
+    let d = &s.snap.document;
     let k = look.k;
     let lines = [
         ("decided", Some(d.tldr.decided.clone())),
@@ -135,19 +163,21 @@ fn tldr(d: &Document, look: Look) -> Option<El> {
             continue;
         };
         any = true;
+        let words = text(l).font(ty.small).color(k.c.text_base).wrap().grow(1.0).min_w(0.0);
         c = c.child(
             row()
                 .w_full()
                 .gap(space.inline)
                 .items_start()
                 .child(text(look.tr(key)).font(ty.small_strong).color(k.c.text_strong))
-                .child(text(l).font(ty.small).color(k.c.text_base).wrap().grow(1.0).min_w(0.0)),
+                .child(search::paint(s, words, &Field::Tldr(key), k)),
         );
     }
     any.then_some(c)
 }
 
-fn section_key(s: Section) -> &'static str {
+/// The key of a section's title.
+pub(crate) fn section_words(s: Section) -> &'static str {
     match s {
         Section::Goal => "section_goal",
         Section::What => "section_what",
@@ -166,28 +196,29 @@ fn document(s: &Window, look: Look) -> El {
         .gap(look.page.space.blocks)
         .selection_group(true)
         .on_selection_change(composer::take_selection);
-    let blocks = &s.snap.document.blocks;
-    let mut i = 0;
-    while i < blocks.len() {
-        let Some(sec) = blocks[i].section else {
-            doc = doc.child(blocks::block(s, &blocks[i], look));
-            i += 1;
+    let d = &s.snap.document;
+    for (sec, range) in places::groups(&d.blocks) {
+        let first = range.start;
+        let blocks = d.blocks[range].iter().map(|b| blocks::block(s, b, look));
+        let Some(sec) = sec else {
+            doc = doc.children(blocks);
             continue;
         };
-        let mut group = col()
-            .key(format!("section-{}", section_key(sec)))
-            .w_full()
-            .gap(look.page.space.section)
-            .child(
-                text(look.tr(section_key(sec)))
-                    .font(look.page.text.section)
-                    .color(k.c.text_strong),
-            );
-        while i < blocks.len() && blocks[i].section == Some(sec) {
-            group = group.child(blocks::block(s, &blocks[i], look));
-            i += 1;
+        let key = section_key(d, sec, &d.blocks[first].id);
+        let mut title = text(look.tr(section_words(sec)))
+            .font(look.page.text.section)
+            .color(k.c.text_strong);
+        if s.nav.can.any() {
+            title = place(s, title.key(format!("{key}-title")), look);
         }
-        doc = doc.child(group);
+        doc = doc.child(
+            col()
+                .key(key)
+                .w_full()
+                .gap(look.page.space.section)
+                .child(title)
+                .children(blocks),
+        );
     }
     doc
 }
@@ -271,22 +302,32 @@ fn footer(s: &Window, look: Look) -> El {
     } else {
         why = why.child(text(look.tr("holds")).font(ty.small_strong).color(look.holds));
         for (i, l) in list.into_iter().enumerate() {
-            why = why.child(
-                text(l)
-                    .font(ty.small)
-                    .color(k.c.text_muted)
-                    .wrap()
-                    .key(format!("hold-{i}")),
-            );
+            let l = text(l)
+                .font(ty.small)
+                .color(k.c.text_muted)
+                .wrap()
+                .key(format!("hold-{i}"));
+            why = why.child(if s.nav.can.attention {
+                panels::blocker(l, i, look)
+            } else {
+                l
+            });
         }
     }
     why = why.children(instructions::left(s, look));
     let done = parts.action(s, look).unwrap_or_else(|| {
-        main_button(format!("{} ⌘D", look.tr("done")), look)
-            .disabled(!s.snap.readiness.ready())
-            .on_press(|s: &mut Window| s.done())
-            .build(k)
-            .key("done")
+        // Where the host has the way to what waits, the button leads to what holds Done.
+        let ready = s.snap.readiness.ready();
+        let leads = !ready && s.nav.can.attention;
+        main_button(
+            format!("{} ⌘D", look.tr(if leads { "done_held" } else { "done" })),
+            look,
+        )
+        .disabled(!ready && !leads)
+        .press_on_return(s.nav.can.attention)
+        .on_press(|s: &mut Window, tx: &mut Tx| s.finish(tx))
+        .build(k)
+        .key("done")
     });
     bar = bar.child(why).child(el().w(0.0)).child(done);
     bar
