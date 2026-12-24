@@ -422,12 +422,7 @@ fn link(item: &Item, look: Look) -> El {
 /// «Закрыть» close it; the page under it stays where it was.
 pub(crate) fn overlay(s: &Window, cx: &mut Cx<Window>, look: Look) -> Option<El> {
     let open = s.media.open.as_ref()?;
-    let full = Source::Full(Box::new(open.source.clone()));
-    let ready = |source: &Source| match s.media.made(source)?.as_ref() {
-        Made::Picture { picture: Ok(p), .. } => Some(p.clone()),
-        _ => None,
-    };
-    let p = ready(&full).or_else(|| ready(&open.source))?;
+    let p = s.media.opened()?;
     let shown = el()
         .key("media-zoom")
         .role("image")

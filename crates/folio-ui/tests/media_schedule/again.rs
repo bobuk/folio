@@ -7,9 +7,9 @@ use folio_ui::{Host, LookChoice, Mode};
 use super::*;
 use crate::held::Asked;
 
-const FLOW: &str = "```mermaid\nflowchart TD\n  A[One] --> B[Two]\n```";
+pub const FLOW: &str = "```mermaid\nflowchart TD\n  A[One] --> B[Two]\n```";
 
-fn mode(m: &mut MediaWin, mode: Mode) {
+pub fn mode(m: &mut MediaWin, mode: Mode) {
     m.w.rt.update(move |s, _| {
         s.options.look = LookChoice {
             mode: Some(mode),
@@ -166,6 +166,33 @@ fn a_picture_made_for_the_theme_before_never_covers_the_one_of_now() {
             .unwrap()
     };
     assert_eq!(mean(&m.pixels(key)), mean(&dark), "the light one came over it");
+}
+
+/// Back to what is kept before the other one is done, and the other one ends last.
+#[rstest::rstest]
+#[case::theme(|m: &mut MediaWin| mode(m, Mode::Dark), |m: &mut MediaWin| mode(m, Mode::Light))]
+#[case::width(|m: &mut MediaWin| wide(m, 560.0), |m: &mut MediaWin| wide(m, PAGE.0))]
+fn a_diagram_of_a_theme_or_width_the_person_left_never_covers_the_one_of_now(
+    #[case] away: fn(&mut MediaWin),
+    #[case] back: fn(&mut MediaWin),
+) {
+    let mut m = MediaWin::over(document(vec![text_block("flow", FLOW)]), PAGE, Files::default());
+    let key = "media-md-flow-c0-open";
+    mode(&mut m, Mode::Light);
+    m.all();
+    let was = m.pixels(key);
+    away(&mut m);
+    back(&mut m);
+    assert_eq!(m.held.len(), 1, "only the other one is made");
+    m.held.go(0);
+    m.rest();
+    assert_eq!(m.held.len(), 0, "the kept one is used");
+    assert!(m.pixels(key) == was, "the other one came over it");
+}
+
+fn wide(m: &mut MediaWin, w: f32) {
+    m.w.rt.set_viewport((w, PAGE.1), 1.0);
+    m.rest();
 }
 
 #[test]

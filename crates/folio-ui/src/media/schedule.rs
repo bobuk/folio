@@ -59,6 +59,8 @@ struct Running<K, V> {
     key: K,
     variant: V,
     number: u64,
+    /// Another variant was needed since: what it makes is for nobody.
+    stale: bool,
 }
 
 /// The answer of a job, also of one that broke or that no thread took.
@@ -82,10 +84,8 @@ impl<T: Made> Drop for Answer<T> {
 struct Kept<V, T> {
     variant: V,
     made: Arc<T>,
-    /// The number of its job; a later one that made the same gives it its own.
+    /// The number of the job that made it; a later one that made the same changes only the variant.
     number: u64,
-    /// The number of the job that made it first.
-    first: u64,
     /// False from the time it was kept because nobody needed it any more until the next
     /// [`Schedule::show`]: a page that moves must not change.
     seen: bool,
@@ -101,8 +101,8 @@ pub struct Schedule<K, V, T> {
     kept: HashMap<K, Kept<V, T>>,
     /// Done and needed, not shown yet ([`Schedule::show`]).
     done: Vec<(K, V, Arc<T>, u64)>,
-    /// Needed now.
-    wanted: HashSet<K>,
+    /// Needed now, and in which variant.
+    wanted: HashMap<K, V>,
     /// Made and too much for the limit: not made again while it is needed all the time.
     dropped: HashSet<K>,
     turn: u64,
@@ -122,7 +122,7 @@ impl<K: Clone + Eq + Hash, V: Clone + PartialEq, T: Made> Schedule<K, V, T> {
             running: Vec::new(),
             kept: HashMap::new(),
             done: Vec::new(),
-            wanted: HashSet::new(),
+            wanted: HashMap::new(),
             dropped: HashSet::new(),
             turn: 0,
             number: 0,
@@ -147,8 +147,14 @@ impl<K: Clone + Eq + Hash, V: Clone + PartialEq, T: Made> Schedule<K, V, T> {
     pub fn need(&mut self, needs: Vec<(K, V)>, work: impl Fn(&K, &V) -> Work<T>) {
         self.turn += 1;
         self.queue.clear();
-        self.wanted = needs.iter().map(|(k, _)| k.clone()).collect();
-        self.dropped.retain(|k| self.wanted.contains(k));
+        self.wanted = needs.iter().cloned().collect();
+        self.dropped.retain(|k| self.wanted.contains_key(k));
+        // Of a key that is not needed now the last variant that was counts.
+        for r in &mut self.running {
+            r.stale = self.wanted.get(&r.key).map_or(r.stale, |v| *v != r.variant);
+        }
+        let wanted = &self.wanted;
+        self.done.retain(|(k, v, ..)| wanted.get(k).is_none_or(|w| w == v));
         self.put_by();
         let room = self.limits.queued + self.limits.running.saturating_sub(self.running.len());
         for (key, variant) in needs {
@@ -180,7 +186,12 @@ impl<K: Clone + Eq + Hash, V: Clone + PartialEq, T: Made> Schedule<K, V, T> {
         {
             self.number += 1;
             let number = self.number;
-            self.running.push(Running { key, variant, number });
+            self.running.push(Running {
+                key,
+                variant,
+                number,
+                stale: false,
+            });
             let mut answer = Answer {
                 send: self.send.clone(),
                 wake: self.wake.clone(),
@@ -194,8 +205,8 @@ impl<K: Clone + Eq + Hash, V: Clone + PartialEq, T: Made> Schedule<K, V, T> {
         }
     }
 
-    /// Takes the results that came and starts the next jobs. A result nobody waits for any more
-    /// (a newer variant of the same is being made) goes away. True when any came.
+    /// Takes the results that came and starts the next jobs. A result of another variant than the
+    /// one needed last goes away, in whatever order they come. True when any came.
     pub fn take(&mut self) -> bool {
         let mut any = false;
         while let Ok((number, made)) = self.results.try_recv() {
@@ -204,17 +215,11 @@ impl<K: Clone + Eq + Hash, V: Clone + PartialEq, T: Made> Schedule<K, V, T> {
                 continue;
             };
             let r = self.running.remove(at);
-            let newer = |k: &K, n: u64| *k == r.key && n > r.number;
-            let stale = self.running.iter().any(|o| newer(&o.key, o.number))
-                || self.queue.iter().any(|(k, ..)| *k == r.key)
-                || self.done.iter().any(|(k, _, _, n)| newer(k, *n))
-                || self.kept.get(&r.key).is_some_and(|k| k.number > r.number);
-            if stale {
+            if r.stale {
                 continue;
             }
-            self.done.retain(|(k, ..)| *k != r.key);
             match self.kept.get_mut(&r.key).filter(|k| made.same(&k.made)) {
-                Some(k) => (k.variant, k.number) = (r.variant, r.number),
+                Some(k) => k.variant = r.variant,
                 None => self.done.push((r.key, r.variant, Arc::new(made), r.number)),
             }
         }
@@ -227,7 +232,7 @@ impl<K: Clone + Eq + Hash, V: Clone + PartialEq, T: Made> Schedule<K, V, T> {
     /// limits.
     fn put_by(&mut self) {
         let done = std::mem::take(&mut self.done);
-        let (needed, rest): (Vec<_>, Vec<_>) = done.into_iter().partition(|(k, ..)| self.wanted.contains(k));
+        let (needed, rest): (Vec<_>, Vec<_>) = done.into_iter().partition(|(k, ..)| self.wanted.contains_key(k));
         self.done = needed;
         rest.into_iter().for_each(|r| self.keep(r, false));
         self.trim();
@@ -241,7 +246,6 @@ impl<K: Clone + Eq + Hash, V: Clone + PartialEq, T: Made> Schedule<K, V, T> {
                 variant,
                 made,
                 number,
-                first: number,
                 seen,
                 used,
             },
@@ -268,12 +272,12 @@ impl<K: Clone + Eq + Hash, V: Clone + PartialEq, T: Made> Schedule<K, V, T> {
     /// Drops the results used longest ago until the rest fits.
     fn trim(&mut self) {
         while self.kept.len() > self.limits.kept || self.bytes() > self.limits.bytes {
-            let oldest = |(k, e): &(&K, &Kept<V, T>)| (self.wanted.contains(*k), e.used);
+            let oldest = |(k, e): &(&K, &Kept<V, T>)| (self.wanted.contains_key(*k), e.used);
             let Some(key) = self.kept.iter().min_by_key(oldest).map(|(k, _)| k.clone()) else {
                 return;
             };
             self.kept.remove(&key);
-            if self.wanted.contains(&key) {
+            if self.wanted.contains_key(&key) {
                 self.dropped.insert(key);
             }
         }
@@ -287,7 +291,7 @@ impl<K: Clone + Eq + Hash, V: Clone + PartialEq, T: Made> Schedule<K, V, T> {
 
     /// A number of the result [`Schedule::get`] gives: another result has another one.
     pub fn shown(&self, key: &K) -> Option<u64> {
-        self.kept.get(key).filter(|e| e.seen).map(|e| e.first)
+        self.kept.get(key).filter(|e| e.seen).map(|e| e.number)
     }
 
     /// The last result for `key`, shown or not.
@@ -296,10 +300,11 @@ impl<K: Clone + Eq + Hash, V: Clone + PartialEq, T: Made> Schedule<K, V, T> {
         done.or_else(|| self.kept.get(key).map(|e| &e.made)).cloned()
     }
 
-    /// The variant of `key` that is being made.
-    pub fn running(&self, key: &K) -> Option<&V> {
-        let mut mine = self.running.iter().rev();
-        mine.find(|r| r.key == *key).map(|r| &r.variant)
+    /// The newest variant of `key` that `fits` and is being made, or is done and not shown yet.
+    pub fn coming(&self, key: &K, fits: impl Fn(&V) -> bool) -> Option<&V> {
+        let running = self.running.iter().rev().map(|r| (&r.key, &r.variant));
+        let mut all = running.chain(self.done.iter().map(|(k, v, ..)| (k, v)));
+        all.find(|(k, v)| *k == key && fits(v)).map(|(_, v)| v)
     }
 
     fn waiting_bytes(&self) -> usize {
@@ -439,6 +444,82 @@ mod tests {
         // The old one comes first: it does not show for a moment either.
         need(&mut s, &[(1, 0)]);
         need(&mut s, &[(1, 1)]);
+        held.go(0);
+        assert_eq!(shown(&mut s, 1), Some("two"));
+    }
+
+    #[test]
+    fn a_result_nobody_needs_any_more_never_covers_the_one_that_was_kept() {
+        let (mut s, held) = small();
+        need(&mut s, &[(1, 1)]);
+        held.go(0);
+        assert_eq!(shown(&mut s, 1), Some("one"));
+        let number = s.shown(&1);
+        need(&mut s, &[(1, 2)]);
+        need(&mut s, &[(1, 1)]);
+        held.go(0);
+        assert!(s.take() && !s.ready());
+        assert_eq!((shown(&mut s, 1), s.shown(&1)), (Some("one"), number));
+        need(&mut s, &[(1, 1)]);
+        assert_eq!(held.len(), 0, "the kept one is used");
+    }
+
+    #[rstest::rstest]
+    #[case::the_old_order_first([0, 0])]
+    #[case::the_new_order_first([1, 0])]
+    fn the_variant_needed_last_shows_whichever_ends_first(#[case] order: [usize; 2]) {
+        let (mut s, held) = small();
+        for v in [1, 2, 1] {
+            need(&mut s, &[(1, v)]);
+        }
+        assert_eq!(held.len(), 2, "the first job makes what is needed again");
+        for i in order {
+            held.go(i);
+            assert_ne!(shown(&mut s, 1), Some("two"));
+        }
+        assert_eq!(shown(&mut s, 1), Some("one"));
+    }
+
+    #[test]
+    fn an_earlier_job_that_is_needed_again_covers_a_later_one() {
+        let (mut s, held) = small();
+        need(&mut s, &[(1, 1)]);
+        need(&mut s, &[(1, 2)]);
+        held.go(1);
+        assert_eq!(shown(&mut s, 1), Some("two"));
+        need(&mut s, &[(1, 1)]);
+        assert_eq!(held.len(), 1, "it is still being made");
+        held.go(0);
+        assert_eq!(shown(&mut s, 1), Some("one"));
+    }
+
+    #[test]
+    fn a_result_that_waits_to_be_shown_goes_when_another_variant_is_needed() {
+        let (mut s, held) = small();
+        need(&mut s, &[(1, 1)]);
+        held.go(0);
+        shown(&mut s, 1);
+        need(&mut s, &[(1, 2)]);
+        held.go(0);
+        s.take();
+        need(&mut s, &[(1, 1)]);
+        assert_eq!(shown(&mut s, 1), Some("one"));
+    }
+
+    #[test]
+    fn what_is_not_needed_now_keeps_the_variant_needed_last() {
+        let (mut s, held) = small();
+        need(&mut s, &[(1, 1)]);
+        held.go(0);
+        shown(&mut s, 1);
+        need(&mut s, &[(1, 2)]);
+        need(&mut s, &[(1, 1)]);
+        need(&mut s, &[]);
+        held.go(0);
+        assert_eq!(shown(&mut s, 1), Some("one"));
+        // And the one it was needed in last, when that was the newer one.
+        need(&mut s, &[(1, 2)]);
+        need(&mut s, &[]);
         held.go(0);
         assert_eq!(shown(&mut s, 1), Some("two"));
     }

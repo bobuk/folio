@@ -134,6 +134,17 @@ pub(crate) enum Source {
     Full(Box<Source>),
 }
 
+impl Source {
+    /// It is made from a file, which may change.
+    fn has_file(&self) -> bool {
+        match self {
+            Source::Image(_) => true,
+            Source::Full(of) => of.has_file(),
+            Source::Code(..) | Source::Diagram(_) => false,
+        }
+    }
+}
+
 /// How it is made: another variant is another result in the same place.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Variant {
@@ -339,21 +350,22 @@ impl Media {
             Source::Full(of) => Variant {
                 palette: palette.filter(|_| matches!(**of, Source::Diagram(_))),
                 width: image::MAX_SIDE,
-                round: 0,
+                round: if of.has_file() { self.round } else { 0 },
             },
         };
         let mut had = HashSet::new();
         let needs = wanted.filter(|s| had.insert(s.clone()));
         let (needs, was): (Vec<_>, HashMap<Source, Arc<Made>>) = {
             let schedule = self.schedule.borrow();
-            // A file that is being read is asked about again when that is done, not read twice.
+            // A file that is being read is asked about again when that is done and shown, not read
+            // twice.
             let now = |s: &Source| {
                 let v = variant(s);
-                let same = |r: &&Variant| matches!(s, Source::Image(_)) && r.width == v.width;
-                schedule.running(s).filter(same).copied().unwrap_or(v)
+                let same = |r: &Variant| s.has_file() && r.width == v.width;
+                schedule.coming(s, same).copied().unwrap_or(v)
             };
             let needs: Vec<_> = needs.map(|s| (now(&s), s)).map(|(v, s)| (s, v)).collect();
-            let images = needs.iter().filter(|(s, _)| matches!(s, Source::Image(_)));
+            let images = needs.iter().filter(|(s, _)| s.has_file());
             let was = images.filter_map(|(s, _)| Some((s.clone(), schedule.latest(s)?)));
             let was = was.collect();
             (needs, was)
@@ -403,7 +415,7 @@ impl Media {
         }
         let came = self.schedule.get_mut().take();
         let mut ask = came || std::mem::take(&mut self.moved);
-        if self.near_images() {
+        if self.shows_files() {
             if now >= self.again {
                 self.again = now + AGAIN;
                 self.round += 1;
@@ -426,10 +438,30 @@ impl Media {
         [draw, ready && still >= STILL]
     }
 
-    fn near_images(&self) -> bool {
+    /// An image is open or near the page.
+    fn shows_files(&self) -> bool {
         let drawn = self.drawn.borrow();
         let mut near = drawn.iter().filter(|(key, _)| self.near.contains(key));
-        near.any(|(_, s)| matches!(s, Source::Image(_)))
+        near.any(|(_, s)| s.has_file()) || self.open.as_ref().is_some_and(|o| o.source.has_file())
+    }
+
+    /// The picture for the whole window; the one of the page until that is made, or while that one
+    /// is of an older file or theme.
+    pub fn opened(&self) -> Option<Picture> {
+        let open = self.open.as_ref()?;
+        let schedule = self.schedule.borrow();
+        let ready = |source: &Source| match schedule.get(source).map(|(v, m)| (*v, &**m)) {
+            Some((v, Made::Picture { picture, stamp, .. })) => Some((v, *stamp, picture.clone().ok()?)),
+            _ => None,
+        };
+        let (full, small) = (ready(&Source::Full(Box::new(open.source.clone()))), ready(&open.source));
+        let old = |(v, stamp, _): &(Variant, Option<u64>, Picture)| {
+            small.as_ref().is_some_and(|(now, file, _)| {
+                (v.palette != now.palette && now.palette == self.palette.get())
+                    || (stamp != file && v.round < now.round)
+            })
+        };
+        full.filter(|f| !old(f)).or(small.clone()).map(|(.., p)| p)
     }
 
     /// Lets the view have what was made. True when there was any.
@@ -450,12 +482,18 @@ impl Media {
                 sizes.insert(s.clone(), p.size);
             }
         }
+        // Its file is gone: the page under it says why.
+        let gone = |o: &Zoomed| self.made(&Source::Full(Box::new(o.source.clone()))).is_some();
+        if self.open.as_ref().is_some_and(gone) && self.opened().is_none() {
+            self.open = None;
+            self.zoom.reset();
+        }
         true
     }
 }
 
-/// The work that makes `s`; `was` is the last result for an image: a file that is as it was is
-/// not read again.
+/// The work that makes `s`; `was` is the last result for it when it is made from a file: a file
+/// that is as it was is not read again.
 fn work(s: &Source, v: Variant, files: Option<Arc<dyn ImageFiles>>, was: Option<Arc<Made>>) -> Work<Made> {
     let s = s.clone();
     Box::new(move || make(&s, v, files.as_deref(), was.as_deref()))
@@ -469,7 +507,7 @@ fn make(s: &Source, v: Variant, files: Option<&dyn ImageFiles>, was: Option<&Mad
     };
     match s {
         Source::Code(lexer, code) => Made::Code(code::read(lexer, code)),
-        Source::Full(of) => make(of, v, files, None),
+        Source::Full(of) => make(of, v, files, was),
         Source::Diagram(src) => {
             let Some(palette) = v.palette else {
                 return Made::broken();

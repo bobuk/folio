@@ -9,6 +9,8 @@ mod common;
 mod held;
 #[path = "media_schedule/large.rs"]
 mod large;
+#[path = "media_schedule/open.rs"]
+mod open_picture;
 #[path = "media_schedule/still.rs"]
 mod still;
 

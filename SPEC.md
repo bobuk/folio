@@ -656,10 +656,12 @@ and Linux; `docs/commands.md` has the commands, the call protocol, the limits of
     diagrams, files and pictures are made on other threads, never on the window's. First the open picture, then
     what is on the page from its top, then what is within 600 pt of it, the nearest first. A new order drops
     what waited. The limits: 3 jobs at once, 48 that wait, 256 results, 128 MiB; the result used longest ago
-    goes first. A result of an older source, file, theme or width is not shown over a newer one.
+    goes first. A result of an older source, file, theme or width is not shown over a newer one, and one of a
+    theme or width the person left goes away, in whatever order the results come.
   - It is made again only when what it depends on changed: code with its source; a diagram with its source, the
     theme and the width (in steps of 64 pixels); an image with its address, the width and its file, whose stamp is
-    asked for every 2 seconds while it is near the page.
+    asked for every 2 seconds while it is near the page or open over the window. The open picture changes with
+    its file and the theme too; when its file is gone it closes, and the page says why.
   - What is done shows when the page stood still for 0.15 s: scrolling is never interrupted. The first words
     on the page stay where they are when a picture above them takes more room; at the very top of the page the
     picture comes into view. A place keeps the size its picture had. The selection and what is typed stay.
