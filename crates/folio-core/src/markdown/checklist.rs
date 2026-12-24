@@ -40,13 +40,31 @@ impl List {
         self.items.iter().map(|i| i.checked).collect()
     }
 
+    /// The label and the text of every item, when each has its own label: only then a label is
+    /// no word of the text.
+    fn labels(&self) -> Option<Vec<(&str, &str)>> {
+        let all: Vec<_> = self.items.iter().map(|i| label(&i.words)).collect::<Option<_>>()?;
+        let distinct = (0..all.len()).all(|i| all[..i].iter().all(|l| l.0 != all[i].0));
+        distinct.then_some(all)
+    }
+
+    /// The byte of `src` where the text of option `i` starts: after the box, and after the
+    /// label that [`List::options`] takes off.
+    pub fn text_start(&self, src: &str, i: usize) -> usize {
+        let words = |at: usize| src.len() - src[at..].trim_start().len();
+        // The character in the box is one byte, and so is the bracket after it.
+        let start = words(self.items[i].mark + 2);
+        match self.labels() {
+            Some(all) => words(start + all[i].0.len() + 1),
+            None => start,
+        }
+    }
+
     /// The options: short labels as `a)` when every item has its own one, else numbers.
     pub fn options(&self) -> Vec<DecisionOption> {
-        let labelled: Vec<_> = self.items.iter().filter_map(|i| label(&i.words)).collect();
-        let distinct = (0..labelled.len()).all(|i| labelled[..i].iter().all(|l| l.0 != labelled[i].0));
-        let own = labelled.len() == self.items.len() && distinct;
+        let own = self.labels();
         let option = |(i, it): (usize, &Item)| {
-            let (label, text) = match labelled.get(i).filter(|_| own) {
+            let (label, text) = match own.as_ref().map(|all| all[i]) {
                 Some((l, t)) => (l.to_string(), t.to_string()),
                 None => ((i + 1).to_string(), it.words.clone()),
             };

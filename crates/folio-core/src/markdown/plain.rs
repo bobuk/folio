@@ -526,12 +526,8 @@ impl Parsed {
         for (n, o) in (1..).zip(options.iter_mut()) {
             o.id = OptionId::from_number(n);
         }
-        let mut taken: BTreeSet<String> = p
-            .pieces
-            .iter()
-            .filter(|p| p.live.is_some())
-            .map(|p| p.block.clone())
-            .collect();
+        // A lost decision keeps its id too: its list may come back.
+        let mut taken: BTreeSet<String> = notes.decisions.iter().map(|d| d.block.clone()).collect();
         taken.extend(p.sections.iter().map(|s| s.id.clone()).filter(|id| id != section));
         let id = sections::free(section, &taken);
         notes.decisions.push(Agreed {

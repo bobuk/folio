@@ -92,11 +92,22 @@ fn part(p: &Plain, src: &str, piece: &Piece, block: &Block, section: usize, spot
             return Anchor::capture_part(&block.id, Part::of(kind), text, spot.start - from, spot.end - from);
         }
     }
-    let items = &p.lists[live.list].items;
-    let i = items.iter().position(|i| holds((i.lines.0, i.lines.1 + 1)))?;
+    let list = &p.lists[live.list];
+    let i = list.items.iter().position(|i| holds((i.lines.0, i.lines.1 + 1)))?;
     let option = &d.options[i];
-    // The option reads without its box and indent: the same words are as many before them.
-    let from = before(items[i].lines.0);
+    // The option reads without its box, label and indent: the same words are as many before
+    // them, counted from where its text starts. Words of the box or the label are not in it.
+    let at = list.text_start(src, i);
+    let (top, last) = list.items[i].lines;
+    let line = (top..=last).rev().find(|&l| p.lines[l].start <= at)?;
+    let from = before(line) + src[p.lines[line].start..at].chars().count();
+    if spot.start < from {
+        // With no part it would be looked for in the answer, among other words. This one is
+        // found nowhere, and keeps its words for when the list is text again.
+        let nowhere = Some(Part::of(PartKind::Unknown));
+        let block = &block.id;
+        return Anchor::capture(block, whole, spot.start, spot.end).map(|a| Anchor { part: nowhere, ..a });
+    }
     let over: String = whole.chars().skip(from).take(spot.end - from).collect();
     let nth = over.matches(quote.as_str()).count().checked_sub(1)?;
     let (at, _) = option.text.match_indices(quote.as_str()).nth(nth)?;

@@ -26,10 +26,16 @@ fn act(src: &str, notes: &Notes, op: Op) -> Notes {
 }
 
 fn ask(src: &str, notes: &Notes, block: &str, quote: &str) -> Notes {
+    ask_nth(src, notes, block, quote, 0)
+}
+
+/// Asks about the `nth` place of `quote` in the text of the block, from 0.
+fn ask_nth(src: &str, notes: &Notes, block: &str, quote: &str, nth: usize) -> Notes {
     let p = parse_plain(src, notes);
     let b = p.doc.block(block).unwrap();
     let text = b.text();
-    let start = text[..text.find(quote).unwrap()].chars().count();
+    let (at, _) = text.match_indices(quote).nth(nth).unwrap();
+    let start = text[..at].chars().count();
     let range = CharRange {
         start,
         end: start + quote.chars().count(),
@@ -269,6 +275,87 @@ fn an_edited_list_is_text_again_and_its_choice_is_kept() {
     let kept = p.notes(&p.doc).unwrap();
     let p = parse_plain(src, &kept);
     assert_eq!((decision(&p, "s").chosen, p.lost_choices().len()), (Some(1), 0));
+}
+
+#[test]
+fn a_new_decision_never_takes_the_id_of_a_lost_one() {
+    let old = "# Fruit\n\nPick.\n\n- [ ] apple\n- [ ] pear\n";
+    let (kept, first) = agree(old, &Notes::default(), 0, Some(1));
+    let edited = old.replace("pear", "plum");
+    let (kept, second) = agree(&edited, &kept, 0, Some(0));
+    assert_eq!((first.as_str(), second.as_str()), ("fruit", "fruit-2"));
+    let p = parse_plain(&edited, &kept);
+    let lost = &p.lost_choices()[0];
+    assert_eq!((lost.block.as_str(), lost.chosen), ("fruit", Some(1)));
+    assert_eq!(decision(&p, "fruit-2").chosen, Some(0));
+    // The second list is lost as well: a third decision takes the id of neither.
+    let third = old.replace("pear", "fig");
+    let (all, id) = agree(&third, &kept, 0, None);
+    assert_eq!(id, "fruit-3");
+    let lost = parse_plain(&third, &all).lost_choices();
+    let ids: Vec<&str> = lost.iter().map(|l| l.block.as_str()).collect();
+    assert_eq!(ids, ["fruit", "fruit-2"]);
+    // Both lists are in the file.
+    let both = format!("{edited}\nOr.\n\n- [ ] apple\n- [ ] pear\n");
+    let p = parse_plain(&both, &kept);
+    assert!(p.lost_choices().is_empty());
+    let of = |id: &str| {
+        let d = decision(&p, id);
+        (d.text(), d.chosen)
+    };
+    assert_eq!(of("fruit"), ("pear".to_string(), Some(1)));
+    assert_eq!(of("fruit-2"), ("apple".to_string(), Some(0)));
+}
+
+/// `nth`: which place of the quote in the text of the section the person asks about; `want`:
+/// where it is in the text of the option, `None` when it is not a word of it.
+#[rstest]
+#[case::the_box("- [x] fix\n- [ ] no\n", "x", 1, Some(2))]
+#[case::the_label("- [ ] api) api server\n- [ ] web) site\n", "api", 1, Some(0))]
+#[case::twice_first("- [ ] api) api server, api client\n- [ ] web) site\n", "api", 1, Some(0))]
+#[case::twice_second("- [ ] api) api server, api client\n- [ ] web) site\n", "api", 2, Some(12))]
+#[case::only_some_have_a_label("- [ ] api) api server\n- [ ] site\n", "api", 1, Some(5))]
+#[case::a_label_that_is_text("- [ ] api) api server\n- [ ] site\n", "api", 0, Some(0))]
+#[case::the_same_label("- [ ] api) api server\n- [ ] api) site\n", "api", 1, Some(5))]
+#[case::the_second_option("- [ ] a) one\n- [ ] b) bob\n", "b", 1, Some(0))]
+#[case::on_the_next_line("- [ ] api) of\n  the api\n- [ ] web) site\n", "api", 1, Some(7))]
+#[case::label_alone_on_its_line("- [ ] api)\n  api server\n- [ ] web) site\n", "api", 1, Some(0))]
+#[case::wide_letters("- [ ] апи) апи сервера\n- [ ] веб) сайт\n", "апи", 1, Some(0))]
+#[case::crlf("- [ ] api) of\r\n  the api\r\n- [ ] web) site\r\n", "api", 1, Some(7))]
+#[case::in_the_box("- [x] fix\n- [ ] no\n", "x", 0, None)]
+#[case::in_the_label("- [ ] api) api server\n- [ ] web) site\n", "api", 0, None)]
+#[case::from_the_label_on("- [ ] api) api server\n- [ ] web) site\n", "api) api", 0, None)]
+fn a_thread_in_an_option_does_not_count_the_box_or_the_label(
+    #[case] list: &str,
+    #[case] quote: &str,
+    #[case] nth: usize,
+    #[case] want: Option<usize>,
+    #[values(None, Some(0), Some(1))] pick: Option<usize>,
+) {
+    let src = format!("# S\n\nPick.\n\n{list}");
+    let kept = ask_nth(&src, &Notes::default(), "s", quote, nth);
+    let (kept, _) = agree(&src, &kept, 0, pick);
+    match (found(&src, &kept, 0), want) {
+        (Found::At(t), Some(start)) => {
+            assert_eq!(t.part.map(|p| p.kind), Some(PartKind::OptionText));
+            assert_eq!((t.start, t.end), (start, start + quote.chars().count()));
+        }
+        (Found::Orphaned, None) => {}
+        (got, _) => panic!("{got:?}"),
+    }
+}
+
+#[test]
+fn a_thread_on_a_label_is_back_when_the_list_is_text_again() {
+    let src = "# S\n\nPick.\n\n- [ ] api) api server\n- [ ] web) site\n";
+    let (kept, _) = agree(src, &ask(src, &Notes::default(), "s", "api"), 0, Some(0));
+    let kept: Notes = serde_json::from_str(&serde_json::to_string(&kept).unwrap()).unwrap();
+    assert_eq!(found(src, &kept, 0), Found::Orphaned);
+    let edited = src.replace("site", "page");
+    let Found::At(t) = found(&edited, &kept, 0) else {
+        panic!("the label is a word of the text");
+    };
+    assert_eq!((t.part, t.start), (None, "Pick.\n\n- [ ] ".len()));
 }
 
 #[rstest]
