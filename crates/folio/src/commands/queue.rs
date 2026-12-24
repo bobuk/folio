@@ -10,13 +10,16 @@ use std::time::{Duration, Instant};
 use serde_json::json;
 
 use super::ops::word;
-use crate::host::{self, Event, EventKind, Reader, Result};
+use crate::host::{self, Event, EventKind, HostError, Me, Reader, Result};
 
 const POLL: Duration = Duration::from_millis(150);
 
 pub fn wait(file: &Path, since: Option<u64>, timeout: u64, json: bool) -> Result<i32> {
+    let me = Me::from_env();
+    // folio watches for an agent the person called, and calls it again when something comes.
+    let timeout = if me.called() { 0 } else { timeout };
     let deadline = Instant::now() + Duration::from_secs(timeout);
-    let mut reader = Reader::wait(file, since);
+    let mut reader = Reader::wait(file, since).by(me);
     loop {
         let found = reader.poll(host::now())?;
         if !found.is_empty() || Instant::now() >= deadline {
@@ -72,10 +75,18 @@ fn line(e: &Event) -> String {
 
 /// Prints events as JSON lines until `done`, then the result; also stops when `stop` is set
 /// (the window closed, a signal), after one last look. However it ends, the window hears that
-/// nobody watches any more.
+/// nobody watches any more. When the person called another agent the last line is `taken`; a
+/// called agent gets what waits, and its stream ends.
 pub fn stream(file: &Path, resume: Option<u64>, stop: &AtomicBool) -> Result<i32> {
-    let mut reader = Reader::stream(file, resume);
+    let me = Me::from_env();
+    if me.called() {
+        stop.store(true, Ordering::SeqCst);
+    }
+    let mut reader = Reader::stream(file, resume).by(me);
     let out = follow(file, &mut reader, stop);
+    if let Err(HostError::Taken(why)) = &out {
+        let _ = say(&json!({"event": "taken", "cursor": reader.cursor(), "text": why}).to_string());
+    }
     let stopped = reader.stop(host::now());
     let code = out?;
     stopped?;
@@ -126,7 +137,7 @@ pub fn review(file: &Path, context: Option<&Path>, no_window: bool, resume: Opti
     {
         return Err(host::HostError::Missing(c.to_path_buf()));
     }
-    if no_window || resume.is_some() {
+    if no_window || resume.is_some() || Me::from_env().called() {
         return stream(file, resume, &*asked_to_end()?);
     }
     let stop = AtomicBool::new(false);
@@ -138,6 +149,6 @@ pub fn working(file: &Path, to: &str, note: Option<&str>) -> Result<i32> {
     let to = to
         .parse()
         .map_err(|_| host::HostError::Usage(format!("{to} is not a message id like t0001.1")))?;
-    host::working(file, &to, note, host::now())?;
+    host::working_as(&Me::from_env(), file, &to, note, host::now())?;
     Ok(0)
 }

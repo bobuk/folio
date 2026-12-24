@@ -112,6 +112,7 @@ and no words of the window, go into the Markdown. The status file has:
 | `picks` | choices, by decision: `event`, `acked`, `work` (`blocks`, `note`, `at`), `completed` |
 | `rewrites` | for a block marked `.rewrite`: the blocks whose change asked for it |
 | `active` | the agent's last call about one event or block |
+| `owner` | the last run of an agent the person called: `run`, `since`, `over` when it ended, `returned` when another agent has read the queue since. It gives no right to start anything ([commands.md](commands.md#calling-the-agent)) |
 
 A heartbeat or a printed event is no acknowledgement; `last_seen` of folio 0.1.0 is read as a
 heartbeat. The file may be deleted: the document and the events stay whole.

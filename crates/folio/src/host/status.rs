@@ -13,6 +13,7 @@ use std::io;
 use serde::{Deserialize, Serialize};
 
 use super::events::{Event, EventKind};
+use super::owner::Owner;
 use super::store::{Lock, Paths, lock, write_atomic};
 use folio_core::MessageId;
 
@@ -85,6 +86,9 @@ pub struct Status {
     /// The agent's last call about one event or block (working, answer, suggest, revise).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub active: Option<i64>,
+    /// The run of the agent the person called last ([`super::owner`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub owner: Option<Owner>,
     /// folio 0.1.0: the last `wait`, `review` or `working` call. Read as a heartbeat only.
     #[serde(skip_serializing)]
     last_seen: Option<i64>,

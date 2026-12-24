@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use folio_core::{Changes, Document, Error, MessageId, Op, Policy, Readiness, apply};
 use folio_look::Saved;
 
+use crate::call::{Call, CallError, Calling};
 use crate::look::Look;
 use crate::unfinished::{Place, Unfinished};
 
@@ -159,6 +160,22 @@ pub trait Host: 'static {
         let _ = place;
         Ok(())
     }
+    /// What the host can start when the agent is silent or gone, and the run it started. The
+    /// window asks when it opens, after every change and as time passes, so keep it cheap.
+    /// `None`: the host calls nobody, and the window has no such button.
+    fn calling(&self) -> Option<Calling> {
+        None
+    }
+    /// Starts the agent on the conditions the person saw, when they are still true and nobody
+    /// answers the document. It returns at once; [`Host::calling`] has the run.
+    fn call_agent(&self, call: &Call) -> Result<(), CallError> {
+        let _ = call;
+        Err(CallError::Answering)
+    }
+    /// Ends the run [`Host::call_agent`] started, and nothing else.
+    fn stop_agent(&self) -> Result<(), String> {
+        Ok(())
+    }
 }
 
 /// A host in memory, for tests and the demo. Clones share one document.
@@ -186,6 +203,11 @@ struct Inner {
     unfinished: Option<Vec<Unfinished>>,
     /// Why it cannot be kept now.
     broken: Option<String>,
+    calling: Option<Calling>,
+    /// The calls the person made, and what each one gets.
+    calls: Vec<Call>,
+    answer: Result<(), CallError>,
+    stops: usize,
     applied: Vec<Op>,
     watchers: Vec<Notify>,
 }
@@ -207,6 +229,10 @@ impl MemoryHost {
                 instructions: false,
                 unfinished: None,
                 broken: None,
+                calling: None,
+                calls: Vec::new(),
+                answer: Ok(()),
+                stops: 0,
                 applied: Vec::new(),
                 watchers: Vec::new(),
             })),
@@ -300,6 +326,26 @@ impl MemoryHost {
     /// From now on the input cannot be kept, for this reason; `None`: it can again.
     pub fn break_unfinished(&self, why: Option<&str>) {
         self.lock().broken = why.map(str::to_owned);
+    }
+
+    /// What the host says about calling the agent ([`Host::calling`]).
+    pub fn set_calling(&self, calling: Option<Calling>) {
+        self.change(|i| i.calling = calling);
+    }
+
+    /// What the next calls of the person get.
+    pub fn answer_calls(&self, answer: Result<(), CallError>) {
+        self.lock().answer = answer;
+    }
+
+    /// The calls the person made, in order.
+    pub fn calls(&self) -> Vec<Call> {
+        self.lock().calls.clone()
+    }
+
+    /// How often the person stopped the called agent.
+    pub fn stops(&self) -> usize {
+        self.lock().stops
     }
 
     pub fn set_conflict(&self, conflict: Option<String>) {
@@ -409,6 +455,21 @@ impl Host for MemoryHost {
         if let Some(all) = &mut i.unfinished {
             all.retain(|o| o.place != *place);
         }
+        Ok(())
+    }
+
+    fn calling(&self) -> Option<Calling> {
+        self.lock().calling.clone()
+    }
+
+    fn call_agent(&self, call: &Call) -> Result<(), CallError> {
+        let mut i = self.lock();
+        i.calls.push(call.clone());
+        i.answer.clone()
+    }
+
+    fn stop_agent(&self) -> Result<(), String> {
+        self.lock().stops += 1;
         Ok(())
     }
 }

@@ -109,6 +109,33 @@ the new cursor, also when nothing came. Stop at `done`. A choice or an instructi
 acknowledge, or left for two minutes, comes again (`"again": true`). `folio pending plan.md --json`
 lists every question that still waits and every open instruction.
 
+**So the person can call you back**: when you are gone or silent, the window can start you again in this
+very conversation, if you bind the document once, right after you open it. Bind only what you may do in
+this conversation, never more, and name what you must not touch:
+
+```sh
+folio agent bind plan.md claude --conversation "$CLAUDE_CODE_SESSION_ID" --access edit
+folio agent bind plan.md codex --conversation "$CODEX_THREAD_ID" --access edit
+```
+
+- Run it in the folder you work in. Claude Code: `--access read` when you may only read; one
+  `--deny "Read(private/**)"` for each limit of this session that is not in its settings.
+- Never guess the id or take the latest one. When the variable is empty and you do not know the id, leave
+  `--conversation` out: the person is asked to begin a new one.
+- Another agent: `folio agent bind plan.md other --program PATH --access read`, only for a program that
+  speaks folio's call protocol (docs/commands.md).
+- When it is refused, tell the person why in the chat and go on: they can copy the request by hand.
+- The person allows the start themselves in the window. Never bind another agent or a wider right to
+  get around a refusal.
+
+When `folio wait` or `folio review` ends with `taken` (exit 4), the person called an agent for this
+document: stop listening and write nothing more. When they ask you to go on later, read the queue again
+first (`folio wait`): what has an answer needs no other.
+
+**When you are the called agent** (`FOLIO_RUN` is set), the request says what to do: take the queue
+once with `folio wait plan.md --json`, do sections 3 to 5, and end your turn. The window is open already,
+folio watches the document and calls you again. A command that says the call is over: stop at once.
+
 ## 3. Answer each question
 
 For every `question` event, and a `reply` with `"kind": "question"`, in this order:
@@ -192,6 +219,7 @@ folio working plan.md --block store --event 7 --complete         # always, also 
 - Never press Done (`folio done`): only the person finishes.
 - Never write `q>` for the person, never close their questions, and never take back their
   instructions.
+- Never bind a document you did not open, and never with more rights than you have now.
 - Never edit the file by hand while the window is open: use folio's commands only (they
   lock the file and check versions).
 

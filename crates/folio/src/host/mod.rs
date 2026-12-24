@@ -8,10 +8,19 @@
 //! made on the base and merged three ways (see [`merge`]); a clash keeps the disk's part and
 //! puts folio's version into `.folio/<name>.conflict-<time>.md`.
 
+pub mod binding;
+#[cfg(all(unix, feature = "window"))]
+pub mod call;
 pub mod events;
+#[cfg(all(unix, feature = "window"))]
+pub mod launch;
+pub mod limits;
 pub mod merge;
+pub mod owner;
 pub mod picks;
 pub mod reader;
+#[cfg(all(unix, feature = "window"))]
+pub mod runner;
 pub mod status;
 pub mod store;
 #[cfg(feature = "window")]
@@ -27,6 +36,7 @@ use folio_core::{
 };
 
 pub use events::{Event, EventKind, Pending};
+pub use owner::Me;
 pub use reader::Reader;
 pub use store::Paths;
 
@@ -53,6 +63,9 @@ pub enum HostError {
     /// The event is not the person's current choice any more; the message names the current one.
     #[error("{0}")]
     Superseded(String),
+    /// Another agent answers the document now, or has since the caller read it.
+    #[error("{0}")]
+    Taken(String),
     #[error("{0}")]
     NotFound(String),
     #[error("{0}")]
@@ -69,7 +82,7 @@ impl HostError {
             HostError::Missing(_) | HostError::NotFound(_) => 3,
             HostError::NotFolio(_) => 6,
             HostError::Check(..) => 7,
-            HostError::Done(_) | HostError::Unwritable(_) | HostError::Refused(_) => 4,
+            HostError::Done(_) | HostError::Unwritable(_) | HostError::Refused(_) | HostError::Taken(_) => 4,
             HostError::Core(e) => e.exit_code().code(),
             HostError::Clash { .. } | HostError::Superseded(_) => 5,
             HostError::Usage(_) => 2,
@@ -158,7 +171,14 @@ fn core(doc: &Document, op: Op) -> Result<Changes> {
 
 /// Applies `op` to the file at `now` (seconds since 1970), under its lock.
 pub fn apply(file: &Path, op: Op, now: i64) -> Result<Applied> {
-    let held = store::lock(&Paths::of(file))?;
+    apply_as(&Me::default(), file, op, now)
+}
+
+/// [`apply`] for `me`: an op of an agent is refused while another one answers the document.
+pub fn apply_as(me: &Me, file: &Path, op: Op, now: i64) -> Result<Applied> {
+    let paths = Paths::of(file);
+    let held = store::lock(&paths)?;
+    owner::check(me, &paths, &read(file)?.doc, &op)?;
     apply_locked(&held, file, op, now)
 }
 
@@ -296,9 +316,15 @@ pub fn events_since(file: &Path, cursor: Option<u64>) -> (Vec<Event>, u64) {
 /// The agent works on message `to` (`folio working --to`): that question or instruction is
 /// acknowledged, no other. A call that comes after the answer or the report changes nothing.
 pub fn working(file: &Path, to: &MessageId, note: Option<&str>, now: i64) -> Result<()> {
+    working_as(&Me::default(), file, to, note, now)
+}
+
+/// [`working`] for `me`; refused as [`apply_as`] is.
+pub fn working_as(me: &Me, file: &Path, to: &MessageId, note: Option<&str>, now: i64) -> Result<()> {
     read(file)?;
     let paths = Paths::of(file);
     let held = store::lock(&paths)?;
+    owner::speaks(me, &paths, &status::read(&paths))?;
     let doc = read(file)?.doc;
     let m = doc
         .thread(&to.thread)

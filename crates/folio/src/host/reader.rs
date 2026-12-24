@@ -7,7 +7,7 @@ use std::time::SystemTime;
 
 use folio_core::InstructionState;
 
-use super::{Event, EventKind, Paths, Result, events, picks, read, reconcile, status};
+use super::{Event, EventKind, Me, Paths, Result, events, owner, picks, read, reconcile, status, store};
 
 /// The file and the log, by length and time: they change when someone writes.
 type Stamps = [Option<(u64, SystemTime)>; 2];
@@ -27,6 +27,9 @@ pub struct Reader {
     started: bool,
     cursor: Option<u64>,
     last: Option<Stamps>,
+    me: Me,
+    /// The last run the person had called when this reader started.
+    run: Option<String>,
 }
 
 impl Reader {
@@ -50,7 +53,15 @@ impl Reader {
             started: false,
             cursor,
             last: None,
+            me: Me::default(),
+            run: None,
         }
+    }
+
+    /// Reads for `me`: a run the person called, or an agent that came by itself.
+    pub fn by(mut self, me: Me) -> Reader {
+        self.me = me;
+        self
     }
 
     /// The last event id it knows of; a later read goes on from it.
@@ -58,8 +69,16 @@ impl Reader {
         self.cursor.unwrap_or(0)
     }
 
-    /// One look at `now`: the events to print, by id.
+    /// One look at `now`: the events to print, by id. [`super::HostError::Taken`] when the person
+    /// called another agent: this reader is over and says nothing more about the document.
     pub fn poll(&mut self, now: i64) -> Result<Vec<Event>> {
+        if !self.started {
+            read(&self.file)?;
+            let held = store::lock(&self.paths)?;
+            self.run = owner::reads(&held, &self.paths, &self.me, now)?;
+        } else {
+            owner::still(&self.paths, self.run.as_ref())?;
+        }
         let written = stamps(&self.paths);
         if self.last != Some(written) {
             reconcile(&self.file, now)?;
@@ -139,8 +158,11 @@ impl Reader {
         Ok(status::delivered(&self.paths, e.id)?)
     }
 
-    /// The run ends in order.
+    /// The run ends in order. A called agent's reader says nothing here: folio watches for it.
     pub fn stop(&self, now: i64) -> Result<()> {
+        if self.me.called() || owner::still(&self.paths, self.run.as_ref()).is_err() {
+            return Ok(());
+        }
         Ok(status::stopped(&self.paths, now)?)
     }
 }

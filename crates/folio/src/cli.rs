@@ -5,6 +5,8 @@ use std::path::PathBuf;
 
 use clap::{Parser, Subcommand, ValueEnum};
 
+use crate::host::binding::{Access, Kind};
+
 #[derive(Parser, Debug)]
 #[command(
     name = "folio",
@@ -311,7 +313,8 @@ pub enum Command {
     },
     /// Print the agent skill (`skills/folio/SKILL.md`, built in).
     Skill,
-    /// Put the skill where an agent reads it, or take it away.
+    /// Put the skill where an agent reads it, or take it away; say which agent answers a
+    /// document, so that the person can call it from the window.
     Agent {
         #[command(subcommand)]
         action: AgentAction,
@@ -329,6 +332,57 @@ pub enum AgentAction {
     Install(AgentArgs),
     /// Remove the skill's folder, when its SKILL.md is folio's.
     Uninstall(AgentArgs),
+    /// Say which agent answers the document: the person can then call this very conversation
+    /// back from the window. It starts nothing and allows nothing: the person is asked first.
+    /// Kept in the user's private folder, never in the document.
+    Bind(BindArgs),
+    /// Forget the agent of the document, and what the person allowed.
+    Unbind { file: PathBuf },
+    /// Show the agent of the document and its limits.
+    Binding {
+        file: PathBuf,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Keep a run the window started.
+    #[command(hide = true)]
+    Serve {
+        #[arg(long)]
+        run: String,
+        file: PathBuf,
+    },
+}
+
+#[derive(clap::Args, Debug)]
+pub struct BindArgs {
+    pub file: PathBuf,
+    /// `other` is a program that speaks folio's call protocol (docs/commands.md).
+    #[arg(value_enum)]
+    pub agent: Kind,
+    /// The exact id of this conversation. Without it the person is asked to begin a new one.
+    #[arg(long, value_name = "ID")]
+    pub conversation: Option<String>,
+    /// What the called agent may do, never more than this conversation may: `read` the folder,
+    /// or `edit` its files too. Both answer with folio's commands.
+    #[arg(long, value_enum)]
+    pub access: Access,
+    /// The agent's program; `claude` and `codex` are found in PATH.
+    #[arg(long, value_name = "PATH")]
+    pub program: Option<PathBuf>,
+    /// The folder it works in; the current one by default.
+    #[arg(long, value_name = "DIR")]
+    pub directory: Option<PathBuf>,
+    /// How the window calls it (for `other`).
+    #[arg(long)]
+    pub name: Option<String>,
+    /// A rule of what it may never touch, as Claude Code writes it (repeat for more). The rules
+    /// of its settings are taken by themselves.
+    #[arg(long, value_name = "RULE")]
+    pub deny: Vec<String>,
+    /// A variable of the window's environment it needs, by name (repeat for more). The person
+    /// sees the names; the values are never kept.
+    #[arg(long, value_name = "NAME")]
+    pub pass_env: Vec<String>,
 }
 
 #[derive(clap::Args, Debug)]

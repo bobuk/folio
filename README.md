@@ -81,6 +81,9 @@ In the window: select words to ask about them, or press **Ask** on a block. ⌘E
 ⌘D is Done, ⌘W closes. Double-click a paragraph to edit it. ⌘⇧I turns a question into an
 instruction: it stays open until the agent reports what it did, also after Done.
 
+When the agent has gone silent, **Call the agent** starts it again in the same conversation, once
+you have allowed its program, folder and rights: [what you allow](docs/commands.md#calling-the-agent).
+
 ## How it works
 
 The file is the whole state. The agent writes it, opens the window, and listens:

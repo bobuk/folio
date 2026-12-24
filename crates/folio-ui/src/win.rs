@@ -17,6 +17,7 @@ use rune::{TextEdit, TextMark, Tx, Waker};
 use folio_look::Saved;
 
 use crate::agent;
+use crate::call::{Calling, Panel};
 use crate::decision::Waiting;
 use crate::edit::Editor;
 use crate::host::{Host, Snapshot};
@@ -130,6 +131,12 @@ pub struct Window {
     pub(crate) scratch: TextEdit,
     /// What was typed and not sent, when the host keeps it ([`Host::unfinished`]).
     pub(crate) kept: Kept,
+    /// [`Host::calling`] as it was last.
+    pub(crate) calling: Option<Calling>,
+    /// What the person is asked before the agent starts.
+    pub(crate) panel: Option<Panel>,
+    /// Why the host could not start or stop it, in its own words.
+    pub(crate) call_error: Option<String>,
 }
 
 impl Window {
@@ -156,6 +163,9 @@ impl Window {
                 ..Nav::default()
             },
             instructions: host.instructions(),
+            calling: host.calling(),
+            panel: None,
+            call_error: None,
             host: Box::new(host),
             parts: Rc::new(NoParts),
             options,
@@ -234,9 +244,13 @@ impl Window {
         if self.options.close_on_done && self.snap.document.done() {
             tx.close_window();
         }
+        // A run may end with no change the host can tell of (its process was killed).
+        let called = ticked && self.calling.is_some() && self.reread_calling();
         let line = self.agent_line();
         let mut threads = self.snap.document.threads.iter();
-        let waits = line.is_some() || threads.any(|t| t.awaits_answer() || t.open_instructions().next().is_some());
+        let waits = line.is_some()
+            || self.run().is_some()
+            || threads.any(|t| t.awaits_answer() || t.open_instructions().next().is_some());
         if waits {
             // The statuses age with no change of a file: «агент отвечает» turns into «в
             // очереди» after two minutes, a silent reader into one that stopped.
@@ -245,13 +259,14 @@ impl Window {
         self.copied &= line.is_some_and(|l| l.needs_person());
         let parts = self.parts();
         let theirs = parts.poll(self, moved, tx);
-        moved || picked || (ticked && waits) || theirs || kept
+        moved || picked || (ticked && waits) || called || theirs || kept
     }
 
     /// A new snapshot; the composer's words are found again in the new text.
     pub fn reload(&mut self) {
         let old = std::mem::replace(&mut self.snap, self.host.snapshot());
         let old_lang = self.lang();
+        self.reread_calling();
         if let Some(l) = self.host.look() {
             self.options.lang = Lang::of_code(&l.lang);
             self.cm = l;

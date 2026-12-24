@@ -35,6 +35,8 @@ where
             look: look::choice(look)?,
         };
         let file_host = window::FileHost::new(file).with_prefs(folio_look::cm_prefs_path());
+        #[cfg(unix)]
+        let file_host = file_host.with_calls(host::call::Calls::from_env());
         std::thread::scope(|s| {
             let printing = s.spawn(printer);
             // folio's own flags are not Rune's.

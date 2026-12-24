@@ -10,7 +10,7 @@ use crate::navigation::place;
 use crate::places::{self, section_key};
 use crate::search::{self, Field};
 use crate::win::Window;
-use crate::{agent, blocks, composer, instructions, panels, status, unfinished};
+use crate::{agent, blocks, call, composer, instructions, panels, status, unfinished};
 
 pub fn root(s: &Window, cx: &mut Cx<Window>) -> El {
     let look = Look::of(s, cx);
@@ -60,6 +60,7 @@ pub fn root(s: &Window, cx: &mut Cx<Window>) -> El {
         .child(bar(s, cx, look))
         .children(panels::strips(s, look))
         .child(page)
+        .children(call::panel(s, look, cx.window_size().1))
         .children(agent::line(s, look))
         .child(footer(s, look));
     let mut layer: Vec<El> = composer::floating(s, look).into_iter().collect();

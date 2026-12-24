@@ -9,6 +9,7 @@ use folio_core::{
 use rune::{El, Key, Span, col, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Markdown, MarkdownStyle};
 
+use crate::call;
 use crate::instructions;
 use crate::look::{Look, field};
 use crate::navigation::place;
@@ -59,6 +60,9 @@ pub fn thread(s: &Window, t: &Thread, look: Look) -> El {
         };
         let words = live_words(l, "answering", look);
         c = c.child(text(words).font(ty.note).color(color).key(format!("live-{}", t.id)));
+    }
+    if t.awaits_answer() || t.open_instructions().next().is_some() {
+        c = c.children(call::at_thread(s, &t.id, look));
     }
     place(s, c.child(reply(s, t, look)), look)
 }

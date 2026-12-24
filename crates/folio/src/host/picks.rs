@@ -13,7 +13,7 @@ use folio_core::{Author, Block, Document, Kind, Op};
 use super::events::{self, Event, EventKind};
 use super::status::{self, FRESH, Progress, Status, Work};
 use super::store::{self, Lock, Paths};
-use super::{HostError, Result, apply_locked, read};
+use super::{HostError, Me, Result, apply_locked, owner, read};
 
 /// The cause of a `rewrite` mark folio did not see made (typed in the file). No block has it
 /// as an id; only a revision takes such a mark.
@@ -225,9 +225,15 @@ pub struct Said<'a> {
 /// choice of the decision, or a block does not depend on it. A repeat changes nothing but the
 /// time; after completion nothing at all.
 pub fn working(file: &Path, block: &str, event: u64, said: &Said, now: i64) -> Result<()> {
+    working_as(&Me::default(), file, block, event, said, now)
+}
+
+/// [`working`] for `me`; refused while another agent answers the document.
+pub fn working_as(me: &Me, file: &Path, block: &str, event: u64, said: &Said, now: i64) -> Result<()> {
     let paths = Paths::of(file);
     read(file)?;
     let held = store::lock(&paths)?;
+    owner::speaks(me, &paths, &status::read(&paths))?;
     let doc = read(file)?.doc;
     let log = events::read(&paths.events());
     check(&doc, &log, block, event, said.rewrite)?;

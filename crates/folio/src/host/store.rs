@@ -159,6 +159,59 @@ fn new_file_mode(_: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// Writes `text` whole to `path` in a private folder: only the user reads it.
+pub fn write_private(path: &Path, text: &str) -> io::Result<()> {
+    let dir = path.parent().unwrap_or(Path::new("."));
+    // A temp file is `rw-------` from the start, and stays so under its name.
+    let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
+    tmp.write_all(text.as_bytes())?;
+    tmp.as_file().sync_all()?;
+    tmp.persist(path).map_err(|e| e.error)?;
+    Ok(())
+}
+
+/// Makes `dir` and the folders above it that are missing, for the user alone.
+pub fn private_dir(dir: &Path) -> io::Result<()> {
+    let mut b = fs::DirBuilder::new();
+    b.recursive(true);
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut b, 0o700);
+    b.create(dir)
+}
+
+/// Reads a small private file: `None` when there is none. One that is no plain file, belongs to
+/// somebody else or that others may write is refused: its words are not the user's.
+pub fn read_private(path: &Path) -> io::Result<Option<String>> {
+    const MOST: u64 = 256 * 1024;
+    let meta = match fs::symlink_metadata(path) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        other => other?,
+    };
+    let folder = fs::symlink_metadata(path.parent().unwrap_or(Path::new(".")))?;
+    let refused = |why: &str| Err(io::Error::new(io::ErrorKind::PermissionDenied, why));
+    if !meta.is_file() || !folder.is_dir() {
+        return refused("not a plain file in a plain folder");
+    }
+    if !(ours(&meta) && ours(&folder)) {
+        return refused("somebody else owns it or may write it");
+    }
+    if meta.len() > MOST {
+        return refused("too long");
+    }
+    fs::read_to_string(path).map(Some)
+}
+
+#[cfg(unix)]
+fn ours(meta: &fs::Metadata) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    meta.uid() == rustix::process::geteuid().as_raw() && meta.mode() & 0o022 == 0
+}
+
+#[cfg(not(unix))]
+fn ours(_: &fs::Metadata) -> bool {
+    true
+}
+
 /// Appends lines to a file (the event log).
 pub fn append(path: &Path, lines: &[String]) -> io::Result<()> {
     if lines.is_empty() {

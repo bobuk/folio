@@ -18,6 +18,7 @@
 mod agent;
 pub mod anchor;
 mod blocks;
+pub mod call;
 mod composer;
 mod decision;
 pub mod edit;
@@ -44,8 +45,9 @@ mod unfinished;
 mod view;
 pub mod win;
 
-use rune::{App, AppSpec, KeyEvent, Tx};
+use rune::{App, AppSpec, Key, KeyEvent, Tx};
 
+pub use call::{Action, Call, CallError, Calling, Failure, Offer, Run, Terms, Unfit};
 pub use edit::{Editor, Writes};
 pub use folio_look;
 pub use folio_look::{MainButton, Mode, Page, Saved, Spacing, Surface, Texts, ThemeId};
@@ -83,12 +85,18 @@ pub fn spec() -> AppSpec<Window> {
 
 /// The host's keys first ([`Parts::on_key`]); then those of a question at a selection
 /// ([`composer::on_key`]) and the panels'; ⌘W closes, ⌘D is Done (only when nothing holds it; else
-/// it leads to what does, where the host has that).
+/// it leads to what does, where the host has that). Esc closes the question about calling the agent.
 pub fn on_key(s: &mut Window, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if s.parts().on_key(s, ev, tx) {
         return true;
     }
     if composer::on_key(s, ev, tx) || s.nav_key(ev, tx) {
+        return true;
+    }
+    // From a field Esc is the field's.
+    let ours = tx.focused().is_none_or(|k| k.starts_with("call-"));
+    if ev.key == Key::Escape && ours && s.panel.is_some() {
+        s.close_call();
         return true;
     }
     if ev.is_command('w') {

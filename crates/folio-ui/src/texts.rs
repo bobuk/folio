@@ -2,6 +2,7 @@
 //! the file; the window draws them). One table per language, in a file of its own: a new language
 //! is a new table and a new [`Lang`].
 
+mod call;
 mod en;
 mod ru;
 mod uk;
@@ -48,18 +49,22 @@ impl Lang {
     }
 }
 
-fn table(lang: Lang) -> &'static [(&'static str, &'static str)] {
+type Table = &'static [(&'static str, &'static str)];
+
+/// The tables of a language: the window's, and the one about calling the agent.
+fn tables(lang: Lang) -> [Table; 2] {
     match lang {
-        Lang::Ru => RU,
-        Lang::En => EN,
-        Lang::Uk => UK,
+        Lang::Ru => [RU, call::RU],
+        Lang::En => [EN, call::EN],
+        Lang::Uk => [UK, call::UK],
     }
 }
 
 /// The text of `key`; the key itself when the table has none (a missing word shows, it never
 /// panics).
 pub fn t(lang: Lang, key: &str) -> &str {
-    table(lang).iter().find(|(k, _)| *k == key).map_or(key, |(_, v)| *v)
+    let mut all = tables(lang).into_iter().flatten();
+    all.find(|(k, _)| *k == key).map_or(key, |(_, v)| *v)
 }
 
 /// The text of `key` with `{name}` places filled.
@@ -75,7 +80,7 @@ mod tests {
 
     #[test]
     fn every_key_is_there_once() {
-        let mut keys: Vec<&str> = RU.iter().map(|(k, _)| *k).collect();
+        let mut keys: Vec<&str> = tables(Lang::Ru).into_iter().flatten().map(|(k, _)| *k).collect();
         keys.sort_unstable();
         let n = keys.len();
         keys.dedup();
@@ -84,11 +89,9 @@ mod tests {
 
     #[test]
     fn every_table_has_the_keys_of_the_russian_one() {
-        fn keys(t: &[(&'static str, &'static str)]) -> Vec<&'static str> {
-            t.iter().map(|(k, _)| *k).collect()
-        }
-        assert_eq!(keys(EN), keys(RU));
-        assert_eq!(keys(UK), keys(RU));
+        let keys = |lang| tables(lang).map(|t| t.iter().map(|(k, _)| *k).collect::<Vec<_>>());
+        assert_eq!(keys(Lang::En), keys(Lang::Ru));
+        assert_eq!(keys(Lang::Uk), keys(Lang::Ru));
     }
 
     #[test]

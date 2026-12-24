@@ -32,7 +32,9 @@ person can open a standalone file in a plain editor and lose nothing at the agen
   look (`Host::look`), which the window follows live, and may restyle the page in it (`Host::restyle`:
   text styles, surfaces, spacing, the colours of a choice and of the main button); the defaults are
   folio's own (`folio_look::Page::of`). A host may keep what the person typed and did not send
-  (`Host::unfinished`, `keep_unfinished`, `discard_unfinished`; §7): the defaults keep none.
+  (`Host::unfinished`, `keep_unfinished`, `discard_unfinished`; §7): the defaults keep none. A host may
+  call the agent of the document (`Host::calling`, `call_agent`, `stop_agent`; §5.1): the defaults call
+  nobody, and the window of such a host, CM's too, has no part of it.
 - `folio`: the binary: CLI and the window, the file host, the question queue (§5).
 
 CM keeps its own: `RequestId`, the TicketPlan, Tickets and Runs, SQLite history, auto-accept with undo,
@@ -270,6 +272,7 @@ pending too, in an open or a closed thread, until a report, a withdrawal or Done
     `blocks`, `note`, `at`, and `completed`): the agent's own word about that very event.
   - `rewrites`: for each block marked `rewrite`, the blocks whose change asked for it.
   - `active`: the agent's last call about one event or block.
+  - `owner`: the last run of an agent the person called (§5.1).
 
   A file of folio 0.1.0 has `last_seen`: it is read as a heartbeat, never as an acknowledgement.
 - **Only the agent's word acknowledges.** Opening the window, polling, printing an event and moving the
@@ -317,6 +320,46 @@ pending too, in an open or a closed thread, until a report, a withdrawal or Done
   uninstall` removes the folder only when its SKILL.md is folio's.
 
 Exit codes: 0 ok, 2 bad usage, 3 not found, 4 refused, 5 precondition failed, 6 not folio, 7 check errors.
+
+### 5.1. Calling the agent
+
+The person can start the agent again from the window, when the line of §5 says silent or stopped. macOS
+and Linux; `docs/commands.md` has the commands, the call protocol, the limits of each agent and the records.
+
+- **The host calls, the window asks.** `Host::calling` gives what can be started (`Offer`: nobody known,
+  not fit with the reason, or ready with its `Terms`), the live `Run` and the last `Failure`; the window
+  sends `call_agent` with the very terms the person saw, and `stop_agent`. The window knows no agent and
+  starts nothing.
+- **Binding.** Only the agent knows its conversation, so it says it: `folio agent bind`. The binding is the
+  kind of agent, an absolute program, a folder, the exact id of the
+  conversation, the rights (`read` or `edit`) with what is denied, and names of variables. The same
+  conversation never gets more rights by a new bind.
+- **Consent** is to a mark of the document, the agent, the program with its file, the folder, the rights and
+  the variables. Any other mark asks again. It is checked at the call and before every start of the
+  program. The conversation is not in it: a new one has the same rights, and is a question of its own.
+- **Where it is.** In the user's state folder, one folder per document by its real path, 0700, files 0600.
+  Neither the Markdown nor `.folio/` has a part in it: files that travel with a document cannot name a
+  program or allow one. A record of another document, user or version, with unknown keys, or a link, is not
+  used. No output of the agent and no value of a variable is written anywhere.
+- **Limits** are arguments of every start, not words to the agent (`host/limits.rs`, `host/launch.rs`). A
+  limit with no such argument, or one of the agent's own settings that the start would lose, refuses the
+  call. The settings of the agent and the project are read only to take rights away. An agent whose first
+  words show other rights is ended.
+- **The run** is a process of its own, `folio agent serve` (hidden), so it outlives the window. It holds
+  `run.lock` while it lives: no process id is trusted, and a run whose lock is free is over. It starts the
+  agent on what waits, sees it to its end, and between two starts watches the document itself. A window
+  holds `window.lock`; with one open the run ends after 2 idle minutes, with none when nothing waits. A run is
+  over after Done, except that an agent at work then may end its turn.
+- **One agent answers.** `call_agent` decides under the document's lock: the document is not done, no run
+  lives, and the line of §5 still says silent or stopped. It then writes `owner` into the status. Every write of
+  an agent is checked against it under the same lock: the called agent has the run's id in `FOLIO_RUN`; any
+  other one is refused (`taken`, exit 4) until the run is over and it has started a new `wait` or `review`.
+  A reader that ran when the person called is over for good. Once a document has had a run, a question with an
+  answer takes no other one.
+- **Nothing is lost.** The queue is the document: a run that was stopped, failed or cut off leaves what waits
+  waiting and what is written written, and the next call goes on from there. Only the agent's word acknowledges
+  (§5), also here.
+- An agent that ends and leaves everything as it was is a failure, so folio never starts it in a circle.
 
 ## 6. CM
 
@@ -374,6 +417,13 @@ Exit codes: 0 ok, 2 bad usage, 3 not found, 4 refused, 5 precondition failed, 6 
   stopped, a button copies a request to it with the document's path (go on, check what is open, keep
   watching); it sends nothing. The line follows the clock with no write. A host that watches its agent
   itself (CM) gives no `Host::document_path` and has no line.
+- «Позвать агента» (only where `Host::calling` gives something, §5.1) stands beside that button and at each
+  thread that waits for the agent, only while the agent is silent or stopped. A press starts it when the person
+  allowed these conditions before; else a panel over the line shows the program, the folder, each right, and
+  that what the agent reads goes to its service, with «Разрешить и позвать» and «Не запускать» (Esc). A new
+  conversation is asked apart. When nothing can be started the panel says why and copies the request. While
+  the run lives, also after Done, the line says how far it is, with «Остановить»; after a failure it says
+  what happened and what to do, and the button is «Позвать ещё раз».
 - A suggestion shows as a diff
   with «Принять» and «Отклонить», disabled with the reason when the anchor is ambiguous or orphaned or the
   base is stale.

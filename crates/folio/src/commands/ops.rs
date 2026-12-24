@@ -354,7 +354,7 @@ pub fn op(cmd: &Command, doc: &Document, cli: Option<Who>, now: i64) -> Result<O
 /// Applies an op command and prints what it made.
 pub fn run(file: &Path, op: Op, now: i64) -> Result<i32> {
     let before = host::read(file)?.doc;
-    let a = host::apply(file, op, now)?;
+    let a = host::apply_as(&host::Me::from_env(), file, op, now)?;
     for t in &a.document.threads {
         let old = before.thread(&t.id);
         if old.is_none() {

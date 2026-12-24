@@ -7,6 +7,7 @@
 //! `.folio/` ([`Shelf`]).
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -15,8 +16,14 @@ use std::time::SystemTime;
 use folio_core::{Changes, Document, Error, MessageId, Op};
 use folio_look::Saved;
 use folio_ui::{AgentStatus, Host, Notify, PickWork, Place, Rewriting, Snapshot, Unfinished, Working};
+#[cfg(unix)]
+use folio_ui::{Call, CallError, Calling};
 use notify::{RecursiveMode, Watcher};
+#[cfg(unix)]
+use std::fs::File;
 
+#[cfg(unix)]
+use crate::host::call::Calls;
 use crate::host::unfinished::Shelf;
 use crate::host::{self, Event, HostError, Paths, events, picks, status};
 
@@ -27,9 +34,17 @@ pub struct FileHost {
     shelf: Shelf,
     watchers: Arc<Mutex<Vec<Notify>>>,
     watcher: Mutex<Vec<notify::PollWatcher>>,
+    /// The document itself is watched.
+    watches: AtomicBool,
     /// CM.app's prefs file, and the look read from it with the file's stamp.
     prefs: Option<PathBuf>,
     read: Mutex<Option<(Stamp, Option<Saved>)>>,
+    /// How to call the agent; `None`: this window does not.
+    #[cfg(unix)]
+    calls: Option<Calls>,
+    /// Says that this window is open, once the document has an agent.
+    #[cfg(unix)]
+    open: Mutex<Option<File>>,
 }
 
 /// When a file changed last, and its length: a new stamp means read it again.
@@ -49,8 +64,34 @@ impl FileHost {
             shelf: Shelf::of(path),
             watchers: Arc::default(),
             watcher: Mutex::new(Vec::new()),
+            watches: AtomicBool::new(false),
             prefs: None,
             read: Mutex::new(None),
+            #[cfg(unix)]
+            calls: None,
+            #[cfg(unix)]
+            open: Mutex::new(None),
+        }
+    }
+
+    /// The person may call the agent of the document from this window.
+    #[cfg(unix)]
+    pub fn with_calls(mut self, calls: Option<Calls>) -> FileHost {
+        self.calls = calls;
+        self
+    }
+
+    /// A called agent waits for new questions only while a window is open: this one says so.
+    #[cfg(unix)]
+    fn stand_open(&self) {
+        let mut open = self.open.lock().unwrap_or_else(|p| p.into_inner());
+        if let (None, Some(c)) = (open.as_ref(), &self.calls) {
+            *open = c.window(&self.path);
+            let run = c.home.place(&self.path).map(|p| p.run());
+            if let (true, Ok(run)) = (open.is_some(), run) {
+                let w = one_file_watcher(&run, self.watchers.clone());
+                self.watcher.lock().unwrap_or_else(|p| p.into_inner()).extend(w);
+            }
         }
     }
 
@@ -71,46 +112,46 @@ impl FileHost {
         let all = watchers.lock().map(|w| w.clone()).unwrap_or_default();
         all.iter().for_each(|w| w());
     }
+}
 
-    /// The agent's status as the window shows it: the status file, with the times of the
-    /// person's questions and choices from the event log. Reading it writes nothing.
-    fn agent(&self, doc: &Document) -> AgentStatus {
-        let s = status::read(&self.paths);
-        let log = events::read(&self.paths.events());
-        let asked = |e: &Event| Some((e.message.clone()?, e.at));
-        let picks = picks::current(doc, &log).into_iter().filter_map(|e| {
-            let block = e.block.clone()?;
-            let p = s.progress(&block, e.id);
-            let work = p.and_then(|p| p.work.clone()).map(|w| Rewriting {
-                blocks: w.blocks,
-                note: w.note,
-                at: w.at,
-            });
-            let pick = PickWork {
-                at: e.at,
-                acked: p.map(|p| p.acked),
-                work,
-                completed: p.and_then(|p| p.completed),
-                needs: picks::needs(doc, &s, &block),
-            };
-            Some((block, pick))
+/// The agent's status as the window shows it: the status file, with the times of the
+/// person's questions and choices from the event log. Reading it writes nothing.
+pub(crate) fn agent_status(paths: &Paths, doc: &Document) -> AgentStatus {
+    let s = status::read(paths);
+    let log = events::read(&paths.events());
+    let asked = |e: &Event| Some((e.message.clone()?, e.at));
+    let picks = picks::current(doc, &log).into_iter().filter_map(|e| {
+        let block = e.block.clone()?;
+        let p = s.progress(&block, e.id);
+        let work = p.and_then(|p| p.work.clone()).map(|w| Rewriting {
+            blocks: w.blocks,
+            note: w.note,
+            at: w.at,
         });
-        AgentStatus {
-            picks: picks.collect(),
-            asked: log.iter().filter_map(asked).collect(),
-            last_seen: s.watcher.as_ref().map(|w| w.at),
-            since: s.watcher.as_ref().map(|w| w.since),
-            stopped: s.watcher.as_ref().is_some_and(|w| w.stopped),
-            active: s.active,
-            working: s
-                .working
-                .into_iter()
-                .filter_map(|(id, w)| {
-                    let id = id.parse::<MessageId>().ok()?;
-                    Some((id, Working { note: w.note, at: w.at }))
-                })
-                .collect(),
-        }
+        let pick = PickWork {
+            at: e.at,
+            acked: p.map(|p| p.acked),
+            work,
+            completed: p.and_then(|p| p.completed),
+            needs: picks::needs(doc, &s, &block),
+        };
+        Some((block, pick))
+    });
+    AgentStatus {
+        picks: picks.collect(),
+        asked: log.iter().filter_map(asked).collect(),
+        last_seen: s.watcher.as_ref().map(|w| w.at),
+        since: s.watcher.as_ref().map(|w| w.since),
+        stopped: s.watcher.as_ref().is_some_and(|w| w.stopped),
+        active: s.active,
+        working: s
+            .working
+            .into_iter()
+            .filter_map(|(id, w)| {
+                let id = id.parse::<MessageId>().ok()?;
+                Some((id, Working { note: w.note, at: w.at }))
+            })
+            .collect(),
     }
 }
 
@@ -130,14 +171,14 @@ impl Host for FileHost {
         let conflict = self.paths.conflicts().last().map(|p| p.display().to_string());
         match host::load(&self.path) {
             Ok(s) => Snapshot {
-                agent: self.agent(&s.parsed.doc),
+                agent: agent_status(&self.paths, &s.parsed.doc),
                 document: s.parsed.doc,
                 readiness: s.readiness,
                 conflict,
             },
             Err(e) => Snapshot {
                 conflict: Some(e.to_string()),
-                agent: self.agent(&Document::default()),
+                agent: agent_status(&self.paths, &Document::default()),
                 ..Snapshot::default()
             },
         }
@@ -189,6 +230,26 @@ impl Host for FileHost {
         self.shelf.discard(place).map_err(|e| e.to_string())
     }
 
+    #[cfg(unix)]
+    fn calling(&self) -> Option<Calling> {
+        self.stand_open();
+        Some(self.calls.as_ref()?.calling(&self.path))
+    }
+
+    #[cfg(unix)]
+    fn call_agent(&self, call: &Call) -> Result<(), CallError> {
+        self.stand_open();
+        let out = self.calls.as_ref().map(|c| c.call(&self.path, call));
+        FileHost::tell(&self.watchers);
+        out.unwrap_or(Err(CallError::Answering))
+    }
+
+    #[cfg(unix)]
+    fn stop_agent(&self) -> Result<(), String> {
+        let out = self.calls.as_ref().map(|c| c.stop(&self.path));
+        out.unwrap_or(Ok(())).map_err(|e| e.to_string())
+    }
+
     fn look(&self) -> Option<Saved> {
         let prefs = self.prefs.as_deref()?;
         let now = stamp(prefs);
@@ -207,10 +268,10 @@ impl Host for FileHost {
         if let Ok(mut w) = self.watchers.lock() {
             w.push(notify);
         }
-        let mut slot = self.watcher.lock().unwrap_or_else(|p| p.into_inner());
-        if !slot.is_empty() {
+        if self.watches.swap(true, Ordering::SeqCst) {
             return;
         }
+        let mut slot = self.watcher.lock().unwrap_or_else(|p| p.into_inner());
         let watchers = self.watchers.clone();
         // By names: the watcher may report the folder by another path (/private/var).
         let file = self.paths.file.file_name().map(|n| n.to_os_string());
@@ -243,7 +304,7 @@ impl Host for FileHost {
         }
         let _ = w.watch(&real(&self.paths.dir), RecursiveMode::NonRecursive);
         slot.push(w);
-        if let Some(w) = self.prefs.as_deref().and_then(|p| prefs_watcher(p, watchers)) {
+        if let Some(w) = self.prefs.as_deref().and_then(|p| one_file_watcher(p, watchers)) {
             slot.push(w);
         }
     }
@@ -259,10 +320,10 @@ pub fn files_root(file: &Path) -> Option<PathBuf> {
     Some(project.unwrap_or(dir).to_path_buf())
 }
 
-/// Watches CM's prefs file: its folder (CM replaces the file by a rename), by its contents (a
-/// poll compares times in whole seconds; the person may switch twice in one). A CM installed
-/// later is not seen until the window opens again.
-fn prefs_watcher(prefs: &Path, watchers: Arc<Mutex<Vec<Notify>>>) -> Option<notify::PollWatcher> {
+/// Watches one file, CM's prefs or the record of a called agent: its folder (the file is replaced
+/// by a rename), by its contents (a poll compares times in whole seconds; the person may switch
+/// twice in one). A CM installed later is not seen until the window opens again.
+fn one_file_watcher(prefs: &Path, watchers: Arc<Mutex<Vec<Notify>>>) -> Option<notify::PollWatcher> {
     let dir = std::fs::canonicalize(prefs.parent()?).ok()?;
     let file = prefs.to_path_buf();
     let handler = move |res: notify::Result<notify::Event>| {

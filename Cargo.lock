@@ -369,13 +369,16 @@ dependencies = [
  "proptest",
  "rstest",
  "rune",
+ "rustix",
  "serde",
  "serde_json",
+ "sha2",
  "signal-hook",
  "similar",
  "sys-locale",
  "tempfile",
  "thiserror",
+ "toml",
 ]
 
 [[package]]

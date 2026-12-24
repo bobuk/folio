@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- The person can call the agent back from the window when it is silent or gone: on the line above Done
+  and at a question that waits. The agent binds the document once with `folio agent bind FILE
+  claude|codex|other --conversation ID --access read|edit`; folio starts it again in that very
+  conversation, with no shell, terminal or second window. `folio agent unbind`, `folio agent binding`.
+- Before the first start the window shows the program, the folder and the rights, and asks; it asks again
+  when any of them changes, and about a new conversation apart. A limit folio cannot keep refuses the call.
+  The binding and the consent are the user's own files, outside of the document.
+- The window shows the run and stops it. Closing the window lets the answer finish. The run ends when
+  nothing waits, or after two idle minutes with a window open. Each way to fail says what to do.
+- While a called agent answers, `wait`, `review` and the writes of another agent are refused (exit 4);
+  `review` ends with a last line `taken`. Copying the request by hand is as it was.
+- folio-ui: `Host::calling`, `call_agent`, `stop_agent` with `Calling`, `Call`, `CallError`; by default a
+  host calls nobody and its window is as it was. `MemoryHost::{set_calling, answer_calls, calls, stops}`.
 - The parts of a decision (its question, the labels and texts of the options, the own answer, the
   reason) are Markdown in the window, in the page's body text, and words of each can be asked about.
   One click chooses an option; a drag or a double click selects words and chooses nothing; the

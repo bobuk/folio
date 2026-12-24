@@ -6,6 +6,7 @@ use folio_core::{Author, Block, Decision, Document};
 use rune::{El, Tx, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize};
 
+use crate::call;
 use crate::look::Look;
 use crate::status::{self, Line, Step};
 use crate::texts;
@@ -50,10 +51,20 @@ fn line_words(d: &Document, l: &Line, look: Look) -> String {
 
 /// The line of the window; `None` when the host watches its agent itself, or after Done.
 pub fn line(s: &Window, look: Look) -> Option<El> {
-    let l = s.agent_line()?;
+    let run = s.run();
+    let l = s.agent_line();
     let k = look.k;
     let (ty, space) = (&look.page.text, &look.page.space);
-    let color = if l.needs_person() { look.holds } else { k.c.text_muted };
+    // The agent folio started speaks for itself, also after Done, until it ends.
+    let calls = run.is_none() && l.as_ref().is_some_and(|l| l.needs_person());
+    let words = match (run, &l) {
+        (Some(call::Run::Working), Some(l @ Line::Working { .. })) => line_words(&s.snap.document, l, look),
+        (Some(r), _) => call::run_words(r, look),
+        (None, Some(l)) => line_words(&s.snap.document, l, look),
+        (None, None) => return None,
+    };
+    let why = calls.then(|| call::failure_words(s, look)).flatten();
+    let color = if calls { look.holds } else { k.c.text_muted };
     let mut r = row()
         .key("agent-line")
         .w_full()
@@ -64,7 +75,7 @@ pub fn line(s: &Window, look: Look) -> Option<El> {
         .fill(k.c.bg_base)
         .border_sides([0.5, 0.0, 0.0, 0.0], k.c.border_weak)
         .child(
-            text(line_words(&s.snap.document, &l, look))
+            text(why.unwrap_or(words))
                 .font(ty.small)
                 .color(color)
                 .wrap()
@@ -72,7 +83,11 @@ pub fn line(s: &Window, look: Look) -> Option<El> {
                 .min_w(0.0)
                 .key("agent-words"),
         );
-    if l.needs_person() {
+    if run.is_some_and(|r| r != call::Run::Stopping) {
+        r = r.child(call::stop_button(look));
+    }
+    if calls {
+        r = r.children(call::button(s, "call-agent".into(), look));
         let label = if s.copied { "copied" } else { "copy_request" };
         r = r.child(
             Button::new(look.tr(label))

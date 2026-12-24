@@ -9,6 +9,10 @@ What folio does with your data:
 - A folio file holds the whole discussion, questions included, and `.folio/` next to it holds
   its event log and earlier versions. `folio new` adds `.folio/` to the repository's
   `.gitignore`; whether to commit the file itself is your decision.
+- folio starts a coding agent only when you press «Call the agent» and have allowed the program, the
+  folder and its rights for that document. No document can start one. What a called agent can read
+  goes to its service, secrets included: see
+  [what you allow](docs/commands.md#what-the-person-allows).
 - What you ask in the window is read by the coding agent that listens to the file, and goes
   wherever that agent sends its context.
 - Links and `path:line` references in a document open only when you click them. Treat a

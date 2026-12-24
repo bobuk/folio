@@ -1,6 +1,9 @@
 //! Running the binary in a test's own folder.
 #![allow(dead_code)]
 
+#[cfg(all(unix, feature = "window"))]
+pub mod calls;
+
 use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};

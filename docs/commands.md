@@ -30,6 +30,9 @@
 | `folio working FILE --block ID --event N [--rewrite BLOCK]... [--complete] [--note TEXT]` | The agent saw a choice, rewrites blocks for it, or finished with it |
 | `folio skill` | The agent skill (`skills/folio/SKILL.md`, built in) |
 | `folio agent install\|uninstall claude\|codex [--global] [--json]` | Puts the skill where the agent reads it, or removes it |
+| `folio agent bind FILE claude\|codex\|other --access read\|edit [--conversation ID] [--program PATH] [--directory DIR] [--name N] [--deny RULE]... [--pass-env NAME]...` | The agent says how folio can call it back to this document |
+| `folio agent unbind FILE` | Forgets that, and what the person allowed |
+| `folio agent binding FILE [--json]` | Who is bound to the document, and with what limits |
 | `folio completions SHELL` | Completions for bash, zsh, fish, elvish or powershell |
 
 ## Questions on a part of a decision
@@ -135,6 +138,122 @@ folio kind plan.md t0002.1 question
   activations and `remaining` (`true`: work still to do); and `inherited`, messages with no kind from
   older files that nobody answered, all of them `remaining`. In the text they are the lines
   `remaining instruction …`, `instruction …` and `remaining inherited …`.
+
+## Calling the agent
+
+When the agent of a document is silent or gone, the person can call it from the window: «Call the
+agent» stands on the line above Done and at each question that waits. folio then starts the agent
+again in the very conversation it had, on what waits in the document. macOS and Linux.
+
+### Binding
+
+The agent binds the document once, from its own conversation:
+
+```sh
+folio agent bind plan.md claude --conversation "$CLAUDE_CODE_SESSION_ID" --access edit --deny "Read(private/**)"
+folio agent bind plan.md codex --conversation "$CODEX_THREAD_ID" --access edit
+folio agent bind plan.md other --program /opt/acme/bin/acme-agent --name Acme --conversation c-42 --access read --pass-env ACME_KEY
+folio agent binding plan.md
+folio agent unbind plan.md
+```
+
+- `--conversation` is the exact id. folio never looks for the latest conversation. Without it the
+  person is asked to begin a new one; its id is kept once the agent has it.
+- `--access read|edit` is what the called agent may do, never more than the conversation may now. The
+  same conversation cannot be bound again with more rights: `unbind` first, and the person allows it anew.
+- `--program` and `--directory` are kept as absolute paths. `claude` and `codex` are found in `PATH`; the
+  folder is the current one by default.
+- `--deny` is a rule in Claude Code's form. `--pass-env` names a variable the agent needs over the usual
+  ones; its value is never kept.
+- Refused with exit 4: a limit folio cannot keep (below), a folder with folio's own records in it when the
+  agent may edit, and any bind or unbind by a called agent or while one runs.
+
+### What the person allows
+
+Before the first start the window shows the program, the folder and what the agent may do. «Do not
+start» starts nothing. The consent is for this document and these conditions alone: folio asks again when
+the program (also its file), the folder, the rights or the variables change. A new conversation is a
+question of its own, with the same rights. Nothing in the Markdown, in `.folio/` or beside the file can
+name a program or allow one.
+
+| Agent | What it may do | Who keeps the limits |
+|---|---|---|
+| `claude` | Read the folder; with `edit`, change its files; folio's commands, and commands Claude Code takes as only reading | Claude Code: started with `--restricted`, `dontAsk` and a closed list of tools, with no hooks and no servers. The `deny` and `ask` rules of the user's and the project's settings go with it, and it never reads `.env`, `.env.*`, `*.pem`, `*.key`, `id_rsa*`, `id_ed25519*` and `.netrc` |
+| `codex` | **Read any file the person can read**; write in the folder and in temporary folders; any command, with no network | Codex's sandbox (`workspace-write`, approval `never`); no servers and no rules of the user's config |
+| `other` | What `--access` says | The program itself: it must confirm the limits before it gets the request. folio cannot check that it keeps them |
+
+folio refuses to call when a limit of the agent's own settings would be lost: for Claude Code the plan
+mode with `edit`, `sandbox.filesystem.denyRead`, a `PreToolUse` hook on a tool it gets, a rule against
+all of Bash; for Codex a permission profile, the read-only sandbox, a sandbox without temporary folders,
+command rules that forbid or ask, `--access read` and `--deny`; for `other`, `--deny`. An agent that says
+it has other rights than it was given is stopped.
+
+**Secrets.** Everything the agent reads goes to the service it works with, as in any of its
+conversations. The rules for secret files are by name, and only for Claude Code: a password in another
+file of the folder is read like any text. Codex can read every such file, also outside the folder. The agent gets a closed list of variables (the home, the language, proxies, the
+keys of its own service and those of `--pass-env`), not the whole environment. Allow a call only where
+the agent may read what the table says.
+
+### A run
+
+- The agent starts with no shell, no terminal and no second window. On stdin it gets the document's path
+  and the way through the queue; it reads the questions with folio's commands. Neither the start nor the
+  reading acknowledges anything.
+- The document is checked under its lock right before: of two windows one starts the agent, and nobody is
+  called while an agent answers. From then on the run owns the document. `wait` and `review` of another agent
+  end with exit 4, `review` with a last line `{"event":"taken","cursor":N,"text":"…"}`; its answers are
+  refused (exit 4) until the run is over and it has read the queue anew. A question that has its answer
+  gets no second one.
+- The line says: starting, working, waiting for new questions, stopping; «Stop» ends this run and nothing
+  else (after 5 seconds by force). What was answered stays, and what waits still waits.
+- Closing the window lets the answer finish, and a window opened again shows the same run. With no window
+  the run ends when nothing waits; with one, after two minutes with nothing new. Meanwhile no agent runs:
+  folio watches and starts it for a new question. An agent that says nothing for 30 minutes is ended. After
+  Done nothing is started.
+- A command of the called agent has the run's id in `FOLIO_RUN`. With it folio refuses everything only the
+  person does, `folio open`, `bind` and `unbind`; `wait` and `review` print what waits and end.
+
+| When it fails | What to do |
+|---|---|
+| `program` | the program is not there: install it, or bind again |
+| `login` | sign in to the agent in a terminal, then call again |
+| `quota` | wait until the limit resets, then call again |
+| `conversation` | call again: the window asks about a new conversation |
+| `limits` | the agent did not confirm its limits: update it, or go back to it by hand |
+| `changed` | the conditions are others: look and allow |
+| `unanswered`, `lost`, `other` | call again; the questions and the answers are in place |
+
+When folio cannot call (nobody is bound, or it cannot keep the limits), the window says why and has
+the way by hand: copy the request and send it in the agent's conversation.
+
+### A program of your own
+
+`folio agent bind FILE other --program PATH` takes a program that speaks this protocol:
+
+1. folio starts `PATH folio-agent --protocol=1 --access=read --conversation=c-42` in the folder, or
+   `--access=edit`, or `--new` in place of the conversation.
+2. The program prints `{"folio_agent":1,"conversation":"c-42","access":"read"}` as a line of stdout once it
+   keeps exactly these limits. Only then the request comes on stdin, to its end.
+3. It works with folio's commands and exits with 0. Or it prints `{"error":"login"}` (also `quota`,
+   `conversation`, `limits`) and exits with another code.
+
+### What folio keeps
+
+In `$XDG_STATE_HOME/folio` (else `~/.local/state/folio`; on macOS `~/Library/Application Support/folio`),
+a folder for each document under `calls/`, that only the user can read. No words of the agent, no
+values of variables, no conversation and no error text are in it:
+
+| File | Keys |
+|---|---|
+| `binding.json` | `folio_binding` (the version, `1`), `document`, `agent`, `name`, `program`, `directory`, `conversation`, `access`, `denied`, `pass_env` (names), `bound_at` |
+| `consent.json` | `folio_consent`, `document`, `program`, `directory`, `access`, `conditions` (a mark of all of them), `at` |
+| `run.json` | the last run: `folio_run`, `document`, `id`, `phase`, `new_conversation`, `since`, `at`, `starts`, `failure`, `code` (the exit code) |
+| `log.jsonl` | when a run changed, 200 lines at most: `at`, `run`, `phase`, `failure`, `code` |
+| `stop.json` | the run to stop: `folio_stop`, `document`, `run` |
+| `run.lock`, `window.lock` | empty: held while a run lives, and while a window is open |
+
+A record with a key folio does not know, of another document, of another user, or that others can write, is
+not used. After the document moves it has to be bound again.
 
 ## What was typed and not sent
 
