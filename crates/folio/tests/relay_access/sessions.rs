@@ -1,9 +1,13 @@
 //! The same rights over a real service, with blindrelay's own pairing and sessions.
 
 use blindrelay::daemon::Handler;
+use blindrelay::device::DeviceSession;
+use blindrelay::envelope::ApiEvent;
+use folio::host::DocFile;
 use serde_json::json;
+use tokio::sync::mpsc::Receiver;
 
-use crate::relay_common::{Desk, NOW, Phone, desk};
+use crate::relay_common::{Desk, LONG, NOW, Online, Phone, desk};
 
 fn list(d: &Desk, s: &blindrelay::device::DeviceSession) -> String {
     let r = d.block_on(s.request("GET", "/documents", None)).unwrap();
@@ -82,6 +86,75 @@ pub fn a_live_session_ends_with_its_right() {
     assert!(d.connect(&on, &one).is_err(), "and gets no new session");
     assert!(!second.ended());
     assert!(list(&d, &second).contains("apple"));
+}
+
+/// Pairs over the service and opens a session with a stream, as fast as it goes: mostly between two
+/// looks of the helper.
+fn comes_in(d: &Desk, on: &Online, phone: &Phone, doc: &DocFile) -> Live {
+    let code = d.share.invite(doc, NOW).unwrap().code;
+    phone.pair_online(d, &code).unwrap();
+    live(d, on, phone)
+}
+
+fn live(d: &Desk, on: &Online, phone: &Phone) -> Live {
+    let session = d.connect(on, phone).unwrap();
+    let stream = d.block_on(session.subscribe(0)).unwrap();
+    (session, stream)
+}
+
+type Live = (DeviceSession, Receiver<ApiEvent>);
+
+/// Once the helper has followed the change, the session and its stream end and the device hears why.
+fn is_out(d: &Desk, (session, mut stream): Live) {
+    d.followed();
+    let end = d.block_on(async { tokio::time::timeout(LONG, stream.recv()).await });
+    assert_eq!(end.expect("the stream ends"), None);
+    assert!(session.ended() && session.revoked());
+}
+
+pub fn a_right_taken_right_after_the_pairing() {
+    let d = desk();
+    let (a, _) = d.shared("a.md", "apple");
+    let on = d.online();
+    let other = d.connect(&on, &d.device(&a)).unwrap();
+    for _ in 0..3 {
+        let phone = Phone::new();
+        let live = comes_in(&d, &on, &phone, &a);
+        d.share.revoke(&phone.id(), NOW).unwrap().unwrap();
+        is_out(&d, live);
+        assert!(d.connect(&on, &phone).is_err());
+
+        let (b, _) = d.shared("b.md", "berry");
+        let live = comes_in(&d, &on, &Phone::new(), &b);
+        d.share.disable(&b, NOW).unwrap();
+        is_out(&d, live);
+    }
+    assert!(!other.ended() && list(&d, &other).contains("apple"));
+}
+
+pub fn let_in_again_and_revoked_at_once() {
+    let d = desk();
+    let (a, _) = d.shared("a.md", "apple");
+    let on = d.online();
+    let phone = Phone::new();
+    for _ in 0..4 {
+        let live = comes_in(&d, &on, &phone, &a);
+        d.share.revoke(&phone.id(), NOW).unwrap().unwrap();
+        is_out(&d, live);
+    }
+}
+
+/// More devices than the library keeps in mind for one session.
+pub fn a_document_of_many_devices() {
+    let d = desk();
+    let (a, _) = d.shared("a.md", "apple");
+    let on = d.online();
+    let all: Vec<Live> = (0..40).map(|_| live(&d, &on, &d.device(&a))).collect();
+    d.share.disable(&a, NOW).unwrap();
+    for live in all {
+        // With nothing shared the helper leaves; it is gone only after everybody heard.
+        is_out(&d, live);
+    }
 }
 
 /// The device has another document, so its session goes on; the wait on this one does not.

@@ -57,6 +57,18 @@ fn invitation_and_device_permissions_are_document_scoped() {
             sessions::a_live_session_ends_with_its_right,
         ),
         (
+            "a right taken right after the pairing ends the session",
+            sessions::a_right_taken_right_after_the_pairing,
+        ),
+        (
+            "a device let in again and revoked at once is out",
+            sessions::let_in_again_and_revoked_at_once,
+        ),
+        (
+            "a document of many devices ends all their sessions",
+            sessions::a_document_of_many_devices,
+        ),
+        (
             "a waiting call ends with its document",
             sessions::a_waiting_call_ends_with_its_document,
         ),

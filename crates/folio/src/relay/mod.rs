@@ -11,7 +11,7 @@ pub mod helper;
 pub mod qr;
 pub mod state;
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -54,8 +54,10 @@ struct Inner {
     clock: Clock,
     watch: Watch,
     calls: Mutex<HashMap<[u8; 32], Calls>>,
-    /// Devices whose sessions must end though they were never let in.
-    evicted: Mutex<Vec<String>>,
+    /// The devices that may have a live session, by id: each one the library got an answer about,
+    /// until the helper has ended its sessions. It is held while the access file is read for that
+    /// answer or for the helper's look, so no device comes in between a look and the next unseen.
+    inside: Mutex<BTreeSet<String>>,
     /// blindrelay's own stream. It does not say which device reads it, so nothing goes there.
     events: broadcast::Sender<ApiEvent>,
 }
@@ -111,7 +113,7 @@ impl Relay {
                 clock,
                 watch,
                 calls: Mutex::default(),
-                evicted: Mutex::default(),
+                inside: Mutex::default(),
                 events: broadcast::channel(1).0,
             }),
         }

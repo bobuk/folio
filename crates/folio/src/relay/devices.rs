@@ -22,24 +22,32 @@ fn info(d: &Device) -> Option<DeviceInfo> {
     })
 }
 
+impl Relay {
+    fn known(&self, key: &[u8; 32]) -> Option<DeviceInfo> {
+        self.share().active(key).ok().flatten().as_ref().and_then(info)
+    }
+}
+
 /// Every error of the file means no: a device is let in only when the file says so.
 impl DeviceStore for Relay {
     fn active(&self, key: &[u8; 32]) -> Option<DeviceInfo> {
-        self.share().active(key).ok().flatten().as_ref().and_then(info)
+        let mut inside = lock(&self.inner.inside);
+        let known = self.known(key)?;
+        inside.insert(known.id.clone());
+        Some(known)
     }
 
     fn add(&self, new: NewDevice) -> DeviceInfo {
+        let mut inside = lock(&self.inner.inside);
+        // Also one that gets no right: it has a session now.
+        inside.insert(device_id(&new.key));
         let admitted = self.share().admit(&new, self.now()).ok().flatten();
         if let Some(d) = admitted.as_ref().and_then(info) {
             return d;
         }
         // The library has no way to say no here. The device gets a session in which every call is
         // refused, and the helper ends it. One that has other rights keeps them and its session.
-        let known = self.active(&new.key);
-        if known.is_none() {
-            lock(&self.inner.evicted).push(device_id(&new.key));
-        }
-        known.unwrap_or_else(|| DeviceInfo {
+        self.known(&new.key).unwrap_or_else(|| DeviceInfo {
             id: device_id(&new.key),
             key: new.key,
             name: new.name,

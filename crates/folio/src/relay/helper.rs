@@ -2,8 +2,6 @@
 //! devices on it, and follows the access file. It listens on nothing. It leaves when no document
 //! is shared; nothing else ends it but the person or the computer.
 
-use std::collections::BTreeSet;
-use std::mem;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -16,6 +14,10 @@ use crate::host::share::{PREFIX, Share, State};
 
 /// How often it looks at the access file and at its connection.
 const LOOK: Duration = Duration::from_millis(100);
+
+/// How many devices it puts out at one look. The library keeps this many for a session that is
+/// busy and forgets the oldest of more.
+const AT_ONCE: usize = 16;
 
 /// What devices see as the name of the computer: not its own.
 const NAME: &str = "folio";
@@ -46,8 +48,6 @@ struct Line {
 /// The helper's work, for [`run`] and for a test that is the helper itself.
 pub async fn serve(relay: Relay, duty: Duty) -> Result<()> {
     let mut line: Option<Line> = None;
-    // Whoever had a right at the last look.
-    let mut inside = BTreeSet::new();
     let mut said = Record::default();
     let mut record = Record {
         pid: std::process::id(),
@@ -56,22 +56,15 @@ pub async fn serve(relay: Relay, duty: Duty) -> Result<()> {
         ..Record::default()
     };
     loop {
-        match relay.share().state() {
-            Ok(state) => {
-                follow(&relay, &mut line, &state);
-                let now = active(&state);
-                let gone: Vec<String> = inside.difference(&now).cloned().collect();
-                let out = mem::take(&mut *lock(&relay.inner.evicted));
-                if let Some(l) = &line {
-                    for id in gone.iter().chain(&out) {
-                        l.handle.revoke(id);
-                    }
+        match look(&relay, &mut line) {
+            Ok((state, out)) => {
+                // With more to put out than one look does, the next one goes on.
+                if out < AT_ONCE {
+                    record.followed = state.generation;
                 }
-                inside = now;
-                record.followed = state.generation;
                 record.problem = None;
                 // The devices hear that they are out before the connection goes.
-                if state.documents.is_empty() && gone.is_empty() && duty.leave()? {
+                if state.documents.is_empty() && out == 0 && duty.leave()? {
                     return Ok(());
                 }
             }
@@ -91,9 +84,21 @@ pub async fn serve(relay: Relay, duty: Duty) -> Result<()> {
     }
 }
 
-fn active(state: &State) -> BTreeSet<String> {
-    let inside = state.devices.iter().filter(|d| !d.grants.is_empty());
-    inside.map(|d| d.id.clone()).collect()
+/// Follows the access file as it is now and ends the sessions of devices without a right; says of
+/// how many. Whoever comes in after it reads a file at least as new.
+fn look(relay: &Relay, line: &mut Option<Line>) -> Result<(State, usize)> {
+    let mut inside = lock(&relay.inner.inside);
+    let state = relay.share().state()?;
+    follow(relay, line, &state);
+    let may = |id: &str| state.devices.iter().any(|d| d.id == id && !d.grants.is_empty());
+    let gone: Vec<String> = inside.iter().filter(|id| !may(id)).take(AT_ONCE).cloned().collect();
+    for id in &gone {
+        if let Some(l) = line {
+            l.handle.revoke(id);
+        }
+        inside.remove(id);
+    }
+    Ok((state, gone.len()))
 }
 
 /// Goes to the address the person set.
