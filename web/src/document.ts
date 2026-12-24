@@ -50,7 +50,7 @@ export class DocumentView {
       ask: (target, kind) => this.askAbout(target, kind),
       put: (target) => void this.put(target),
       clear: () => this.clear(),
-      dropDone: (a) => void this.guard(() => store.discard(a)),
+      dropDone: (a) => this.drop(a),
     });
     this.page.append(button('home', `‹ ${t('back')}`, home, 'quiet'), this.notice, this.head, this.top, this.body, this.lost);
     this.root.append(this.page, this.bar.root);
@@ -119,8 +119,19 @@ export class DocumentView {
 
   /** What the person did: on the disk first, then on its way. */
   private async act(f: (queue: q.Action[]) => q.Change | null, draft?: string): Promise<void> {
-    await this.store.change(this.doc, f, draft);
+    await this.store.change(this.doc, (queue) => {
+      const change = f(queue);
+      return change && q.reopened(queue, change);
+    }, draft);
     this.sync()?.deliver(this.doc);
+  }
+
+  /** A held action is given up: what waited behind it goes on. */
+  private drop(a: q.Action): void {
+    void this.guard(async () => {
+      await this.store.discard(a);
+      this.sync()?.deliver(this.doc);
+    });
   }
 
   private change(f: (queue: q.Action[], snap: Snapshot) => q.Change | null): void {
@@ -134,10 +145,7 @@ export class DocumentView {
     own: (block) => this.open('own', block, 'question'),
     ask: (block) => this.open('ask', block, 'question', { block }),
     reply: (thread) => this.open('reply', thread, 'question'),
-    drop: (a) => void this.guard(async () => {
-      await this.store.discard(a);
-      this.sync()?.deliver(this.doc);
-    }),
+    drop: (a) => this.drop(a),
     again: (a) => this.change((queue) => (queue.some((x) => x.id === a.id) ? { drop: [], put: q.again(a) } : null)),
     ownAgain: (a) => this.ownAgain(a),
   };

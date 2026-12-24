@@ -9,6 +9,8 @@
 mod access;
 #[path = "phone/actions.rs"]
 mod actions;
+#[path = "phone/after_done.rs"]
+mod after_done;
 #[path = "phone/browser.rs"]
 mod browser;
 mod common;
@@ -138,6 +140,23 @@ fn changed_choices_and_uncertain_quotes_require_explicit_resolution_before_done(
             conflicts::done_does_not_finish_a_decision_nobody_saw,
         ),
         ("Done again is the same Done", conflicts::done_again_is_the_same_done),
+        (
+            "what is done after Done takes it back",
+            after_done::a_change_takes_it_back,
+        ),
+        (
+            "a Done that did not arrive is not sent after a change",
+            after_done::one_that_did_not_arrive,
+        ),
+        (
+            "a Done that arrived stays, and the later choice is told",
+            after_done::one_that_arrived,
+        ),
+        (
+            "nothing waits behind a Done that is held",
+            after_done::nothing_waits_behind_a_held_one,
+        ),
+        ("a late Done finishes no newer choice", finish::a_late_done),
         (
             "folio checks the decisions that were seen",
             finish::only_the_decisions_that_were_seen,

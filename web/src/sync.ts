@@ -2,7 +2,7 @@
 // the delivery of what the person did. The right to a document is asked before anything of the
 // queue goes out, and one tab delivers for all.
 import { Link, Lost } from './link.ts';
-import { definite, noAction, noDocument, prepare, settle, type Action } from './queue.ts';
+import { definite, noAction, noDocument, overtaken, prepare, settle, undelivered, type Action } from './queue.ts';
 import { Gone, type Computer, type Storage } from './store.ts';
 import type { Reply, Snapshot } from './types.ts';
 
@@ -151,10 +151,9 @@ export class Sync {
 
   private async queue(doc: string): Promise<void> {
     const at = `/documents/${doc}`;
-    const head = async (): Promise<Action | undefined> =>
-      (await this.store.all(doc))?.queue.find((a) => a.state !== 'applied');
+    const waiting = async (): Promise<Action[]> => undelivered((await this.store.all(doc))?.queue ?? []);
     for (let sent = false; ; sent = true) {
-      if (!await head()) {
+      if ((await waiting()).length === 0) {
         // What came of it all: also of an act that changed nothing now, or long ago, and for the
         // next time this document is read, maybe with no connection.
         if (sent) await this.take(doc, await this.link.call('GET', at));
@@ -162,14 +161,21 @@ export class Sync {
       }
       // The right, and the document as it is, before each thing that goes out.
       const snap = await this.take(doc, await this.link.call('GET', at));
-      let a = await head();
-      if (!a || a.state === 'stuck') return;
+      let [a] = await waiting();
+      if (!a) return;
       let answer: Reply | null = null;
       if (a.state === 'sent') {
         const saved = await this.link.call('GET', `${at}/actions/${a.id}`);
         if (noDocument(saved)) await this.take(doc, saved);
         if (!noAction(saved)) answer = saved;
-      } else {
+      }
+      // Neither for the first time nor once more: the person went on after this Done.
+      if (!answer && overtaken(await waiting(), a)) {
+        await this.store.discard(a, true);
+        continue;
+      }
+      if (a.state === 'stuck') return;
+      if (a.state === 'new') {
         const ready = prepare(a, snap);
         if (!ready) {
           await this.store.discard(a);

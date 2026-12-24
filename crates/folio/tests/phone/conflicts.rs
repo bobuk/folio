@@ -11,33 +11,33 @@ use crate::world::{
 };
 use folio::host::DocFile;
 
-fn held(what: &str) -> String {
+pub fn held(what: &str) -> String {
     format!("[data-held={what}]")
 }
 
-fn queue(p: &Person) -> Vec<Value> {
+pub fn queue(p: &Person) -> Vec<Value> {
     p.kept()["actions"].as_array().unwrap().clone()
 }
 
 /// Somebody who reads their own document.
-fn reads(w: &World, b: &Browser, size: Size) -> (DocFile, Person) {
+pub fn reads(w: &World, b: &Browser, size: Size) -> (DocFile, Person) {
     let name = format!("{}.md", b.engine.name());
     let doc = w.shared(&name, &example::text());
     let p = w.reader(b, "reader", size, &name);
     (doc, p)
 }
 
-fn away(p: &Person) {
+pub fn away(p: &Person) {
     p.route("cut");
     p.offline();
 }
 
-fn back(p: &Person) {
+pub fn back(p: &Person) {
     p.route("open");
     p.online();
 }
 
-fn chosen(doc: &DocFile, id: &str) -> (Option<usize>, Option<String>) {
+pub fn chosen(doc: &DocFile, id: &str) -> (Option<usize>, Option<String>) {
     let doc = document(doc);
     let d = doc.block(id).unwrap().content.decision().unwrap();
     (d.chosen, d.own.clone())
@@ -292,7 +292,8 @@ pub fn done_does_not_pass_a_conflict() {
         assert_eq!(names(&doc), ["pick"]);
         p.choose("food", 2);
         // The person pressed Done on other words: it does not go by itself after the new choice.
-        p.sees(&held("done"));
+        p.delivered();
+        p.sees(&format!("{}:enabled", key("done")));
         assert_eq!(names(&doc), ["pick", "pick", "pick", "pick"]);
         assert!(!document(&doc).done());
         p.press_key("done");

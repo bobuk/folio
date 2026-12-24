@@ -108,9 +108,51 @@ test('Done is not offered while something holds it', () => {
   assert.ok(!q.mayFinish(rewriting, []), 'the readiness is that of folio');
 });
 
+test('what the person does after Done takes it back, unless it left', () => {
+  const seen = snapshot([decision('store', 0)]);
+  const [done] = after([], q.finish(seen, [], DOC));
+  const later = [
+    q.choose(seen, [], { do: 'pick', block: 'store', option: 1, base: seen.versions['store']! }, DOC),
+    { drop: [], put: q.ask({ block: 'store' }, 'Why?', 'question', DOC) },
+  ];
+  for (const change of later) {
+    for (const state of ['new', 'stuck'] as const) {
+      const queue = [{ ...done!, state }];
+      const next = after(queue, q.reopened(queue, change));
+      assert.deepEqual(next.map((a) => a.id), [change.put.id], state);
+      assert.ok(q.mayFinish(seen, next), 'it can be pressed again');
+    }
+    const queue = [{ ...done!, state: 'sent' as const }];
+    assert.ok(!q.overtaken(queue, queue[0]!));
+    assert.ok(!q.mayFinish(seen, queue), 'one is on its way');
+    const next = after(queue, q.reopened(queue, change));
+    assert.deepEqual(next.map((a) => a.id), [done!.id, change.put.id], 'only folio knows what became of it');
+    assert.ok(q.overtaken(next, next[0]!));
+    assert.equal(q.finishing(next), undefined);
+    assert.ok(q.mayFinish(seen, next));
+    assert.equal(after(next, q.finish(seen, next, DOC)).length, 3);
+  }
+});
+
+test('Done takes nothing back but an older Done', () => {
+  const seen = snapshot([decision('store')], ['store']);
+  let queue = pick(seen, [], 'store', 1);
+  queue = after(queue, q.reopened(queue, q.finish(seen, queue, DOC)));
+  assert.deepEqual(queue.map((a) => a.op.do), ['pick', 'done']);
+  assert.ok(!q.overtaken(queue, queue[1]!));
+});
+
 test('only an answer of folio settles an act', () => {
   for (const status of [0, 408, 429, 500, 502, 503]) assert.ok(!q.definite({ status, body: null }), String(status));
   for (const status of [200, 400, 404, 409, 422]) assert.ok(q.definite({ status, body: null }), String(status));
+});
+
+test('a Done on a document that is finished already is answered', () => {
+  const [done] = after([], q.finish(snapshot([decision('store', 0)]), [], DOC));
+  const refused = (status: number, rule: string) => q.settle({ ...done!, state: 'sent' }, { status, body: { rule } }).state;
+  assert.equal(refused(422, 'done.already'), 'applied');
+  assert.equal(refused(422, 'ready.waiting'), 'stuck');
+  assert.equal(refused(409, 'stale'), 'stuck');
 });
 
 test('the next decision goes around', () => {

@@ -11,7 +11,8 @@
   and instructions on selected words, replies and Done, with the next decision and Done under the thumb.
 - The page works with no connection: the last state, unfinished input and what you did are kept in the browser and
   delivered in order later, each act once. A choice or a question that meets changed words waits until you decide
-  again; nothing is aimed anew for you.
+  again; nothing is aimed anew for you. What you do after a Done that is not delivered takes that Done back, so a
+  document is never finished with a choice you have changed since.
 - A browser that lost its access erases its copy, input and queue before it sends anything. A copy that is away
   cannot be erased until it comes back.
 - `done` of a device can name the decisions the person saw: folio does not finish a document where one of them has

@@ -249,13 +249,14 @@ export class Storage {
     return done;
   }
 
-  /** Takes an action out: the person gave it up, or there is nothing to do any more. */
-  async discard(a: Action): Promise<void> {
+  /** Takes an action out: the person gave it up, or there is nothing to do any more. `undone`:
+   * folio said that it did not do it. */
+  async discard(a: Action, undone = false): Promise<void> {
     await this.of(a.doc, ['actions'], async (tx) => {
       const actions = tx.objectStore('actions');
       const now = await over<Action | undefined>(actions.get(a.seq!));
-      // One that left may be done already: it cannot be taken back.
-      if (now?.id === a.id && now.state !== 'sent') actions.delete(a.seq!);
+      // One that left may be done already: only folio can say that it is not.
+      if (now?.id === a.id && (undone || now.state !== 'sent')) actions.delete(a.seq!);
     });
     this.tell({ doc: a.doc });
   }

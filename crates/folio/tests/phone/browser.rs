@@ -315,7 +315,12 @@ impl Person {
 
     /// folio gets the next act, and its answer does not come back until the route changes.
     pub fn hold_the_answer(&self) {
-        self.tell("hold_answer", json!({}));
+        self.tell("hold_next", json!({ "side": "answers" }));
+    }
+
+    /// The next act is written down as sent, and folio does not get it until the route changes.
+    pub fn hold_the_act(&self) {
+        self.tell("hold_next", json!({ "side": "calls" }));
     }
 
     /// Waits until the held side has something.

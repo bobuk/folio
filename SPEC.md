@@ -982,6 +982,10 @@ told, and is not sent.
 (`done.decisions`); folio compares them under the document's lock and once more with an edit by hand that
 came in between, and leaves the document open when one is another. Without the field Done is as before.
 
+Done is the last word of the person: whatever they do after it takes it back, and they press it again. Done that
+has left cannot be taken back; when folio says that it did not get it and something came after it, it is not sent
+once more. So nothing waits behind a Done, and no Done finishes a choice that the person has changed since.
+
 **A right that is gone** takes the document, its input and its queue out of the store before anything is sent; with the
 last right of a computer the browser's key for it goes too. A line that is lost is no lost right: a device that was
 revoked gets a session that says so. A copy with no connection cannot be erased from afar, and the page says it.

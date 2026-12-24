@@ -91,6 +91,25 @@ export interface Change {
   put: Action;
 }
 
+/**
+ * `change` with the Done before it taken back. The person did something after they pressed Done, so
+ * that Done is not about what they want now, and they press it again. One that left stays: only
+ * folio knows what became of it (see `overtaken`).
+ */
+export function reopened(queue: Action[], change: Change): Change {
+  if (change.put.op.do === 'done') return change;
+  const done = queue.filter((a) => a.op.do === 'done' && (a.state === 'new' || a.state === 'stuck')).map((a) => a.seq!);
+  return { ...change, drop: [...change.drop, ...done] };
+}
+
+/** Whether `a` is a Done with something of the person after it: folio must not get it any more. */
+export const overtaken = (queue: Action[], a: Action): boolean =>
+  a.op.do === 'done' && a.state !== 'applied' && undelivered(queue).some((b) => b.seq! > a.seq!);
+
+/** The Done that is on its way, if it is the last thing the person did. */
+export const finishing = (queue: Action[]): Action | undefined =>
+  queue.find((a) => a.op.do === 'done' && a.state !== 'stuck' && !overtaken(queue, a));
+
 /** The person's choice, on the decision as they see it now. */
 export function choose(snap: Snapshot, queue: Action[], op: Choice, doc: string): Change {
   const block = snap.document.blocks.find((b) => b.id === op.block)!;
@@ -135,7 +154,7 @@ export function unresolved(snap: Snapshot, queue: Action[]): string[] {
 export function mayFinish(snap: Snapshot, queue: Action[]): boolean {
   const r = snap.readiness;
   if (snap.done || queue.some((a) => a.state === 'stuck' && a.op.do !== 'done')) return false;
-  if (queue.some((a) => a.op.do === 'done' && a.state !== 'stuck')) return false;
+  if (finishing(queue)) return false;
   return snap.ready || (!r.empty && !r.rewriting.length && !r.open_threads.length && !unresolved(snap, queue).length);
 }
 
@@ -202,7 +221,8 @@ export const noAction = (r: Reply): boolean => r.status === 404 && ruleOf(r) ===
 export function settle(a: Action, r: Reply): Action {
   const { op } = a;
   const rule = ruleOf(r);
-  if (r.status === 200 || (op.do === 'done' && rule === 'done')) return { ...a, state: 'applied', answer: r };
+  // Finished already, by whomever: that is what Done asked for.
+  if (r.status === 200 || (op.do === 'done' && (rule === 'done' || rule === 'done.already'))) return { ...a, state: 'applied', answer: r };
   const why: Why = (() => {
     if (r.status === 409 && rule !== 'action_reused' && 'block' in op && isChoice(op)) return { rule: 'changed', block: op.block };
     if (r.status === 409 && op.do === 'done') return { rule: 'changed', block: '' };

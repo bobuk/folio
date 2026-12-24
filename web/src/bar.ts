@@ -1,7 +1,7 @@
 // The controls under the thumb: what holds the document, the next decision, and Done; while words
 // are selected, what can be done with them. On a wide window the same stands beside the text.
 import { el } from './markdown.ts';
-import { mayFinish, quoteOf, undelivered, unresolved, type Action, type Target } from './queue.ts';
+import { finishing, mayFinish, quoteOf, undelivered, unresolved, type Action, type Target } from './queue.ts';
 import { t } from './texts.ts';
 import type { MessageKind, Snapshot } from './types.ts';
 import { button, nameOf } from './words.ts';
@@ -102,9 +102,9 @@ export class Bar {
       why.dataset['state'] = 'done';
       return [why];
     }
-    const done = queue.find((a) => a.op.do === 'done' && a.state !== 'applied');
+    const refused = queue.find((a) => a.op.do === 'done' && a.state === 'stuck');
     const all = reasons(snap, queue);
-    if (done && done.state !== 'stuck') {
+    if (finishing(queue)) {
       why.append(el('p', '', t(up ? 'finishing' : 'finishing_offline')));
       why.dataset['state'] = 'finishing';
     } else if (all.length > 0) {
@@ -115,11 +115,11 @@ export class Bar {
       why.dataset['state'] = 'ready';
     }
     const held: Node[] = [];
-    if (done?.state === 'stuck') {
-      const { why: reason } = done;
+    if (refused) {
+      const { why: reason } = refused;
       const say = reason?.rule === 'changed' ? t('held_done_changed')
         : reason?.rule === 'refused' ? t('held_refused', { why: reason.name || String(reason.status) }) : t('held_done_ready');
-      const card = el('div', 'held', el('p', '', say), button('drop', t('hide'), () => this.acts.dropDone(done), 'quiet'));
+      const card = el('div', 'held', el('p', '', say), button('drop', t('hide'), () => this.acts.dropDone(refused), 'quiet'));
       card.dataset['held'] = 'done';
       held.push(card);
     }

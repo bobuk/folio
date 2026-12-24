@@ -174,6 +174,11 @@ until you select the words again and press «Put my question here». It never be
 saw them. When one of them is another by then, the document stays open and you press Done again. folio checks
 once more by its own rules, and an answer that got lost does not finish a document twice.
 
+**What you do after Done** takes it back while it has not left: a new choice, an own answer, a question or a reply. It is
+delivered, the document stays open, and you press Done again. When the connection went while Done was on its way,
+the page asks folio first. If folio has it, the document is finished, and the page shows what came too late; if not, that
+Done is not sent any more.
+
 ## Taking the access away
 
 | On the computer | What it does |

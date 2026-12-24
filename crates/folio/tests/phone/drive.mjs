@@ -94,25 +94,25 @@ const commands = {
         if (args[0]?.state === 'sent') globalThis.leaves = true;
         return put.apply(this, args);
       };
-      // The act that is on the disk as sent goes out only when its answer has a wall before it.
+      // The act that is on the disk as sent goes out only when it, or its answer, has a wall before it.
       const { send } = WebSocket.prototype;
       let before = Promise.resolve();
       let queued = 0;
       WebSocket.prototype.send = function (data) {
-        if (!globalThis.holdAnswer && queued === 0) return send.call(this, data);
+        if (!globalThis.holds && queued === 0) return send.call(this, data);
         const same = typeof data === 'string' ? data : new Uint8Array(data.buffer ?? data, data.byteOffset ?? 0, data.byteLength).slice();
         queued++;
         before = before.then(async () => {
-          if (globalThis.holdAnswer && globalThis.leaves) {
-            await globalThis.wall();
-            globalThis.holdAnswer = false;
+          if (globalThis.holds && globalThis.leaves) {
+            await globalThis.wall(globalThis.holds);
+            globalThis.holds = null;
           }
           queued--;
           if (this.readyState === WebSocket.OPEN) send.call(this, same);
         });
       };
     });
-    await context.exposeFunction('wall', () => route.set('hold-answers'));
+    await context.exposeFunction('wall', (side) => route.set(`hold-${side}`));
     const person = { context, route, tabs: new Map(), asked: [], errors: [] };
     context.on('request', (r) => person.asked.push(`${r.method()} ${r.url()}`));
     context.on('page', (p) => p.on('websocket', (w) => person.asked.push(`WS ${w.url()}`)));
@@ -128,11 +128,12 @@ const commands = {
   },
   reload: (c) => tab(c).reload().then(() => null),
   route: ({ who, how }) => people.get(who).route.set(how),
-  /** From now on the act that leaves next gets no answer: folio has it, and the page cannot know. */
-  hold_answer: (c) => tab(c).evaluate(() => {
+  /** From now on the act that leaves next is held: `answers`, folio has it and the page cannot know;
+   * `calls`, folio does not get it. */
+  hold_next: (c) => tab(c).evaluate((side) => {
     globalThis.leaves = false;
-    globalThis.holdAnswer = true;
-  }),
+    globalThis.holds = side;
+  }, c.side),
   /** Until something is held at the side the test holds. */
   held: ({ who }) => people.get(who).route.held(),
   press: (c) => (c.touch ? tab(c).locator(c.at).tap() : tab(c).locator(c.at).click()),

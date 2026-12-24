@@ -84,6 +84,24 @@ pub fn done_with_no_decisions_is_as_before() {
     assert_eq!(finished(&doc), 1);
 }
 
+/// A Done that comes late, after a newer choice of the same person, does not finish that one; and
+/// one that comes after another Done is no second event.
+pub fn a_late_done() {
+    let d = desk();
+    let (doc, id, phone) = ready(&d);
+    let late = done(&d, &phone, &id);
+    let newer = json!({ "do": "pick", "block": "store", "option": 1, "base": d.version(&phone, &id, "store") });
+    assert_eq!(d.act(&phone, &id, "pick-0001", newer).0, 200);
+    let (status, body) = d.act(&phone, &id, "done-0001", late.clone());
+    assert_eq!((status, &body["rule"]), (409, &json!("stale")), "{body}");
+    assert!(!host::document(&doc).unwrap().done());
+    let now = done(&d, &phone, &id);
+    assert_eq!(d.act(&phone, &id, "done-0002", now).0, 200);
+    let (status, body) = d.act(&phone, &id, "done-0003", late);
+    assert_eq!((status, &body["rule"]), (422, &json!("done.already")), "{body}");
+    assert_eq!(finished(&doc), 1);
+}
+
 /// A plain editor takes no lock. It saves another decision after the check: up to the moment the
 /// document is written, that wins and the document stays open.
 pub fn an_edit_at_the_last_moment() {
