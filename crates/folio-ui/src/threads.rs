@@ -2,10 +2,11 @@
 //! now, its suggestions as a diff with «Принять» and «Отклонить», and a reply field. A closed
 //! thread is folded to one line.
 
-use folio_core::{Author, Kind, Suggestion, SuggestionStatus, Thread, ThreadId};
+use folio_core::{Author, Kind, MessageId, Suggestion, SuggestionStatus, Thread, ThreadId};
 use rune::{El, Key, Span, col, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Markdown, MarkdownStyle};
 
+use crate::instructions;
 use crate::look::{Look, field};
 use crate::status::{self, Live};
 use crate::suggest::{self, Gate, Piece};
@@ -15,7 +16,7 @@ use crate::win::Window;
 pub fn thread(s: &Window, t: &Thread, look: Look) -> El {
     let k = look.k;
     if t.closed() && !s.unfolded.contains(&t.id) {
-        return folded(t, look);
+        return folded(s, t, look);
     }
     let fresh = s.fresh(t);
     let (ty, space) = (&look.page.text, &look.page.space);
@@ -30,13 +31,19 @@ pub fn thread(s: &Window, t: &Thread, look: Look) -> El {
         format!("«{}»", t.anchor.quote)
     };
     c = c.child(text(quote).font(ty.note).color(k.c.text_muted).wrap());
+    let inherited: Vec<&MessageId> = t.inherited().map(|m| &m.id).collect();
     for m in &t.messages {
         let who = match m.author {
             Author::Person => "you",
             Author::Agent => "agent",
             Author::Daemon => "daemon",
         };
-        c = c.child(message(&m.id.to_string(), &look.tr(who), &m.text, look));
+        let words = message(format!("msg-{}", m.id), &look.tr(who), &m.text, look);
+        c = c.child(if s.instructions() && m.author == Author::Person {
+            instructions::sent(s, m, inherited.contains(&&m.id), words, look)
+        } else {
+            words
+        });
     }
     for sg in &t.suggestions {
         c = c.child(suggestion(s, t, sg, look));
@@ -47,20 +54,25 @@ pub fn thread(s: &Window, t: &Thread, look: Look) -> El {
         } else {
             k.c.text_faint
         };
-        let words = match l {
-            Live::Queued => look.tr("queued"),
-            Live::Answering(note) if note.is_empty() => look.tr("answering"),
-            Live::Answering(note) => format!("{} · {note}", look.tr("answering")),
-            Live::NotListening => look.tr("not_listening"),
-        };
+        let words = live_words(l, "answering", look);
         c = c.child(text(words).font(ty.note).color(color).key(format!("live-{}", t.id)));
     }
     c.child(reply(s, t, look))
 }
 
+/// What the agent does about a message; `busy` is the key of the words when it works on it.
+pub fn live_words(l: Live, busy: &str, look: Look) -> String {
+    match l {
+        Live::Queued => look.tr("queued"),
+        Live::Answering(note) if note.is_empty() => look.tr(busy),
+        Live::Answering(note) => format!("{} · {note}", look.tr(busy)),
+        Live::NotListening => look.tr("not_listening"),
+    }
+}
+
 /// A message as CM's thread line, «Кто: слова» (Markdown); one of several paragraphs (a list,
 /// code) puts the name above its words.
-fn message(id: &str, who: &str, words: &str, look: Look) -> El {
+pub fn message(key: String, who: &str, words: &str, look: Look) -> El {
     let k = look.k;
     let words = words.trim();
     let style = MarkdownStyle::from_kit(k)
@@ -73,17 +85,17 @@ fn message(id: &str, who: &str, words: &str, look: Look) -> El {
             .w_full()
     };
     if plain {
-        return md(format!("{who}: {words}")).key(format!("msg-{id}"));
+        return md(format!("{who}: {words}")).key(key);
     }
     col()
-        .key(format!("msg-{id}"))
+        .key(key)
         .w_full()
         .gap(look.page.space.tight)
         .child(text(format!("{who}:")).font(look.page.text.small).color(k.c.text_base))
         .child(md(words.to_owned()))
 }
 
-fn folded(t: &Thread, look: Look) -> El {
+fn folded(s: &Window, t: &Thread, look: Look) -> El {
     let k = look.k;
     let id = t.id.clone();
     let quote = if t.anchor.is_whole_block() {
@@ -104,6 +116,7 @@ fn folded(t: &Thread, look: Look) -> El {
                 .font(ty.note_strong)
                 .color(k.c.text_muted),
         )
+        .children(s.instructions().then(|| instructions::folded(t, look)).flatten())
         .child(text(quote).font(ty.note).color(k.c.text_faint).truncate().shrink())
         .on_press(move |s: &mut Window| {
             s.unfolded.insert(id.clone());
@@ -191,7 +204,7 @@ fn suggestion(s: &Window, t: &Thread, sg: &Suggestion, look: Look) -> El {
     c.child(buttons)
 }
 
-/// The reply field (⌘Enter sends), «Ответить», and «Закрыть» or «Открыть».
+/// The reply field (⌘Enter sends, ⌘⇧I changes the kind), «Ответить», and «Закрыть» or «Открыть».
 fn reply(s: &Window, t: &Thread, look: Look) -> El {
     let k = look.k;
     let id = t.id.clone();
@@ -199,7 +212,7 @@ fn reply(s: &Window, t: &Thread, look: Look) -> El {
     if !t.closed() {
         let empty = rune::TextEdit::new("");
         let edit = s.replies.get(&t.id).unwrap_or(&empty);
-        let (a, b, c) = (id.clone(), id.clone(), id.clone());
+        let (a, b, c, d) = (id.clone(), id.clone(), id.clone(), id.clone());
         r = r.child(
             field(edit, look.page.text.small, look.tr("reply_label"), look)
                 .key(format!("reply-{}", t.id))
@@ -207,7 +220,9 @@ fn reply(s: &Window, t: &Thread, look: Look) -> El {
                 .label(look.tr("reply_label"))
                 .on_edit(move |s: &mut Window| s.field(Some(&a)))
                 .on_submit(move |s: &mut Window, _| s.send_reply(&b))
-                .on_input_key(move |s: &mut Window, key, _| send_on_cmd_enter(s, &c, key)),
+                .on_input_key(move |s: &mut Window, key, _| {
+                    send_on_cmd_enter(s, &c, key) || s.field_shortcut(Some(&d), key)
+                }),
         );
     }
     let mut buttons = row().gap(look.page.space.inline);
@@ -221,6 +236,7 @@ fn reply(s: &Window, t: &Thread, look: Look) -> El {
                 .build(k)
                 .key(format!("send-reply-{}", t.id)),
         );
+        buttons = buttons.children(instructions::field_kind(s, Some(&t.id), look));
         let place = Place::Reply(id.clone());
         if s.kept.find(&place).is_some() {
             buttons = buttons.child(unfinished::drop_button(&place, format!("drop-reply-{}", t.id), look));

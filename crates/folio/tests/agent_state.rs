@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 use folio::host::picks::{self, Said};
 use folio::host::status::{self, Status};
 use folio::host::{self, Event, EventKind, Paths, Reader};
-use folio_core::{Content, ContentVersion, Kind, MessageId, Op, ThreadId};
+use folio_core::{Content, ContentVersion, Kind, MessageId, MessageKind, Op, ThreadId};
 use rstest::rstest;
 
 const DOC: &str = "---
@@ -96,6 +96,7 @@ pub fn ask(block: &str, text: &str) -> Op {
         block: block.into(),
         range: None,
         text: text.into(),
+        kind: MessageKind::Question,
     })
 }
 

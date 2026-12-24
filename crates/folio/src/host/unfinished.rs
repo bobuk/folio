@@ -10,7 +10,7 @@ use std::io;
 use std::path::Path;
 use std::sync::Arc;
 
-use folio_core::{Anchor, ContentVersion, ThreadId};
+use folio_core::{Anchor, ContentVersion, MessageKind, ThreadId};
 use folio_ui::{Place, Unfinished};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -36,6 +36,9 @@ struct Item {
     name: String,
     source: String,
     start: String,
+    /// Only of an instruction: a record with no kind is a question, as before the kinds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    kind: Option<MessageKind>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -61,6 +64,7 @@ impl From<&Unfinished> for Item {
             name: u.name.clone(),
             source: u.source.clone(),
             start: u.start.clone(),
+            kind: (u.kind != MessageKind::Question).then_some(u.kind),
         }
     }
 }
@@ -79,6 +83,7 @@ impl From<Item> for Unfinished {
             name: i.name,
             source: i.source,
             start: i.start,
+            kind: i.kind.unwrap_or_default(),
         }
     }
 }

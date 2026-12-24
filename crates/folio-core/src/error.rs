@@ -47,7 +47,7 @@ pub enum Error {
     NotFound { what: Thing, id: String },
     /// A precondition failed: the op was made on another version. `current` is the
     /// version now, so the writer redoes the op on it.
-    #[error("{what} {id} moved on to version {current}; redo on the new text")]
+    #[error("{}", stale(.what, .id, .current))]
     Stale { what: Thing, id: String, current: String },
     /// A rule of the document refuses the op.
     #[error("{message}")]
@@ -55,6 +55,18 @@ pub enum Error {
     /// The input is not well formed (an id, a version).
     #[error("{message}")]
     Invalid { rule: &'static str, message: String },
+}
+
+/// A message moves by activations of its instruction, everything else by content versions.
+fn stale(what: &Thing, id: &str, current: &str) -> String {
+    match what {
+        Thing::Message => {
+            format!(
+                "instruction {id} is now at activation {current}; this report is on another one, nothing is written"
+            )
+        }
+        _ => format!("{what} {id} moved on to version {current}; redo on the new text"),
+    }
 }
 
 impl Error {

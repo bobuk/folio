@@ -3,12 +3,12 @@
 use super::{Changes, CharRange};
 use crate::error::{Error, Result, Thing};
 use crate::model::{
-    Anchor, Author, Content, ContentVersion, Message, MessageId, Resolution, Suggestion, SuggestionId,
+    Anchor, Author, Content, ContentVersion, Message, MessageId, MessageKind, Resolution, Suggestion, SuggestionId,
     SuggestionStatus, Thread, ThreadId, ThreadState,
 };
 
 impl Changes {
-    fn thread_mut(&mut self, id: &ThreadId) -> Result<&mut Thread> {
+    pub(super) fn thread_mut(&mut self, id: &ThreadId) -> Result<&mut Thread> {
         self.document
             .threads
             .iter_mut()
@@ -43,6 +43,7 @@ impl Changes {
         block: &str,
         range: Option<CharRange>,
         text: String,
+        kind: MessageKind,
     ) -> Result<()> {
         let anchor = self.anchor(block, range)?;
         let threads = &self.document.threads;
@@ -59,25 +60,26 @@ impl Changes {
         self.document.threads.push(Thread {
             anchor,
             state: ThreadState::Open,
-            messages: vec![Message {
-                id: MessageId::new(id.clone(), 1),
-                author: Author::Person,
-                text,
-                in_reply_to: None,
-            }],
+            messages: vec![Message::by_person(MessageId::new(id.clone(), 1), text, kind)],
             suggestions: Vec::new(),
             id,
         });
         Ok(())
     }
 
-    /// A message in a thread. An answer replies to `to`, or to the latest question; an
-    /// answer to `to` with the same words as one already there is a no-op.
-    pub(super) fn say(&mut self, id: &ThreadId, author: Author, to: Option<MessageId>, text: String) -> Result<()> {
+    /// The person's next message in a thread.
+    pub(super) fn reply(&mut self, id: &ThreadId, text: String, kind: MessageKind) -> Result<()> {
         let t = self.open_thread_mut(id)?;
-        let in_reply_to = match (author, to) {
-            (Author::Person, _) => None,
-            (_, Some(to)) => {
+        t.messages.push(Message::by_person(t.next_message_id(), text, kind));
+        Ok(())
+    }
+
+    /// The agent's answer to `to`, or to the person's latest message; an answer to `to` with
+    /// the same words as one already there is a no-op.
+    pub(super) fn answer(&mut self, id: &ThreadId, to: Option<MessageId>, text: String) -> Result<()> {
+        let t = self.open_thread_mut(id)?;
+        let in_reply_to = match to {
+            Some(to) => {
                 let q = t.message(&to).ok_or_else(|| Error::not_found(Thing::Message, &to))?;
                 if q.author != Author::Person {
                     return Err(Error::refused("answer.to", "only a question takes an answer"));
@@ -85,21 +87,22 @@ impl Changes {
                 let again = t
                     .messages
                     .iter()
-                    .any(|m| m.in_reply_to.as_ref() == Some(&to) && m.author == author && m.text == text);
+                    .any(|m| m.in_reply_to.as_ref() == Some(&to) && m.author == Author::Agent && m.text == text);
                 if again {
                     self.noop = true;
                     return Ok(());
                 }
                 Some(to)
             }
-            (_, None) => t.last_question().map(|m| m.id.clone()),
+            None => t.last_question().map(|m| m.id.clone()),
         };
-        let id = t.next_message_id();
         t.messages.push(Message {
-            id,
-            author,
+            id: t.next_message_id(),
+            author: Author::Agent,
             text,
             in_reply_to,
+            kind: None,
+            activations: Vec::new(),
         });
         Ok(())
     }

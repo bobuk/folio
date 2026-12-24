@@ -7,7 +7,7 @@ use rune_kit::{Button, ButtonVariant, Markdown, MarkdownStyle};
 
 use crate::look::{Look, main_button};
 use crate::win::Window;
-use crate::{agent, blocks, composer, status, unfinished};
+use crate::{agent, blocks, composer, instructions, status, unfinished};
 
 pub fn root(s: &Window, cx: &mut Cx<Window>) -> El {
     let look = Look::of(s, cx);
@@ -226,7 +226,8 @@ fn holds_as(d: &Document, r: &Readiness, look: Look, rewrite: impl Fn(&str) -> &
     out
 }
 
-/// «Готово» at the bottom, disabled with the list of what holds it; after Done, the way back.
+/// «Готово» at the bottom, disabled with the list of what holds it, and the instructions that
+/// remain (they do not hold it); after Done, the way back.
 fn footer(s: &Window, look: Look) -> El {
     let k = look.k;
     let d = &s.snap.document;
@@ -279,6 +280,7 @@ fn footer(s: &Window, look: Look) -> El {
             );
         }
     }
+    why = why.children(instructions::left(s, look));
     let done = parts.action(s, look).unwrap_or_else(|| {
         main_button(format!("{} ⌘D", look.tr("done")), look)
             .disabled(!s.snap.readiness.ready())

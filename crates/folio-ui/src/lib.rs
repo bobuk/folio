@@ -7,7 +7,8 @@
 //! run(MemoryHost::new(doc, folio_core::Policy::standalone()), Options::default());
 //! ```
 //!
-//! Keys: ⌘Enter sends a question or a reply, ⌘W closes, ⌘D is «Готово».
+//! Keys: ⌘Enter sends a question or a reply, ⌘W closes, ⌘D is «Готово»; where the host takes
+//! instructions ([`Host::instructions`]), ⌘⇧I makes a message an instruction and back.
 //!
 //! A host adds its own parts (a header, a side column, its footer action, an overlay, keys,
 //! links) through [`Parts`] and [`Window::with_parts`]; with none the window is folio's own.
@@ -19,6 +20,7 @@ mod composer;
 pub mod edit;
 pub mod host;
 mod icons;
+mod instructions;
 pub mod links;
 pub mod look;
 mod marks;
@@ -72,7 +74,7 @@ pub fn spec() -> AppSpec<Window> {
 
 /// The host's keys first ([`Parts::on_key`]); then ⌘W closes, ⌘D is Done (only when nothing
 /// holds it). While a selection has its question open and the field has no focus yet, Tab goes to
-/// the field and Esc closes it.
+/// the field, ⌘⇧I changes its kind and Esc closes it.
 pub fn on_key(s: &mut Window, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if s.parts().on_key(s, ev, tx) {
         return true;
@@ -81,6 +83,9 @@ pub fn on_key(s: &mut Window, ev: &KeyEvent, tx: &mut Tx) -> bool {
         if ev.key == Key::Tab {
             s.in_ask = true;
             tx.focus("ask-field", true);
+            return true;
+        }
+        if s.field_shortcut(None, ev) {
             return true;
         }
         if ev.key == Key::Escape && s.may_close(s.asking()) {

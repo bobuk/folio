@@ -9,7 +9,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use folio_core::{Anchor, CharRange, Content, Error, Kind, MessageId, Op, Resolution, SuggestionId, Thread, ThreadId};
+use folio_core::{
+    Anchor, CharRange, Content, Error, Kind, MessageId, MessageKind, Op, Resolution, SuggestionId, ThreadId,
+};
 use rune::{TextEdit, TextMark, Tx, Waker};
 
 use folio_look::Saved;
@@ -45,6 +47,8 @@ pub struct Composer {
     /// The selection's box; the composer stands under it. `None` with no `mark`: under the block.
     pub rect: Option<[f32; 4]>,
     pub edit: TextEdit,
+    /// A question, unless the person said it is an instruction.
+    pub kind: MessageKind,
 }
 
 impl Composer {
@@ -73,6 +77,8 @@ pub struct Window {
     pub(crate) host: Box<dyn Host>,
     /// [`Host::document_path`], asked once.
     path: Option<PathBuf>,
+    /// [`Host::instructions`], asked once.
+    pub(crate) instructions: bool,
     /// The host's own parts of the window ([`Parts`]); none for the standalone window.
     parts: Rc<dyn Parts>,
     pub options: Options,
@@ -91,6 +97,8 @@ pub struct Window {
     pub editor: Option<Editor>,
     /// Reply fields by thread, kept while typed.
     pub replies: BTreeMap<ThreadId, TextEdit>,
+    /// The kind of a reply being written, when it is not a question.
+    pub reply_kinds: BTreeMap<ThreadId, MessageKind>,
     /// Closed threads the person unfolded.
     pub unfolded: BTreeSet<ThreadId>,
     /// Answers the person has looked at in this window.
@@ -128,6 +136,7 @@ impl Window {
             snap: host.snapshot(),
             cm,
             path: host.document_path(),
+            instructions: host.instructions(),
             host: Box::new(host),
             parts: Rc::new(NoParts),
             options,
@@ -138,6 +147,7 @@ impl Window {
             composer: None,
             editor: None,
             replies: BTreeMap::new(),
+            reply_kinds: BTreeMap::new(),
             unfolded: BTreeSet::new(),
             looked: BTreeSet::new(),
             error: None,
@@ -198,7 +208,8 @@ impl Window {
             tx.close_window();
         }
         let line = self.agent_line();
-        let waits = line.is_some() || self.snap.document.threads.iter().any(Thread::awaits_answer);
+        let mut threads = self.snap.document.threads.iter();
+        let waits = line.is_some() || threads.any(|t| t.awaits_answer() || t.open_instructions().next().is_some());
         if waits {
             // The statuses age with no change of a file: «агент отвечает» turns into «в
             // очереди» after two minutes, a silent reader into one that stopped.
@@ -345,6 +356,7 @@ impl Window {
             block: c.block.clone(),
             range,
             text,
+            kind: c.kind,
         };
         if !self.op(kind, None) {
             self.composer = Some(c);
@@ -364,10 +376,12 @@ impl Window {
             Kind::Reply {
                 thread: thread.clone(),
                 text,
+                kind: self.kind_of_field(Some(thread)),
             },
             None,
         ) {
             self.replies.remove(thread);
+            self.reply_kinds.remove(thread);
             self.forget(&Place::Reply(thread.clone()));
             self.look_thread(thread);
         }

@@ -338,7 +338,17 @@ fn edit_thread(out: &mut Out, p: &Parsed, t: &Thread, ts: &ThreadSpan) {
             }
             Some(m) if was != Some(m) => {
                 out.touched.insert(ms.lines.start);
-                out.replace(ms.lines, &render::message(t, m));
+                match &ms.id_line {
+                    // Its kind or its work changed, not its words: only the id line is new.
+                    Some((r, base)) if was.is_some_and(|w| w.text == m.text) => {
+                        let now = message_attrs(t, m, Some(base));
+                        out.push(r.clone(), format!("{} {}", ms.prefix, now.render()));
+                    }
+                    id_line => {
+                        let base = id_line.as_ref().map(|(_, a)| a);
+                        out.replace(ms.lines, &render::message(t, m, base));
+                    }
+                }
             }
             Some(_) if ms.id.n == 1 => {
                 if let Some((r, base)) = &ms.id_line {
@@ -368,7 +378,7 @@ fn edit_thread(out: &mut Out, p: &Parsed, t: &Thread, ts: &ThreadSpan) {
     let mut added: Vec<String> = Vec::new();
     for m in &t.messages {
         if !ts.messages.iter().any(|s| s.id == m.id) {
-            added.extend(render::message(t, m));
+            added.extend(render::message(t, m, None));
         }
     }
     for s in &t.suggestions {
@@ -391,11 +401,7 @@ fn write_ids(out: &mut Out, p: &Parsed, new: &Document) {
                     continue;
                 }
                 let Some(m) = t.message(&ms.id) else { continue };
-                let attrs = if m.id.n == 1 {
-                    first_attrs(t, None)
-                } else {
-                    message_attrs(m, None)
-                };
+                let attrs = message_attrs(t, m, None);
                 let text = format!("{} {}{}", ms.prefix, attrs.render(), out.eol);
                 out.push(ms.lines.start..ms.lines.start, text);
             }

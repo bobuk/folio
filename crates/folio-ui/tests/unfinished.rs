@@ -6,8 +6,8 @@ mod common;
 
 use common::*;
 use folio_core::{
-    Anchor, Author, Block, Changes, Content, Decision, DecisionOption, Document, Error, Kind, Message, MessageId, Op,
-    Policy, Thread, ThreadState,
+    Anchor, Author, Block, Changes, Content, Decision, DecisionOption, Document, Error, Kind, Message, MessageId,
+    MessageKind, Op, Policy, Thread, ThreadState,
 };
 use folio_ui::{Host, MemoryHost, Notify, Place, Snapshot, Unfinished};
 use rstest::rstest;
@@ -49,6 +49,8 @@ fn doc() -> Document {
         author,
         text: text.into(),
         in_reply_to: (n == 2).then(|| MessageId::new(tid(1), 1)),
+        kind: (n == 1).then_some(MessageKind::Question),
+        activations: vec![],
     };
     Document {
         blocks: vec![text_block("one", ONE), text_block("two", TWO), choice()],

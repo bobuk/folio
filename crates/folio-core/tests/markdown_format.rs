@@ -313,6 +313,7 @@ fn a_file_with_two_marks_reads_with_the_own_answer_and_loses_the_old_mark_at_the
         block: "steps".into(),
         range: None,
         text: "why?".into(),
+        kind: MessageKind::Question,
     };
     let other = person(&legacy, asked);
     assert!(
@@ -410,7 +411,7 @@ proptest! {
         let p = parse(&s);
         prop_assume!(!p.has_errors());
         let Some(b) = p.doc.blocks.first() else { return Ok(()) };
-        let op = Op::person(Kind::Ask { thread: None, block: b.id.clone(), range: None, text: words });
+        let op = Op::person(Kind::Ask { thread: None, block: b.id.clone(), range: None, text: words, kind: MessageKind::Question });
         let new = apply(&p.doc, op, &Policy::standalone()).unwrap().document;
         if let Ok(out) = p.write(&new) {
             prop_assert_eq!(canonical(&parse(&out).doc), canonical(&new));

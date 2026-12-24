@@ -6,6 +6,7 @@
 use std::ops::Range;
 
 use super::attrs::{AttrList, Tok, parse_whole};
+use super::kinds;
 use super::lines::Line;
 use super::{MsgSpan, Seg, Severity, SugSpan, ThreadSpan};
 use crate::model::{
@@ -301,11 +302,17 @@ impl Threads {
                     state = ThreadState::Closed;
                 }
             }
+            let (kind, activations, faults) = attrs.map(|a| kinds::read(a, author)).unwrap_or_default();
+            for (severity, rule, words) in faults {
+                self.problem(m.lines.start, severity, rule, words);
+            }
             messages.push(Message {
                 id: mid.clone(),
                 author,
                 text: m.text.join("\n"),
                 in_reply_to,
+                kind,
+                activations,
             });
             msg_spans.push(MsgSpan {
                 id: mid,
@@ -413,7 +420,9 @@ fn anchor_of(block: &str, a: &AttrList) -> Anchor {
     }
 }
 
-/// The first id line's attributes for `t`, on top of the ones written (`base`).
+/// The first id line's attributes for the thread itself (its anchor and state), on top of
+/// the ones written (`base`). The message's own kind stays as it is in `base`: a message with
+/// none gets none because its thread changed.
 pub fn first_attrs(t: &Thread, base: Option<&AttrList>) -> AttrList {
     let mut a = base
         .cloned()
@@ -435,12 +444,18 @@ pub fn first_attrs(t: &Thread, base: Option<&AttrList>) -> AttrList {
     a
 }
 
-/// The id line's attributes of message `m` (not the first).
-pub fn message_attrs(m: &Message, base: Option<&AttrList>) -> AttrList {
-    let mut a = base.cloned().unwrap_or_else(|| AttrList::new(&m.id.to_string()));
-    let re = m.in_reply_to.as_ref().map(ToString::to_string);
-    a.set_pair("re", re.as_deref());
-    a.set_pair("by", (m.author == Author::Daemon).then_some("daemon"));
+/// The id line's attributes of message `m` of `t`, whole, on top of the ones written.
+pub fn message_attrs(t: &Thread, m: &Message, base: Option<&AttrList>) -> AttrList {
+    let mut a = if m.id.n == 1 {
+        first_attrs(t, base)
+    } else {
+        let mut a = base.cloned().unwrap_or_else(|| AttrList::new(&m.id.to_string()));
+        let re = m.in_reply_to.as_ref().map(ToString::to_string);
+        a.set_pair("re", re.as_deref());
+        a.set_pair("by", (m.author == Author::Daemon).then_some("daemon"));
+        a
+    };
+    kinds::write(&mut a, m);
     a
 }
 

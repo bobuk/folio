@@ -6,7 +6,8 @@ description: Show the person a plan, a design or a set of decisions as a folio f
 # folio: discuss a plan with the person while they read it
 
 folio keeps a plan as a Markdown file. The person reads it in folio's window, selects words
-and asks; you answer in the same file. At Done you get their choices.
+and asks, or gives an instruction; you answer, or do the work, and say so in the same file. At
+Done you get their choices and the work that remains.
 
 ## When to use folio
 
@@ -78,8 +79,8 @@ Keep the window and the events apart.
 Monitor: folio review plan.md --no-window --json
 ```
 
-It prints one JSON line per event (`question`, `reply`, `pick`, `accepted`, `rejected`,
-`closed`, `edited`, `done`); the last line is the result. Each event has an `id`; the highest
+It prints one JSON line per event (`question`, `reply`, `instruction`, `kind_changed`,
+`withdrawn`, `pick`, `accepted`, `rejected`, `closed`, `edited`, `done`); the last line is the result. Each event has an `id`; the highest
 id you saw is your cursor. When the Monitor ends before `done`, start it again at once from
 that cursor:
 
@@ -87,10 +88,10 @@ that cursor:
 Monitor: folio review plan.md --no-window --json --resume <last id>
 ```
 
-It first prints again (`"again": true`) each choice you have not completed, then goes on after
-the cursor. It never opens a second window; do not run `folio open` again while the window is
-open. If you lost the cursor, start with no `--resume`: every open question and unfinished
-choice comes.
+It first prints again (`"again": true`) each choice you have not completed and each open
+instruction, then goes on after the cursor. It never opens a second window; do not run `folio open` again while the window is
+open. If you lost the cursor, start with no `--resume`: every open question, open instruction
+and unfinished choice comes.
 
 **An agent with no Monitor** (Codex and others): loop on `folio wait`.
 
@@ -100,13 +101,13 @@ folio wait plan.md --since <cursor> --json     # what came after the cursor
 ```
 
 Each call returns `{"cursor": N, "events": [...]}`. Handle what came, then call it again with
-the new cursor, also when nothing came. Stop at `done`. A choice you did not acknowledge, or
-left for two minutes, comes again (`"again": true`). `folio pending plan.md --json` lists every
-question that still waits.
+the new cursor, also when nothing came. Stop at `done`. A choice or an instruction you did not
+acknowledge, or left for two minutes, comes again (`"again": true`). `folio pending plan.md --json`
+lists every question that still waits and every open instruction.
 
 ## 3. Answer each question
 
-For every `question` event, in this order:
+For every `question` event, and a `reply` with `"kind": "question"`, in this order:
 
 ```sh
 folio working plan.md --to t0001.1 --note "reads src/store.rs"   # at once: the window shows it
@@ -124,7 +125,36 @@ folio answer plan.md --to t0001.1 "Short answer, in the person's language."
 - Exit 5: the block changed meanwhile. Read it again (`folio show`) and redo on the new
   version. Exit 4 after Done: the result stands; `folio result plan.md --json` has it.
 
-## 4. Take each choice
+## 4. Do each instruction
+
+An event with `"kind": "instruction"` and `"state": "open"` (`instruction`, or `kind_changed` when
+the person made an earlier message one) asks for work, not for an answer. In this order:
+
+```sh
+folio working plan.md --to t0002.1 --note "adds the test"        # at once
+# do the work: change the code, run what checks it; revise the plan where it must say so
+folio report plan.md --to t0002.1 --activation 1 "Added tests/old.rs; it passes."
+```
+
+- Do the work first, then report. Never report what you plan to do. The report names the
+  concrete change: the file, the block, the check that passed.
+- When you cannot do it, say so with the reason, and do not leave it silent:
+
+  ```sh
+  folio report plan.md --to t0002.1 --activation 1 --not-performed "The old format has no version to test."
+  ```
+
+- `--activation` is the `activation` of the event. Only this report completes an instruction: an
+  answer, `folio working`, a suggestion the person accepts, or a closed thread does not. You may
+  answer in the thread as well.
+- An instruction in a closed thread is still work. Report there; it does not open the thread.
+- `withdrawn`: the person took it back. Stop the work and do not report. When it waits as a
+  question then, answer it.
+- Exit 5: the person withdrew it or gave it again. Read `folio pending plan.md --json` and go by the
+  `activation` there. The same report again is safe; another one on a finished instruction is exit 4.
+- Never change the kind of a message (`folio kind`): only the person does.
+
+## 5. Take each choice
 
 Every choice of the person is a `pick` event of its own: another option, their own words, or
 your option confirmed. `block` is the decision, `text` the answer, `rewrite` the blocks that
@@ -147,17 +177,18 @@ folio working plan.md --block store --event 7 --complete         # always, also 
 - Exit 5: the person chose again. Drop this event and take the newer one; it is in the
   message and comes as its own `pick`.
 - After a restart, or when you are asked to go on: read the events again (section 2) and take
-  every choice and question that comes, those with `"again": true` too.
+  every choice, question and instruction that comes, those with `"again": true` too.
 
-## 5. Never
+## 6. Never
 
 - Never decide a decision that waits for the person (`waits=...`).
 - Never press Done (`folio done`): only the person finishes.
-- Never write `q>` for the person, and never close their questions.
+- Never write `q>` for the person, never close their questions, and never take back their
+  instructions.
 - Never edit the file by hand while the window is open: use folio's commands only (they
   lock the file and check versions).
 
-## 6. At Done
+## 7. At Done
 
 The person presses «Done»; you get the `done` event. Read the result:
 
@@ -165,6 +196,17 @@ The person presses «Done»; you get the `done` event. Read the result:
 folio result plan.md --json
 ```
 
-It has the chosen options, the accepted and rejected suggestions and the open threads. Go on
-with the work by it. Decisions about how the product behaves may be proposed for the
+It has the chosen options, the accepted and rejected suggestions, the open threads, and two lists
+of work:
+
+- `instructions`: every instruction with its `state` and `report`. Each with `"remaining": true` is
+  work you take now, in this session, as the person's request. The others are over.
+- `inherited`: messages of an older file with no kind that nobody answered, all `"remaining": true`.
+  Read each one: do what it asks, or ask the person in the chat when it is not clear.
+
+The document is frozen after Done. Do the remaining work outside it: do not run `folio report`,
+`folio revise` or `folio reopen` for it (they are refused, or undo the person's Done). Say in the
+chat what you did about each one, and why you did not do one.
+
+Go on with the rest of the work by the result. Decisions about how the product behaves may be proposed for the
 project's memory.

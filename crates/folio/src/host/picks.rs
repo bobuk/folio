@@ -133,7 +133,11 @@ impl Effect {
         };
         let kind = matches!(
             op.kind,
-            Kind::Answer { .. } | Kind::Suggest { .. } | Kind::Revise { .. } | Kind::Settle { .. }
+            Kind::Answer { .. }
+                | Kind::Suggest { .. }
+                | Kind::Revise { .. }
+                | Kind::Settle { .. }
+                | Kind::Report { .. }
         );
         Effect {
             by: op.by,
@@ -162,6 +166,7 @@ impl Effect {
             e.rewrite = needs(after, &s, &block);
             s.picks.remove(&block);
         }
+        s.start_again(&found);
         let logged = events::append(&paths.events(), found)?;
         status::update(held, paths, |old| *old = s)?;
         Ok(logged)

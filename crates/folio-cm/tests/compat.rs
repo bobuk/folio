@@ -7,6 +7,7 @@ use common::*;
 use folio_cm::CmDraft;
 use folio_cm::replay::replay;
 use folio_cm::wire::*;
+use folio_core::{Kind, MessageKind, Op, Policy, apply};
 use proptest::prelude::*;
 use rstest::rstest;
 use serde_json::Value;
@@ -41,6 +42,23 @@ fn a_comment_becomes_a_thread_with_ids_and_reply_links() {
     assert_eq!(t.messages[0].id.to_string(), "t0001.1");
     assert!(d.document.open_threads().next().is_some());
     assert_eq!(d.readiness().open_comments, [1]);
+}
+
+/// CM's comments know only questions: they keep no kind in CM's JSON, are never inherited work,
+/// and an instruction is refused, not lost.
+#[test]
+fn a_comment_is_a_question_and_an_instruction_has_no_form_in_cm() {
+    let (_, _, mut d) = round_trip(&fixture("driver__comment_prompt.json"));
+    assert_eq!(d.document.threads[0].messages[0].kind, Some(MessageKind::Question));
+    let outcome = d.document.outcome();
+    assert!(outcome.instructions.is_empty() && outcome.inherited.is_empty());
+    let given = Op::person(Kind::SetKind {
+        message: d.document.threads[0].messages[0].id.clone(),
+        kind: MessageKind::Instruction,
+    });
+    d.document = apply(&d.document, given, &Policy::cm()).unwrap().document;
+    let e = d.to_wire().unwrap_err().to_string();
+    assert!(e.contains("instruction t0001.1"), "{e}");
 }
 
 fn scenario() -> Vec<(DraftOp, i64)> {

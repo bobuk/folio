@@ -3,8 +3,8 @@
 //! Built by ops, as an agent and a person would.
 
 use folio_core::{
-    Attrs, Author, CharRange, Content, Decision, DecisionOption, Document, Kind, NewBlock, Op, Policy, Section,
-    ThreadId, Tldr, WaitReason, apply,
+    Attrs, Author, CharRange, Content, Decision, DecisionOption, Document, Kind, MessageKind, NewBlock, Op, Policy,
+    Section, ThreadId, Tldr, WaitReason, apply,
 };
 
 /// The words of the first block (Markdown: the anchors count its characters).
@@ -94,6 +94,7 @@ pub fn document() -> Document {
             block: "goal".into(),
             range: range_of(INTRO, "отдельным инструментом"),
             text: "А почему не внутри CM?".into(),
+            kind: MessageKind::Question,
         }),
     );
     step(
@@ -111,6 +112,7 @@ pub fn document() -> Document {
             block: "store".into(),
             range: range_of(STORE, "рядом с кодом"),
             text: "Может, в отдельной папке?".into(),
+            kind: MessageKind::Question,
         }),
     );
     let base = d.block("store").expect("store").content_version();
@@ -131,6 +133,7 @@ pub fn document() -> Document {
             block: "store".into(),
             range: range_of(STORE, "в том же месте"),
             text: "В каком именно месте?".into(),
+            kind: MessageKind::Question,
         }),
     );
     step(
@@ -236,6 +239,7 @@ pub fn cm_draft() -> Document {
             block: "goal".into(),
             range: range_of(goal, "У каждого"),
             text: "А общий поиск по всем Проектам?".into(),
+            kind: MessageKind::Question,
         }),
     );
     step(

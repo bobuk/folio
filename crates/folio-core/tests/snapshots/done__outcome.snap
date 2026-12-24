@@ -54,5 +54,7 @@ expression: d.outcome()
       "quote": "Drafts",
       "question": "which drafts?"
     }
-  ]
+  ],
+  "instructions": [],
+  "inherited": []
 }

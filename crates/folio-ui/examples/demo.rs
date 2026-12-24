@@ -6,12 +6,12 @@
 //! `FOLIO_SIZE=13|15|17|20`; with none, CM's defaults. `FOLIO_SAMPLE=cm` shows CM.app's fake
 //! Draft instead of folio's sample, to put the two windows side by side.
 //!
-//! A pretend agent answers: it says it works on every waiting question, then answers it a few
-//! seconds later.
+//! A pretend agent answers: it says it works on every waiting question and open instruction,
+//! then answers it, or reports on it, a few seconds later.
 
 use std::time::Duration;
 
-use folio_core::{Kind, Op, Policy};
+use folio_core::{Kind, MessageKind, Op, Policy, Report, ReportOutcome};
 use folio_ui::{Host, LookChoice, MemoryHost, Mode, Options, ThemeId, sample, win::now_secs};
 
 fn agent(host: MemoryHost) {
@@ -20,17 +20,27 @@ fn agent(host: MemoryHost) {
         host.agent_seen(now);
         let doc = host.document();
         let status = host.snapshot().agent;
-        for t in doc.open_threads() {
-            let Some(q) = t.messages.last() else { continue };
+        let questions = doc.threads.iter().filter_map(|t| t.waiting_question());
+        for q in questions.chain(doc.open_instructions().map(|(_, m)| m)) {
             match status.working.get(&q.id) {
                 None => host.working(q.id.clone(), "читает SPEC.md", now),
                 Some(w) if now - w.at >= 4 => {
-                    let answer = Op::agent(Kind::Answer {
-                        thread: t.id.clone(),
-                        to: Some(q.id.clone()),
-                        text: format!("Ответ на «{}»: так задумано в SPEC §7.", q.text),
-                    });
-                    let _ = host.apply(answer);
+                    let kind = match q.kind {
+                        Some(MessageKind::Instruction) => Kind::Report {
+                            message: q.id.clone(),
+                            activation: q.activation().unwrap_or(1),
+                            report: Report {
+                                outcome: ReportOutcome::Completed,
+                                text: "Сделано понарошку.".into(),
+                            },
+                        },
+                        _ => Kind::Answer {
+                            thread: q.id.thread.clone(),
+                            to: Some(q.id.clone()),
+                            text: format!("Ответ на «{}»: так задумано в SPEC §7.", q.text),
+                        },
+                    };
+                    let _ = host.apply(Op::agent(kind));
                 }
                 Some(_) => {}
             }
@@ -54,6 +64,7 @@ fn main() {
         Ok("cm") => MemoryHost::new(sample::cm_draft(), Policy::cm()),
         _ => MemoryHost::new(sample::document(), Policy::standalone()),
     };
+    let host = host.with_instructions();
     let busy = host.clone();
     std::thread::spawn(move || agent(busy));
     let options = Options {

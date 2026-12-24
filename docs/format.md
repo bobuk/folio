@@ -15,10 +15,12 @@ state: open
 
 Notes should open without a network.
 
-q> {#t0001.1 «without a network» ctx="should open |without a network|."}
+q> {#t0001.1 «without a network» ctx="should open |without a network|." kind=question}
 q> On a new phone too?
 a> {#t0001.2 re=t0001.1}
 a> No, only notes opened once.
+q> {#t0001.3 kind=instruction state.1=completed report.1="Added it to the steps."}
+q> Then say so in the steps.
 
 ## Storage {#store .decision waits=irreversible}
 
@@ -36,6 +38,8 @@ Files are easier to read by hand.
   line, which the window and `folio show` hide. The first one holds the anchor: the quote,
   its context and `at=` (characters into the block), and `closed`. `s>` lines are suggestions:
   `s> {#s0001 base=<version> status=proposed re=t7f2a.1}`.
+- A message of the person has a kind, `kind=question` or `kind=instruction`. See
+  [Instructions](#instructions).
 - A decision is a block with `.decision`: options are task items (`[x]` chosen, `{rec}`
   recommended, the label before `)` when it is at most 3 characters, else `{label=…}` or the
   number), `- own: …` the person's own answer, the text after the list the reason.
@@ -51,6 +55,32 @@ Files are easier to read by hand.
 - A question typed by hand (`q> why?` with no id line) is a question too; folio gives it an id
   and writes the id line at its next write (or at `folio fmt`).
 
+## Instructions
+
+An instruction keeps what came of it on its own id line. The line starts with `q>` as any message of
+the person does, and its id and text never change.
+
+| Attribute | What it says |
+|---|---|
+| `kind=question\|instruction` | what the person asks for now |
+| `state.1=open` | the work of activation 1 remains |
+| `state.1=completed` | the agent did it; `report.1="…"` says what changed |
+| `state.1=not_performed` | the agent did not; `report.1="…"` says why |
+| `state.1=withdrawn` | the person took it back (the kind is `question` then) |
+| `state.1=completed,withdrawn` | it was reported on, then taken back; the report stays (also `not_performed,withdrawn`) |
+
+- An activation is one time the message became an instruction, from 1. Given again after a withdrawal, it
+  gets the next number, and the earlier ones stay: `kind=instruction state.1=withdrawn state.2=open`.
+- By hand, `kind=instruction` alone is enough: it is open.
+- `folio check` names an unknown kind (`message.kind`), a state that does not fit the kind
+  (`instruction.state`) and a report with no words or on no finished activation (`instruction.report`).
+- **A message with no `kind`** is from an older file or typed by hand. folio does not guess and does not
+  write a kind to it when something else changes. The person's messages with no kind after the last `a>`
+  message of the thread, or all when there is none, are `inherited` in the result: unfinished work, also
+  when the thread is `closed`.
+
+## Beside the file
+
 Next to `plan.md` folio keeps `.folio/plan.base` (its last write, for the three-way merge
 with a plain editor), `.folio/plan.events` (the event log), `.folio/plan.status.json` (what
 the agent does now), `.folio/plan.md.unfinished.json` (below) and conflict files; the lock is
@@ -61,7 +91,7 @@ and no words of the window, go into the Markdown. The status file has:
 |---|---|
 | `watcher` | a `wait` or `review` runs: `since`, the last heartbeat `at`, `stopped` after an orderly end |
 | `delivered` | the highest event id printed |
-| `acked`, `working` | questions the agent said it saw, and works on, by message id |
+| `acked`, `working` | questions and instructions the agent said it saw, and works on, by message id |
 | `picks` | choices, by decision: `event`, `acked`, `work` (`blocks`, `note`, `at`), `completed` |
 | `rewrites` | for a block marked `.rewrite`: the blocks whose change asked for it |
 | `active` | the agent's last call about one event or block |
@@ -79,6 +109,7 @@ the window reads it; no command prints it. It goes from the file when it is sent
 | `items[].text` | the words exactly as typed |
 | `items[].base` | the version of the block when the field opened |
 | `items[].name`, `source`, `start` | the block's heading, what the place said then, and the words the field opened with |
+| `items[].kind` | `instruction` when a question or a reply is one; not there for any other input |
 
 folio never writes over a file it cannot read or that has keys it does not know: move it away
 and folio starts a new one. These are words the person has not sent to anybody: keep `.folio/`

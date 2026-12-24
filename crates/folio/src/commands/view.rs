@@ -4,9 +4,10 @@
 use std::path::Path;
 
 use folio_core::markdown::{Severity, parse};
-use folio_core::{Author, Content, Document, Resolution};
+use folio_core::{Author, Content, Document, InstructionState, Report, Resolution};
 use serde_json::json;
 
+use crate::commands::ops::word;
 use crate::host::{self, HostError, Result};
 
 fn indent(text: &str, by: &str) -> String {
@@ -19,6 +20,12 @@ fn who(a: Author) -> &'static str {
         Author::Agent => "a",
         Author::Daemon => "d",
     }
+}
+
+/// ` completed: words`, on a line of its own for each line of the words.
+fn report(r: Option<&Report>) -> String {
+    let words = |r: &Report| format!(" {}: {}", word(r.outcome), r.text.replace('\n', "\n        "));
+    r.map(words).unwrap_or_default()
 }
 
 /// The document for a reader: blocks with their ids and versions, decisions with their
@@ -87,8 +94,12 @@ pub fn human(doc: &Document, s: &host::Snapshot) -> String {
             out.push(format!("  {}{quote}{state}", t.id));
             for m in &t.messages {
                 let re = m.in_reply_to.as_ref().map(|r| format!(" re={r}")).unwrap_or_default();
-                out.push(format!("    {} {}{re}:", who(m.author), m.id));
+                let kind = m.kind.map(|k| format!(" {}", word(k))).unwrap_or_default();
+                out.push(format!("    {} {}{re}{kind}:", who(m.author), m.id));
                 out.push(indent(&m.text, "      "));
+                for (n, a) in (1u32..).zip(&m.activations) {
+                    out.push(format!("      {n} {}{}", word(a.state()), report(a.report.as_ref())));
+                }
             }
             for sug in &t.suggestions {
                 let status = serde_json::to_value(sug.status).unwrap_or_default();
@@ -163,17 +174,44 @@ pub fn result(file: &Path, json: bool) -> Result<i32> {
         println!("decision {} {choice} {}", d.block, d.answer);
     }
     for s in &out.suggestions {
-        let status = serde_json::to_value(s.status).unwrap_or_default();
-        println!(
-            "suggestion {} {} {}: {}",
-            s.id,
-            status.as_str().unwrap_or(""),
-            s.block,
-            s.text
-        );
+        println!("suggestion {} {} {}: {}", s.id, word(s.status), s.block, s.text);
     }
     for t in &out.open_threads {
         println!("open {} {} «{}»: {}", t.id, t.block, t.quote, t.question);
+    }
+    // `remaining` starts every line of work the agent still has to do.
+    for i in &out.instructions {
+        let label = if i.remaining {
+            "remaining instruction"
+        } else {
+            "instruction"
+        };
+        println!(
+            "{label} {} {} {} {} «{}»: {}",
+            i.message,
+            i.activation,
+            word(i.state),
+            i.block,
+            i.quote,
+            i.text.replace('\n', "\n    ")
+        );
+        for h in &i.history {
+            println!(
+                "  before {} {}{}",
+                h.activation,
+                word(h.state),
+                report(h.report.as_ref())
+            );
+        }
+        if let Some(r) = &i.report {
+            println!("  report{}", report(Some(r)));
+        }
+    }
+    for i in &out.inherited {
+        println!(
+            "remaining inherited {} {} «{}»: {}",
+            i.message, i.block, i.quote, i.text
+        );
     }
     Ok(0)
 }
@@ -189,7 +227,11 @@ pub fn pending(file: &Path, json: bool) -> Result<i32> {
             Resolution::WholeBlock => String::new(),
             _ => format!(" «{}»", p.quote),
         };
-        println!("{} in {}{quote}: {}", p.message, p.block, p.text);
+        let work = match (p.activation, p.state) {
+            (Some(n), Some(InstructionState::Open)) => format!(" instruction {n} open"),
+            _ => String::new(),
+        };
+        println!("{}{work} in {}{quote}: {}", p.message, p.block, p.text);
     }
     Ok(0)
 }

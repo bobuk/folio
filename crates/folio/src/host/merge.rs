@@ -2,7 +2,8 @@
 //! plain editor left, `ours` the op applied to `base`. It goes by parts: the front matter,
 //! the preamble, each block, each thread's anchor and state, each message and suggestion.
 //! A part one side changed takes that side; a part both changed differently is a clash and
-//! the disk wins. A part the disk dropped is lost: an editor may have saved an old copy.
+//! the disk wins. A part the disk dropped is lost: an editor may have saved an old copy. So is
+//! what a message said about its instruction (its kind, a report, a withdrawal).
 
 use folio_core::markdown::canonical;
 use folio_core::{Block, Document, Message, MessageId, Suggestion, Thread, ThreadId};
@@ -191,7 +192,11 @@ fn thread(id: &ThreadId, b: Option<&Thread>, d: Option<&Thread>, o: Option<&Thre
             moved.push(y.clone());
             continue;
         }
+        let clashes = m.clashes.len();
         if let Some(x) = pick3(|| format!("message {mid}"), mb.as_ref(), md.as_ref(), mo.as_ref(), m) {
+            if clashes == m.clashes.len() && mb.is_some_and(|b| !x.keeps_history_of(&b)) {
+                m.lost.push(format!("the state of message {mid}"));
+            }
             messages.push(x);
         }
     }
@@ -277,6 +282,24 @@ mod tests {
         let disk = doc(BASE);
         let m = merge3(&base, &disk, &base);
         assert_eq!(m.lost, ["message t0001.2"]);
+    }
+
+    #[test]
+    fn two_states_of_one_instruction_are_a_clash_and_an_old_state_is_a_loss() {
+        let with = |attrs: &str| doc(&BASE.replace("{#t0001.1}", &format!("{{#t0001.1 {attrs}}}")));
+        let open = with("kind=instruction state.1=open");
+        let withdrawn = with("kind=question state.1=withdrawn");
+        let completed = with("kind=instruction state.1=completed report.1=Moved.");
+        let m = merge3(&open, &withdrawn, &completed);
+        assert_eq!((m.clashes, m.lost), (vec!["message t0001.1".to_string()], vec![]));
+        assert_eq!(m.doc.threads, canonical(&withdrawn).threads, "the disk wins");
+        // An editor saved the copy it opened before the report.
+        let m = merge3(&completed, &open, &completed);
+        assert!(m.clashes.is_empty());
+        assert_eq!(m.lost, ["the state of message t0001.1"]);
+        let both = merge3(&open, &open, &completed);
+        assert!(both.clashes.is_empty() && both.lost.is_empty());
+        assert_eq!(both.doc.threads, canonical(&completed).threads);
     }
 
     #[test]

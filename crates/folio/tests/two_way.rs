@@ -11,7 +11,7 @@ use folio_cm::CmDraft;
 use folio_cm::convert;
 use folio_cm::wire::*;
 use folio_core::markdown::canonical;
-use folio_core::{CharRange, Document, Kind, MessageId, NewBlock, Op, ThreadId};
+use folio_core::{CharRange, Document, Kind, MessageId, MessageKind, NewBlock, Op, ThreadId};
 
 fn masked(d: &Document) -> Document {
     let mut d = canonical(d);
@@ -143,6 +143,7 @@ fn one_scenario_gives_the_same_document_on_a_file_and_in_cm() {
             block: "goal".into(),
             range: Some(CharRange { start: 5, end: 11 }),
             text: "Which ones?".into(),
+            kind: MessageKind::Question,
         }),
     );
     same(&md, &cm, "the question");

@@ -12,6 +12,7 @@ mod attrs;
 mod canon;
 mod decision;
 mod front;
+mod kinds;
 mod lines;
 mod parse;
 mod print;

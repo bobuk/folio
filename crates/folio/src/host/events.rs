@@ -2,15 +2,15 @@
 //! id that grows by one; the cursor is the last id seen. Cooperating writers log what the
 //! person (or CM's daemon) did; the agent's own ops are not logged, so a `wait` after an
 //! answer does not wake on it. Questions typed in a plain editor get their event when a
-//! reader finds them pending.
+//! reader finds them pending; so do instructions, and a kind changed there.
 
 use std::fs;
 use std::path::Path;
 
 use folio_core::markdown::locate;
 use folio_core::{
-    Author, ContentVersion, Decision, Document, MessageId, Outcome, Resolution, SuggestionId, SuggestionStatus,
-    ThreadId,
+    Author, ContentVersion, Decision, Document, InstructionState, Message, MessageId, MessageKind, Outcome, Resolution,
+    SuggestionId, SuggestionStatus, Thread, ThreadId,
 };
 use serde::{Deserialize, Serialize};
 
@@ -21,6 +21,13 @@ pub enum EventKind {
     Question,
     /// The person added to a thread.
     Reply,
+    /// The person wrote an instruction, in a new thread or an old one.
+    Instruction,
+    /// The person gave a message another kind: a question is an instruction now (a new
+    /// activation), or a message with no kind has one.
+    KindChanged,
+    /// The person took an instruction back: its message is a question now.
+    Withdrawn,
     /// The person chose an option, confirmed the proposed one or wrote an own answer.
     Pick,
     Accepted,
@@ -51,6 +58,15 @@ pub struct Event {
     /// The message's text, or the chosen option's text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
+    /// The kind of the message after the event; none in a log older than the kinds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<MessageKind>,
+    /// The activation of the instruction the event is about: the precondition of a report.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub activation: Option<u32>,
+    /// The state of that activation; a reader gives the one it has now ([`Event::refresh`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<InstructionState>,
     /// The block's text, so an answer needs no other call.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub block_text: Option<String>,
@@ -80,6 +96,9 @@ impl Event {
             suggestion: None,
             quote: None,
             text: None,
+            kind: None,
+            activation: None,
+            state: None,
             block_text: None,
             version: None,
             rewrite: Vec::new(),
@@ -95,6 +114,18 @@ impl Event {
         }
         self.block = Some(block.to_string());
         self
+    }
+
+    /// The state its activation has in `doc`: a report or a withdrawal may have come between
+    /// the event and its delivery.
+    pub fn refresh(&mut self, doc: &Document) {
+        let (Some(id), Some(n)) = (&self.message, self.activation) else {
+            return;
+        };
+        let m = doc.thread(&id.thread).and_then(|t| t.message(id));
+        if let Some(a) = m.and_then(|m| m.activations.get((n as usize).wrapping_sub(1))) {
+            self.state = Some(a.state());
+        }
     }
 }
 
@@ -118,8 +149,8 @@ pub fn append(path: &Path, mut events: Vec<Event>) -> std::io::Result<Vec<Event>
     Ok(events)
 }
 
-/// A question or reply event for message `id`.
-pub fn question(doc: &Document, id: &MessageId, kind: EventKind, at: i64) -> Option<Event> {
+/// An event of kind `kind` for message `id`.
+pub fn message(doc: &Document, id: &MessageId, kind: EventKind, at: i64) -> Option<Event> {
     let t = doc.thread(&id.thread)?;
     let m = t.message(id)?;
     let mut e = Event::new(kind, at).on_block(doc, t.block());
@@ -127,7 +158,71 @@ pub fn question(doc: &Document, id: &MessageId, kind: EventKind, at: i64) -> Opt
     e.message = Some(m.id.clone());
     e.quote = (!t.anchor.quote.is_empty()).then(|| t.anchor.quote.clone());
     e.text = Some(m.text.clone());
+    e.kind = m.kind;
+    e.activation = m.activation();
+    e.state = m.instruction_state();
     Some(e)
+}
+
+/// What the change of a message's kind is, when its instruction moved on.
+fn kind_change(old: &Message, new: &Message) -> Option<EventKind> {
+    if new.kind == old.kind && new.activation() == old.activation() {
+        return None;
+    }
+    let taken_back = old.kind == Some(MessageKind::Instruction) && new.kind != old.kind;
+    Some(if taken_back {
+        EventKind::Withdrawn
+    } else {
+        EventKind::KindChanged
+    })
+}
+
+/// The last event in the log about an activation of `id`.
+fn last_about<'a>(log: &'a [Event], id: &MessageId) -> Option<&'a Event> {
+    log.iter()
+        .rev()
+        .find(|e| e.message.as_ref() == Some(id) && e.activation.is_some())
+}
+
+/// The event opened activation `n`.
+fn gave(e: &Event, n: u32) -> bool {
+    e.activation == Some(n) && e.event != EventKind::Withdrawn
+}
+
+/// The events the log lacks for instructions written, given or taken back in a plain editor.
+pub fn missed(doc: &Document, log: &[Event], at: i64) -> Vec<Event> {
+    let all = doc.threads.iter().flat_map(|t| &t.messages);
+    all.filter_map(|m| {
+        let (n, state) = (m.activation()?, m.instruction_state()?);
+        let last = last_about(log, &m.id);
+        let told = last.is_some_and(|e| gave(e, n));
+        let kind = match state {
+            InstructionState::Open if !told && log.iter().any(|e| e.message.as_ref() == Some(&m.id)) => {
+                EventKind::KindChanged
+            }
+            InstructionState::Open if !told => EventKind::Instruction,
+            InstructionState::Withdrawn if last.is_some_and(|e| e.event != EventKind::Withdrawn) => {
+                EventKind::Withdrawn
+            }
+            _ => return None,
+        };
+        message(doc, &m.id, kind, at)
+    })
+    .collect()
+}
+
+/// The event that gave each open instruction of `doc`, by id.
+pub fn open_instructions(doc: &Document, log: &[Event]) -> Vec<Event> {
+    if doc.done() {
+        return Vec::new();
+    }
+    let mut out: Vec<Event> = doc
+        .open_instructions()
+        .filter_map(|(_, m)| last_about(log, &m.id).filter(|e| m.activation().is_some_and(|n| gave(e, n))))
+        .cloned()
+        .collect();
+    out.sort_by_key(|e| e.id);
+    out
 }
 
 /// The choice and who stands behind it: confirming the agent's option changes only the second.
@@ -144,15 +239,16 @@ pub fn of_change(before: &Document, after: &Document, by: Author, at: i64) -> Ve
     for t in &after.threads {
         let old = before.thread(&t.id);
         for m in t.messages.iter().filter(|m| m.author == Author::Person) {
-            if old.is_some_and(|o| o.message(&m.id).is_some()) {
-                continue;
-            }
-            let kind = if old.is_none() {
-                EventKind::Question
-            } else {
-                EventKind::Reply
+            let kind = match old.and_then(|o| o.message(&m.id)) {
+                Some(was) => match kind_change(was, m) {
+                    Some(kind) => kind,
+                    None => continue,
+                },
+                None if m.kind == Some(MessageKind::Instruction) => EventKind::Instruction,
+                None if old.is_none() => EventKind::Question,
+                None => EventKind::Reply,
             };
-            out.extend(question(after, &m.id, kind, at));
+            out.extend(message(after, &m.id, kind, at));
         }
         if t.closed() && old.is_some_and(|o| !o.closed()) {
             let mut e = Event::new(EventKind::Closed, at).on_block(after, t.block());
@@ -200,12 +296,24 @@ pub fn of_change(before: &Document, after: &Document, by: Author, at: i64) -> Ve
     out
 }
 
-/// A pending question (SPEC §5): a question no message answers, in an open thread of an
-/// open document.
+/// What waits for the agent (SPEC §5) in an open document: a question no message answers, in
+/// an open thread, or an open instruction, in any thread.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Pending {
     pub message: MessageId,
     pub thread: ThreadId,
+    /// None for a message older than the kinds: it is asked as a question.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kind: Option<MessageKind>,
+    /// Of an instruction, or of a question that was one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub state: Option<InstructionState>,
+    /// The current activation: the precondition of a report.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub activation: Option<u32>,
+    /// The thread is closed: it takes a report, but no answer.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub closed: bool,
     pub block: String,
     pub quote: String,
     /// Where the quote is now.
@@ -215,32 +323,43 @@ pub struct Pending {
     pub version: Option<ContentVersion>,
 }
 
+fn waits(doc: &Document, t: &Thread, m: &Message) -> Pending {
+    let b = doc.block(t.block());
+    let text = b.map(|b| b.text()).unwrap_or_default();
+    Pending {
+        message: m.id.clone(),
+        thread: t.id.clone(),
+        kind: m.kind,
+        state: m.instruction_state(),
+        activation: m.activation(),
+        closed: t.closed(),
+        block: t.block().to_string(),
+        quote: t.anchor.quote.clone(),
+        anchor: if t.anchor.is_whole_block() {
+            Resolution::WholeBlock
+        } else {
+            folio_core::markdown::resolve(&t.anchor, &text)
+        },
+        text: m.text.clone(),
+        version: b.map(|b| b.content_version()),
+        block_text: text,
+    }
+}
+
 pub fn pending(doc: &Document) -> Vec<Pending> {
     if doc.done() {
         return Vec::new();
     }
-    doc.threads
-        .iter()
-        .flat_map(|t| t.unanswered().map(move |m| (t, m)))
-        .map(|(t, m)| {
-            let b = doc.block(t.block());
-            let text = b.map(|b| b.text()).unwrap_or_default();
-            Pending {
-                message: m.id.clone(),
-                thread: t.id.clone(),
-                block: t.block().to_string(),
-                quote: t.anchor.quote.clone(),
-                anchor: if t.anchor.is_whole_block() {
-                    Resolution::WholeBlock
-                } else {
-                    folio_core::markdown::resolve(&t.anchor, &text)
-                },
-                text: m.text.clone(),
-                version: b.map(|b| b.content_version()),
-                block_text: text,
-            }
-        })
-        .collect()
+    let mut out = Vec::new();
+    for t in &doc.threads {
+        let asked: Vec<&MessageId> = t.unanswered().map(|m| &m.id).collect();
+        let all = t
+            .messages
+            .iter()
+            .filter(|m| m.open_instruction() || asked.contains(&&m.id));
+        out.extend(all.map(|m| waits(doc, t, m)));
+    }
+    out
 }
 
 /// Where words are in a block, for `folio ask --quote`.

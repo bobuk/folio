@@ -1,17 +1,18 @@
 //! The op commands: each builds one folio op with its precondition and applies it to the
 //! file under its lock. On success they print what the op made, one per line: `message
-//! <id>`, `suggestion <id>`, `thread <id>`, `block <id> <version>`.
+//! <id>`, `instruction <id> <activation> <state>`, `suggestion <id> <status>`, `thread <id>`,
+//! `block <id> <version>`.
 
 use std::io::Read;
 use std::path::Path;
 
 use folio_core::markdown::parse;
 use folio_core::{
-    Attrs, Author, CharRange, Content, ContentVersion, Document, Kind, MessageId, NewBlock, Op, Resolution,
-    SuggestionId, ThreadId,
+    Attrs, Author, CharRange, Content, ContentVersion, Document, Kind, MessageId, MessageKind, NewBlock, Op, Report,
+    ReportOutcome, Resolution, SuggestionId, ThreadId,
 };
 
-use crate::cli::{Command, Who};
+use crate::cli::{Command, KindArg, Who};
 use crate::host::{self, HostError, Result, events};
 
 /// The words of a text argument; `-` reads stdin. A trailing line break goes.
@@ -42,6 +43,20 @@ fn thread(s: &str) -> Result<ThreadId> {
     let t = s.split('.').next().unwrap_or(s);
     t.parse()
         .map_err(|_| usage(format!("{s} is not a thread id like t0001")))
+}
+
+fn asked(instruction: bool) -> MessageKind {
+    if instruction {
+        MessageKind::Instruction
+    } else {
+        MessageKind::Question
+    }
+}
+
+/// A unit value of the model as its JSON and the file have it: `not_performed`, `stale`.
+pub fn word(v: impl serde::Serialize) -> String {
+    let v = serde_json::to_value(v).unwrap_or_default();
+    v.as_str().unwrap_or_default().to_string()
 }
 
 fn deps(d: &Option<String>) -> Option<Vec<String>> {
@@ -131,6 +146,7 @@ pub fn op(cmd: &Command, doc: &Document, cli: Option<Who>, now: i64) -> Result<O
             block,
             quote,
             range: r,
+            instruction,
             text: t,
             ..
         } => person(Kind::Ask {
@@ -138,10 +154,39 @@ pub fn op(cmd: &Command, doc: &Document, cli: Option<Who>, now: i64) -> Result<O
             block: block.clone(),
             range: range(doc, block, quote.as_deref(), r.as_deref())?,
             text: text(t)?,
+            kind: asked(*instruction),
         }),
-        Command::Reply { to, text: t, .. } => person(Kind::Reply {
+        Command::Reply {
+            to,
+            instruction,
+            text: t,
+            ..
+        } => person(Kind::Reply {
             thread: thread(to)?,
             text: text(t)?,
+            kind: asked(*instruction),
+        }),
+        Command::Kind { message: m, kind, .. } => person(Kind::SetKind {
+            message: message(m)?,
+            kind: asked(*kind == KindArg::Instruction),
+        }),
+        Command::Report {
+            to,
+            activation,
+            not_performed,
+            text: t,
+            ..
+        } => agent(Kind::Report {
+            message: message(to)?,
+            activation: *activation,
+            report: Report {
+                outcome: if *not_performed {
+                    ReportOutcome::NotPerformed
+                } else {
+                    ReportOutcome::Completed
+                },
+                text: text(t)?,
+            },
         }),
         Command::Answer { to, text: t, .. } => {
             let to = message(to)?;
@@ -289,18 +334,17 @@ pub fn run(file: &Path, op: Op, now: i64) -> Result<i32> {
             if old.is_none_or(|o| o.message(&m.id).is_none()) {
                 println!("message {}", m.id);
             }
+            let was = old.and_then(|o| o.message(&m.id));
+            if let (Some(n), Some(state)) = (m.activation(), m.instruction_state())
+                && was.is_none_or(|w| w.activations != m.activations)
+            {
+                println!("instruction {} {n} {}", m.id, word(state));
+            }
         }
         for s in &t.suggestions {
             let was = old.and_then(|o| o.suggestions.iter().find(|x| x.id == s.id));
             if was.map(|w| w.status) != Some(s.status) {
-                println!(
-                    "suggestion {} {}",
-                    s.id,
-                    serde_json::to_value(s.status)
-                        .unwrap_or_default()
-                        .as_str()
-                        .unwrap_or("")
-                );
+                println!("suggestion {} {}", s.id, word(s.status));
             }
         }
     }

@@ -112,6 +112,13 @@ pub trait Host: 'static {
     fn document_path(&self) -> Option<PathBuf> {
         None
     }
+    /// The host keeps instructions: a message of the person with a kind, and what came of it
+    /// (`Kind::SetKind`, `Kind::Report`, the kind of an `Ask` or a `Reply`). The window then lets
+    /// the person choose the kind and shows the states. False: the window has no such parts, and
+    /// every message it sends is a question. Asked once, when the window opens.
+    fn instructions(&self) -> bool {
+        false
+    }
     /// What the person typed in this document and did not send, as the host kept it; an error
     /// says why it cannot be read. The window asks when it opens and after every change.
     /// `None`: the host keeps none, and the window shows nothing about it.
@@ -150,6 +157,7 @@ struct Inner {
     restyle: Option<Restyle>,
     root: Option<PathBuf>,
     path: Option<PathBuf>,
+    instructions: bool,
     /// The unfinished input; `None`: this host keeps none.
     unfinished: Option<Vec<Unfinished>>,
     /// Why it cannot be kept now.
@@ -170,6 +178,7 @@ impl MemoryHost {
                 restyle: None,
                 root: None,
                 path: None,
+                instructions: false,
                 unfinished: None,
                 broken: None,
                 applied: Vec::new(),
@@ -229,6 +238,12 @@ impl MemoryHost {
     /// The document is at `path` for the agent ([`Host::document_path`]).
     pub fn with_document_path(self, path: impl Into<PathBuf>) -> MemoryHost {
         self.lock().path = Some(path.into());
+        self
+    }
+
+    /// The host takes instructions ([`Host::instructions`]).
+    pub fn with_instructions(self) -> MemoryHost {
+        self.lock().instructions = true;
         self
     }
 
@@ -305,6 +320,10 @@ impl Host for MemoryHost {
         self.lock().path.clone()
     }
 
+    fn instructions(&self) -> bool {
+        self.lock().instructions
+    }
+
     fn unfinished(&self) -> Option<Result<Vec<Unfinished>, String>> {
         self.lock().unfinished.clone().map(Ok)
     }
@@ -338,7 +357,7 @@ impl Host for MemoryHost {
 mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use folio_core::{Kind, ThreadId};
+    use folio_core::{Kind, MessageKind, ThreadId};
 
     use super::*;
 
@@ -354,6 +373,7 @@ mod tests {
         let refused = host.apply(Op::person(Kind::Reply {
             thread: ThreadId::from_number(1).unwrap(),
             text: "x".into(),
+            kind: MessageKind::Question,
         }));
         assert!(refused.is_err());
         assert_eq!(n.load(Ordering::SeqCst), 2);

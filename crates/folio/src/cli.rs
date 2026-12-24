@@ -13,7 +13,7 @@ use clap::{Parser, Subcommand, ValueEnum};
 )]
 pub struct Cli {
     /// Who does the op; each command has its own default (the person for ask, reply,
-    /// accept, reject, reopen, done; the agent for the rest).
+    /// kind, accept, reject, reopen, done; the agent for the rest).
     #[arg(long = "as", global = true, value_enum)]
     pub who: Option<Who>,
     #[command(subcommand)]
@@ -48,6 +48,13 @@ pub enum ModeArg {
     Dark,
     System,
     Inverted,
+}
+
+/// What a message of the person asks for: an answer or work.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub enum KindArg {
+    Question,
+    Instruction,
 }
 
 /// A text argument: the words, or `-` for stdin.
@@ -101,6 +108,9 @@ pub enum Command {
         /// Characters START..END of the block text.
         #[arg(long)]
         range: Option<String>,
+        /// It is an instruction, work for the agent, not a question.
+        #[arg(long)]
+        instruction: bool,
         text: Text,
     },
     /// The person goes on in a thread.
@@ -109,6 +119,35 @@ pub enum Command {
         /// The thread (or one of its messages).
         #[arg(long)]
         to: String,
+        /// It is an instruction, work for the agent, not a question.
+        #[arg(long)]
+        instruction: bool,
+        text: Text,
+    },
+    /// The person says what their message asks for, also in a closed thread: an instruction
+    /// made a question is withdrawn, a message made an instruction again is new work.
+    Kind {
+        file: PathBuf,
+        /// The person's message.
+        message: String,
+        #[arg(value_enum)]
+        kind: KindArg,
+    },
+    /// The agent says what came of an instruction, after the work; only this completes it, also
+    /// in a closed thread. The same report again changes nothing.
+    Report {
+        file: PathBuf,
+        /// The instruction, by its message id.
+        #[arg(long, value_name = "MSG")]
+        to: String,
+        /// Its `activation` in the event or in `pending`; refused when the person has taken
+        /// the instruction back or given it again since.
+        #[arg(long, value_name = "N")]
+        activation: u32,
+        /// It is not done; TEXT says why.
+        #[arg(long)]
+        not_performed: bool,
+        /// What changed, or why nothing did; `-` for stdin.
         text: Text,
     },
     /// The agent answers a question; the same answer again changes nothing.
@@ -192,21 +231,22 @@ pub enum Command {
     Reopen { file: PathBuf, thread: Option<String> },
     /// The person finishes the document (only when nothing holds it).
     Done { file: PathBuf },
-    /// The result: chosen options, suggestions, open threads, the text.
+    /// The result: chosen options, suggestions, open threads, the text, every instruction with
+    /// its state, and the work that remains.
     Result {
         file: PathBuf,
         #[arg(long)]
         json: bool,
     },
-    /// Every question that waits for an answer.
+    /// Every question that waits for an answer and every open instruction, of closed threads too.
     Pending {
         file: PathBuf,
         #[arg(long)]
         json: bool,
     },
-    /// Events after CURSOR (with none: every pending question and unfinished choice) or the
-    /// next ones, waiting up to the timeout; prints the new cursor. A choice before CURSOR
-    /// that nobody works on comes again (`"again": true`).
+    /// Events after CURSOR (with none: every pending question, open instruction and unfinished
+    /// choice) or the next ones, waiting up to the timeout; prints the new cursor. A choice or
+    /// an instruction before CURSOR that nobody works on comes again (`"again": true`).
     Wait {
         file: PathBuf,
         #[arg(long)]
@@ -227,20 +267,21 @@ pub enum Command {
         /// Print events only, open no window.
         #[arg(long)]
         no_window: bool,
-        /// Go on after an earlier review: unfinished choices once more, then events after
-        /// this cursor; no second window.
+        /// Go on after an earlier review: unfinished choices and open instructions once more,
+        /// then events after this cursor; no second window.
         #[arg(long)]
         resume: Option<u64>,
         /// JSON lines (they always are; kept for agents that ask for it).
         #[arg(long)]
         json: bool,
     },
-    /// The agent saw a question (--to) or a choice (--block, --event) and works on it: the
-    /// window shows it. Only this call acknowledges a choice; reading events does not.
+    /// The agent saw a question or an instruction (--to) or a choice (--block, --event) and works
+    /// on it: the window shows it. Only this call acknowledges a choice or an instruction;
+    /// reading events does not, and it completes no instruction.
     #[command(group = clap::ArgGroup::new("target").required(true).args(["to", "block"]))]
     Working {
         file: PathBuf,
-        /// The question, by its message id.
+        /// The question or instruction, by its message id.
         #[arg(long, value_name = "MSG")]
         to: Option<String>,
         /// The decision whose choice it is.

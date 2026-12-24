@@ -22,7 +22,9 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use folio_core::markdown::{Diagnostic, Parsed, Severity, Unwritable, canonical, parse};
-use folio_core::{Author, Changes, ContentVersion, Document, MessageId, Op, Outcome, Policy, Readiness};
+use folio_core::{
+    Author, Changes, ContentVersion, Document, InstructionState, MessageId, Op, Outcome, Policy, Readiness,
+};
 
 pub use events::{Event, EventKind, Pending};
 pub use reader::Reader;
@@ -242,24 +244,33 @@ pub fn replace(file: &Path, text: &str) -> Result<()> {
     Ok(())
 }
 
-/// Every pending question of the file.
+/// Every pending question and open instruction of the file.
 pub fn pending(file: &Path) -> Result<Vec<Pending>> {
     Ok(events::pending(&read(file)?.doc))
 }
 
-/// Logs a `question` event for each pending question the log has none for (typed in a
-/// plain editor), and `done` for a document done by hand.
+/// Logs what a plain editor did: a `question` event for each pending question the log has none
+/// for, the events of instructions ([`events::missed`]), and `done` for a document done by hand.
 pub fn reconcile(file: &Path, now: i64) -> Result<()> {
+    read(file)?;
     let paths = Paths::of(file);
+    let held = store::lock(&paths)?;
+    // Under the lock: a writer that came between would look like an editor.
     let doc = read(file)?.doc;
-    let _lock = store::lock(&paths)?;
     let log = events::read(&paths.events());
     let known = |m: &MessageId| log.iter().any(|e| e.message.as_ref() == Some(m));
     let mut add: Vec<Event> = events::pending(&doc)
         .iter()
-        .filter(|p| !known(&p.message))
-        .filter_map(|p| events::question(&doc, &p.message, EventKind::Question, now))
+        .filter(|p| p.state != Some(InstructionState::Open) && !known(&p.message))
+        .filter_map(|p| events::message(&doc, &p.message, EventKind::Question, now))
         .collect();
+    if !doc.done() {
+        let missed = events::missed(&doc, &log, now);
+        if !missed.is_empty() {
+            status::update(&held, &paths, |s| s.start_again(&missed))?;
+        }
+        add.extend(missed);
+    }
     let logged = |e: &Event| e.event == EventKind::Done && Some(e.at) >= doc.meta.done_at;
     if doc.done() && !log.iter().any(logged) {
         let mut e = Event::new(EventKind::Done, now);
@@ -278,8 +289,8 @@ pub fn events_since(file: &Path, cursor: Option<u64>) -> (Vec<Event>, u64) {
     (after, last)
 }
 
-/// The agent works on question `to` (`folio working --to`): that question is acknowledged, no
-/// other. A call that comes after the answer changes nothing.
+/// The agent works on message `to` (`folio working --to`): that question or instruction is
+/// acknowledged, no other. A call that comes after the answer or the report changes nothing.
 pub fn working(file: &Path, to: &MessageId, note: Option<&str>, now: i64) -> Result<()> {
     read(file)?;
     let paths = Paths::of(file);
@@ -290,7 +301,7 @@ pub fn working(file: &Path, to: &MessageId, note: Option<&str>, now: i64) -> Res
         .and_then(|t| t.message(to))
         .ok_or_else(|| HostError::NotFound(format!("message {to} does not exist")))?;
     if m.author != Author::Person {
-        return Err(HostError::Refused(format!("message {to} is not a question")));
+        return Err(HostError::Refused(format!("message {to} is not the person's")));
     }
     if doc.done() {
         return Err(HostError::Done(Box::new(doc.outcome())));

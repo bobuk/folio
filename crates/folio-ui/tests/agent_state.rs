@@ -8,7 +8,8 @@ use std::cell::Cell;
 
 use common::*;
 use folio_core::{
-    Attrs, Author, Content, Decision, DecisionOption, Document, Kind, MessageId, NewBlock, Op, Policy, Tldr, apply,
+    Attrs, Author, Content, Decision, DecisionOption, Document, Kind, MessageId, MessageKind, NewBlock, Op, Policy,
+    Tldr, apply,
 };
 use folio_ui::status::{self, FRESH, Line, Step};
 use folio_ui::{AgentStatus, Host, Lang, MemoryHost, Options, PickWork, Rewriting, Window, Working, texts};
@@ -332,6 +333,7 @@ fn only_a_word_about_the_question_takes_it_off_the_line_and_its_note_goes_stale(
             block: block.into(),
             range: None,
             text: "why?".into(),
+            kind: MessageKind::Question,
         })
     };
     let d = step_by(&step_by(&plan(), ask("steps")), ask("risks"));

@@ -5,7 +5,7 @@
 use std::path::{Path, PathBuf};
 
 use folio::host::{self, HostError, Paths};
-use folio_core::{Kind, MessageId, Op, ThreadId};
+use folio_core::{Kind, MessageId, MessageKind, Op, ThreadId};
 
 const DOC: &str = "---\nfolio: 1\nstate: open\n---\n\n## A {#a}\n\nAlpha.\n\n## B {#b}\n\nBeta.\n";
 
@@ -22,6 +22,7 @@ fn ask(block: &str, text: &str) -> Op {
         block: block.into(),
         range: None,
         text: text.into(),
+        kind: MessageKind::Question,
     })
 }
 

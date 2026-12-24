@@ -4,7 +4,7 @@
 mod common;
 
 use common::*;
-use folio_core::{Author, CharRange, Content, Kind, MessageId, Op, Policy};
+use folio_core::{Author, CharRange, Content, Kind, MessageId, MessageKind, Op, Policy};
 use folio_ui::{Host, MemoryHost, sample};
 use rune::Key;
 
@@ -58,6 +58,7 @@ fn a_selection_inside_bold_asks_on_its_source_characters() {
             end: start + "инструментом".chars().count(),
         }),
         text: "Каким именно?".into(),
+        kind: MessageKind::Question,
     });
     assert_eq!(w.last_op(), Some(want));
     assert!(w.rt.state.composer.is_none(), "⌘Enter did not send");
@@ -215,7 +216,8 @@ fn a_reply_goes_to_its_thread_and_a_closed_thread_folds() {
         w.last_op(),
         Some(Op::person(Kind::Reply {
             thread: tid(1),
-            text: "Понятно, спасибо.".into()
+            text: "Понятно, спасибо.".into(),
+            kind: MessageKind::Question,
         }))
     );
     w.press("close_thread-t0001");

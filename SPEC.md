@@ -4,7 +4,8 @@ folio keeps a plan or a Draft with its discussion. A person reads it in folio's 
 selects words that trouble them and asks right there; the agent that opened it answers in the same place
 while the person reads on. Decisions have options and a recommendation; only the ones that cannot be
 undone, change the scope or have no recommendation wait for the person. On «Done» the agent gets the
-result: chosen options, accepted and rejected suggestions, open threads.
+result: chosen options, accepted and rejected suggestions, open threads, and what came of every
+instruction the person gave.
 
 Two hosts use one model: a Markdown file (standalone: a chat with a coding agent instead of Plannotator)
 and CM (its Draft, kept in SQLite with an operation log). Sources: CM's Draft (decisions 44, 45, 157,
@@ -63,9 +64,38 @@ temp folder, no sleeps for timing, files under 600 lines (aim for 300).
   confirming the same option again changes nothing (keeps CM's plan). The agent may settle a choice
   (op `Settle`, standalone): the blocks it names lose `rewrite`, their words and author stay.
 - **Thread**: a stable id (`t` + 4 base32 chars), its block, an Anchor, state (`open`, `closed`), messages.
-  **Message**: id (`<thread>.<n>`), author, text, `in_reply_to` (for an answer: the question it answers).
+  **Message**: id (`<thread>.<n>`), author, text, `in_reply_to` (for an answer: the question it answers);
+  the person's also have a `kind` (`question`, `instruction`, or none) and `activations` (below).
   **Suggestion** (inside a thread): id (`s` + 4 chars), base content_version, the new text, status
   (`proposed`, `accepted`, `rejected`, `stale`), kept after it is decided so the result can list it.
+- **Kind and instructions.** A question wants an answer, an instruction wants work. A new message is a
+  question unless the person says otherwise, and its kind is always stored. An **activation** is one time
+  the message became an instruction, numbered from 1; it is `open`, `completed`, `not_performed` (each of
+  these two with the agent's report, never blank) or `withdrawn`.
+
+  | From | Op | To |
+  |---|---|---|
+  | — | the person writes an instruction | activation 1, `open` |
+  | question, or a message with no kind | the person: `SetKind` instruction | a new activation, `open` |
+  | `open` | the agent: `Report` completed, on the current activation | `completed` |
+  | `open` | the agent: `Report` not performed, on the current activation | `not_performed` |
+  | `open`, `completed`, `not_performed` | the person: `SetKind` question | `withdrawn`; the report stays |
+
+  Nothing else changes a state: not an answer, `working`, a suggestion, its acceptance, or the end of the
+  thread. Both ops work in a closed thread and do not open it. Only the person changes a kind; only the
+  agent reports. A report names the message and the activation it is about: the same report again is a
+  no-op, another one on a decided activation is refused, and one on an activation that was withdrawn or
+  is not the current one is stale. Earlier activations stay with the message. An instruction is no
+  question: it does not hold Done under any policy. A withdrawn one in an open thread waits for an answer
+  as any question does.
+- **Messages with no kind** (files older than the kinds, or typed by hand): folio does not guess. The
+  person's messages after the last message of the agent, or all of them when it wrote none, are
+  **inherited** unfinished work, in open and closed threads. An explicit question or instruction is
+  never inherited, and an unrelated edit never gives a kind to an old message.
+- **Outcome**: beside decisions, suggestions and open threads, `instructions` (every message that was one:
+  message, thread, block, quote, text, state, `remaining`, activation, report, `history` of the earlier
+  activations) and `inherited`. `remaining: true` is work still to do. Done freezes it: no kind, report or
+  withdrawal after it until the document is opened again.
 - **Anchor**: block, quote, a short prefix and suffix (up to 24 chars each), character offsets at the time.
   Resolving it against the current block gives `whole_block` (no quote), `resolved(range)`, `ambiguous`
   (the quote with its context matches more than once) or `orphaned` (not found). A suggestion on an
@@ -117,6 +147,10 @@ a> Потому что так им можно пользоваться и вне
   dot. A message's text is the following lines with the same prefix (one space after `>` dropped; `q>`
   alone is an empty line). A thread ends at a blank line or a line that is not a thread line. Two questions
   in a row are two messages because each has its id line.
+- **Kinds**: on the id line of a person's message `kind=question` or `kind=instruction`; for each
+  activation N `state.N=open|completed|not_performed|withdrawn` and `report.N="…"`. A withdrawal after a
+  report is `state.N=completed,withdrawn` (or `not_performed,withdrawn`). `kind=instruction` alone, typed
+  by hand, is open. The prefixes stay `q>` and `a>`. No kind stays no kind until the person gives one.
 - **Suggestions**: `s>` lines inside a thread, the first is `s> {#s1a2 base=<version> status=proposed}`.
 - **Decisions**: a block with class `.decision`. Options are the task list items; the label is the text
   before the first `)` when that is at most 3 characters, else the item's number; `{rec}` marks the
@@ -139,13 +173,16 @@ a> Потому что так им можно пользоваться и вне
   the op's preconditions, apply, write a temp file, fsync, rename. Every op carries preconditions:
   `revise`/`suggest` the block's content_version; `pick` the decision's content_version; `accept` the
   suggestion's id and base; `answer` the question message id it answers (`re=`); a repeated answer to
-  the same message with the same text is a no-op (idempotent). A failed precondition is exit 5 with the
+  the same message with the same text is a no-op (idempotent); `report` the message id and the activation.
+  A failed precondition is exit 5 with the
   current version, and nothing is written.
 - **A plain editor** ignores the lock. folio keeps the last version it wrote or read
   (`.folio/<name>.base`, next to the file, git-ignored by `folio new`). When the file on disk differs from it,
   the next op first merges three ways (base, disk, the op's result) by blocks and thread messages; a clash
   keeps both versions (the disk one wins, folio's lands in `.folio/<name>.conflict-<time>.md`) and the window
-  says so. Limit, said plainly: an editor that saves an old copy over a newer file can lose what was written
+  says so. Kinds and states merge with their message: two different changes of one message are a clash,
+  and a file whose state lost what folio's last version said is one too, so a report never goes in
+  silence. Limit, said plainly: an editor that saves an old copy over a newer file can lose what was written
   in between; folio sees it and keeps the lost part in the conflict file, but cannot stop it.
 
 - **Unfinished input** (§7) is in `.folio/<file>.unfinished.json`, with the file's whole name. It is the
@@ -159,17 +196,21 @@ a> Потому что так им можно пользоваться и вне
 
 The calling agent answers (decision of 2026-12-20), so questions must survive a busy agent, a restart and
 several questions at once. The source of truth is the document itself: a **pending question** is a
-question message with no answer that has `re=` to it, in an open thread.
+question message with no answer that has `re=` to it, in an open thread. An **open instruction** is
+pending too, in an open or a closed thread, until a report, a withdrawal or Done.
 
-- `folio pending FILE [--json]` — every pending question with its id, block, anchor text and the block's text.
+- `folio pending FILE [--json]` — every pending question and open instruction with its id, `kind`, `state`,
+  `activation`, block, anchor text and the block's text; `closed: true` when its thread is closed.
 - `folio wait FILE [--since CURSOR] [--timeout 30] [--json]` — returns at once with the events after CURSOR
   (or all pending questions with no cursor), else waits up to the timeout; prints a new cursor. It works in
   any tool loop: the agent calls it, answers, calls it again.
 - `folio review FILE [--context FILE] [--no-window]` — opens the window and prints the same events as JSON
   lines as they happen, until Done; the last line is the result. For Claude Code's Monitor; after a Monitor
   ends (5 to 30 minutes), `folio review --resume CURSOR` goes on without opening a second window.
-- Events: `question`, `reply` (the person added to a thread), `pick`, `accepted`, `rejected`, `closed`,
-  `edited` (a block changed), `done`. Each has an id; the cursor is the last id seen. Events come from the
+- Events: `question`, `reply` (the person added to a thread), `instruction` (a new message that is one),
+  `kind_changed` (a message became an instruction, or one with no kind got a kind), `withdrawn` (an
+  instruction became a question), `pick`,
+  `accepted`, `rejected`, `closed`, `edited` (a block changed), `done`. Each has an id; the cursor is the last id seen. Events come from the
   document (for questions) and an append-only event log next to it (`.folio/<name>.events`, written by the
   cooperating writers), not from diffs of saves.
 - Every choice of the person is its own `pick` event, logged when it is made: another option, an own
@@ -180,6 +221,14 @@ question message with no answer that has `re=` to it, in an open thread.
   those before the cursor (`"again": true`), then only new events; `wait` with a cursor returns again, at
   once, those the agent did not acknowledge, and those it left for 2 minutes; with no cursor both start
   with every pending question and unfinished choice.
+- An event of a message has its `kind`, `activation` and `state` as they are when it is printed. An open
+  instruction comes again like an unfinished choice, by the event that opened its current activation:
+  `review` prints it once at its start, `wait` until the agent says a word about it and again when that word is
+  2 minutes old, also when it is before the cursor and its thread is closed. Reading it, `working` and an
+  answer leave it open. One reported on or withdrawn does not come again. A log older than the kinds
+  reads as it did, and its cursors stay good.
+- `folio kind FILE MSG question|instruction` — the person changes the kind. `folio report FILE --to MSG
+  --activation N [--not-performed] TEXT|-` — the agent reports, after the work.
 - `folio answer FILE --to MSG TEXT|-`, `folio suggest FILE --to MSG --base V TEXT|-`, `folio revise`,
   `folio add`, `folio pick`, `folio accept|reject|close|reopen`, `folio done` — each with its precondition.
 - **Live status, not fake streaming.** It is in `.folio/<name>.status.json`, never in the Markdown file:
@@ -220,14 +269,17 @@ question message with no answer that has `re=` to it, in an open thread.
   watches; watches, events wait for its word; works, or rewrites blocks; busy with another event; silent (an
   event waited 2 minutes, although a reader polls); stopped. A reader that came back and any call of the
   agent about an event start the 2 minutes again; other events stay unacknowledged.
-- After Done the result is a snapshot; an answer that comes later is refused (exit 4) with the result.
+- After Done the result is a snapshot; an answer that comes later is refused (exit 4) with the result, and
+  so is a report. The same `instructions` and `inherited` are in `folio result`, the `done` event and the
+  last line of `review`; the agent takes what remains from there as its work, and the document stays as it is.
 - The agent skill is one file, `skills/folio/SKILL.md` (Claude Code's skill format: front matter
   `name: folio` and a description of when to use it), built into the binary; `folio skill` prints
   exactly it. It says when to take folio (a plan or decisions the person should read, or when the person
   asks to open or discuss a document; not for a yes/no or a two-way choice, not for code review, never
   where no person is), how to write the file, the window and the events apart (`folio open` in the
   background, `review --no-window --json` under Monitor or a `wait` loop), `working` then `answer` for
-  each question, `working` at once, then `--complete` for each choice, long commands in the background,
+  each question, `working`, the work, then `report` for each instruction, `working` at once, then
+  `--complete` for each choice, long commands in the background,
   `suggest` or `revise` when the text should change, what the agent never does, and the result at Done.
 - `folio agent install claude|codex [--global] [--json]` writes the skill where the agent reads it:
   Claude Code `<project>/.claude/skills/folio/SKILL.md`, or `$CLAUDE_CONFIG_DIR` (else `~/.claude`) +
@@ -242,7 +294,8 @@ Exit codes: 0 ok, 2 bad usage, 3 not found, 4 refused, 5 precondition failed, 6 
 
 - CM moves its Draft model onto `folio-core`: `cm-model/src/draft*.rs` becomes an adapter. First a
   compatibility suite: every Draft snapshot CM has in its tests (and a dump of the person's real Drafts)
-  goes through folio-core and back with the same JSON and the same readiness. CM's op kinds map one to one:
+  goes through folio-core and back with the same JSON and the same readiness. CM's comments are questions; an
+  instruction has no form in CM's JSON and is refused there. CM's op kinds map one to one:
   `Write`, `Add`, `Edit`, `Revise`, `Tldr`, `Seen`, `Plan` (Plan stays CM's), comments → threads.
 - The first slice runs one scenario both ways, Markdown file and CM SQLite: a question, an answer, a pick,
   a rewrite of a dependent block, Accept; the states must match after every step.
@@ -260,6 +313,13 @@ Exit codes: 0 ok, 2 bad usage, 3 not found, 4 refused, 5 precondition failed, 6 
   or Tab starts the question, and a click elsewhere or Esc closes one nobody typed in. A selection over
   several blocks is one selection: ⌘C copies all of it, and no question opens, since a question is about
   one block. «Спросить» on a block opens a question on all of it, with the focus in its field.
+- **Kinds** (only where `Host::instructions` says true; by default false, and the window is as before):
+  «Вопрос ⌘⇧I» under a new message and beside a reply changes the kind of what is being written; under each
+  sent message of the person stand its kind and state, the button of the other kind, and the agent's
+  reports, also in a closed thread. ⌘⇧I changes the field with the focus, the question open at a selection
+  while nothing has the focus, or the selected message (a press or Tab selects it), and nothing else; the typed words and the focus stay. A folded closed thread says how
+  many instructions are open in it. The exact number for the document stands beside «Готово» until Done; it
+  does not hold «Готово», and nothing asks to confirm.
 - Thread status from §5 (в очереди, агент отвечает · note, агент не слушает). The state of a choice
   stands beside who chose; a block marked `rewrite` says «ждёт переписывания», and «переписывается»
   only while the agent's word about it is fresh.
@@ -279,7 +339,7 @@ Exit codes: 0 ok, 2 bad usage, 3 not found, 4 refused, 5 precondition failed, 6 
   (`io.bobuk.cm/prefs.json` in rune's config folder: `look.theme`, `look.mode`, `look.text_size`,
   `look.files`, `look.lang`), and restyles live when they change; with no CM: CM's default theme, the
   system's mode, 13 pt. `folio open --theme ID --mode light|dark|system --size N` override.
-- ⌘Enter sends, ⌘W closes, ⌘D Done.
+- ⌘Enter sends, ⌘⇧I changes the kind of a message, ⌘W closes, ⌘D Done.
 - The person's own words in place: a double click on a text block's words opens its editor, «Свой
   вариант…» under a decision's options opens the field of an own answer; ⌘Enter saves (Edit or Own on
   the version the field opened on), Esc closes. A block changed meanwhile keeps the typed words and
@@ -294,6 +354,7 @@ Exit codes: 0 ok, 2 bad usage, 3 not found, 4 refused, 5 precondition failed, 6 
     not sent; «Продолжить» opens it, and so does what opened it first. A reply is in its field again.
   - It goes only when it was sent or by «Удалить набранное», and only that one. A refused op keeps it.
     The window never sends it by itself.
+  - A question and a reply keep their kind too, so an unsent instruction opens again as one.
   - An edit and an own answer open on the version they were typed on, so on a block changed since the
     first save is refused, also in a new window. A question finds its quote by the anchor (§2); on a
     quote that is gone or stands in several places, or a whole block that changed, it shows what the

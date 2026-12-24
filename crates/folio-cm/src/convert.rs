@@ -5,14 +5,15 @@
 //! - The Analyst is the agent. `decided_by = person` is a confirmation on the current
 //!   question (CM never voided one).
 //! - A comment is a thread `t` + its number in base32; messages get ids by place, and an
-//!   answer replies to the latest question before it.
+//!   answer replies to the latest question before it. A person's message is a question: CM's
+//!   comments have no instructions.
 //! - Accepted is Done; `auto` and `undo_until` stay in `CmDraft::lifecycle`.
 
 use std::collections::BTreeMap;
 
 use folio_core::{
-    Anchor, Attrs, Author, Block, Content, Decision, DecisionOption, DocState, Document, Message, MessageId, Meta,
-    Section, Thread, ThreadId, ThreadState, Tldr, WaitReason,
+    Anchor, Attrs, Author, Block, Content, Decision, DecisionOption, DocState, Document, Message, MessageId,
+    MessageKind, Meta, Section, Thread, ThreadId, ThreadState, Tldr, WaitReason,
 };
 
 use crate::wire;
@@ -174,6 +175,9 @@ fn thread(c: &wire::Comment) -> Result<Thread, ConvertError> {
             author: a,
             text: m.text.clone(),
             in_reply_to,
+            // CM's comments know only questions: its JSON has no kind to read.
+            kind: (a == Author::Person).then_some(MessageKind::Question),
+            activations: Vec::new(),
         });
     }
     Ok(Thread {
@@ -198,6 +202,9 @@ fn comment(t: &Thread) -> Result<wire::Comment, ConvertError> {
             "thread {} closed or with suggestions",
             t.id
         )));
+    }
+    if let Some(m) = t.messages.iter().find(|m| m.activation().is_some()) {
+        return Err(ConvertError::NotCm(format!("instruction {}", m.id)));
     }
     Ok(wire::Comment {
         id: t.id.number(),
@@ -268,7 +275,7 @@ impl<P> CmDraft<P> {
 
 impl<P: Clone> CmDraft<P> {
     /// The Draft as CM stores it. Refused for what CM cannot hold: a block with no
-    /// section, a heading or attributes, a closed thread, a suggestion, a title.
+    /// section, a heading or attributes, a closed thread, a suggestion, an instruction, a title.
     pub fn to_wire(&self) -> Result<wire::Draft<P>, ConvertError> {
         let doc = &self.document;
         if doc.meta.title.is_some() || !doc.meta.extra.is_empty() || !doc.preamble.is_empty() {

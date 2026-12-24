@@ -2,13 +2,15 @@
 //! of a block and a small composer opens at the selection with the quote. The selection stays, so
 //! ⌘C copies it; the field takes the keyboard on a click or Tab. The quote stays painted while the
 //! question is written; ⌘Enter sends an Ask on the block's source characters
-//! ([`crate::anchor`]). A selection over several blocks only copies: a question is about one.
+//! ([`crate::anchor`]). A selection over several blocks only copies: a question is about one. Where
+//! the host takes instructions, ⌘⇧I or a button makes it one.
 
 use folio_core::{Anchor, Document};
 use rune::{Align, Cx, El, Key, SelectionChange, Side, Tx, col, row, text};
 use rune_kit::{Button, ButtonVariant};
 
 use crate::blocks::WORDS;
+use crate::instructions;
 use crate::look::{Look, field, main_button};
 use crate::unfinished;
 use crate::win::{Composer, Window};
@@ -184,8 +186,9 @@ pub fn card(s: &Window, c: &Composer, look: Look) -> El {
                     s.close_ask();
                     return true;
                 }
-                false
+                s.field_shortcut(None, key)
             }),
     )
+    .children(instructions::field_kind(s, None, look).map(|b| row().w_full().child(b)))
     .child(buttons)
 }

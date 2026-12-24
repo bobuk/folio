@@ -8,7 +8,7 @@ state: open
 
 People open the app on a train and see an empty list. Notes they have read once should open **without a network**, and edits made offline should reach the server later.
 
-q> {#t0001.1 «Notes they have read once» ctx=" and see an empty list. |Notes they have read once| should open **without a" at=54}
+q> {#t0001.1 «Notes they have read once» ctx=" and see an empty list. |Notes they have read once| should open **without a" at=54 kind=question}
 q> What about notes shared with me that I never opened?
 a> {#t0001.2 re=t0001.1}
 a> They stay in the list with their title, greyed out. We only know their text after the first open; loading all shared notes up front would be a separate decision.
@@ -37,5 +37,5 @@ What happens when a note changed in two places?
 2. Queue edits while offline and send them in order.
 3. Show a small mark on notes that are not sent yet.
 
-q> {#t0002.1 «send them in order» ctx="edits while offline and |send them in order|.\n3. Show a small mark o" at=89}
+q> {#t0002.1 «send them in order» ctx="edits while offline and |send them in order|.\n3. Show a small mark o" at=89 kind=question}
 q> Does a failed edit block the ones after it?

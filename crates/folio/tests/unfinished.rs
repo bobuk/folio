@@ -17,7 +17,7 @@ use folio::host::store::Step;
 use folio::host::unfinished::Shelf;
 use folio::host::{self, Paths};
 use folio::window::FileHost;
-use folio_core::{Anchor, Kind, Op, ThreadId};
+use folio_core::{Anchor, Kind, MessageKind, Op, ThreadId};
 use folio_ui::{Host, Options, Place, Unfinished, Window};
 use rstest::rstest;
 use rune::{App, Env, Key, KeyEvent, Mods, Runtime};
@@ -98,6 +98,7 @@ fn item(place: Place, text: &str) -> Unfinished {
         name: "Kettle".into(),
         source: "The blue kettle holds seven cups.".into(),
         start: String::new(),
+        kind: MessageKind::Question,
     }
 }
 
@@ -219,6 +220,29 @@ fn every_kind_of_input_comes_back_in_a_new_window_and_touches_nothing_else() {
     w.press("kept-open-leaves-0", 1);
     assert_eq!(w.rt.state.editor.as_ref().unwrap().edit.text, text(3));
     assert_eq!(all(), before, "typing changed the document or its events");
+}
+
+/// A question is written as before the kinds, so a file of then reads and stays the same.
+#[test]
+fn an_unsent_instruction_is_kept_as_one_and_a_question_as_before_the_kinds() {
+    let desk = Desk::new();
+    let [ask, reply, ..] = four();
+    desk.shelf().keep(&item(ask, "Why blue?")).unwrap();
+    assert!(!fs::read_to_string(desk.notes()).unwrap().contains("\"kind\""));
+    let order = Unfinished {
+        kind: MessageKind::Instruction,
+        ..item(reply, "Paint it.")
+    };
+    desk.shelf().keep(&order).unwrap();
+    let kinds: Vec<_> = desk.shelf().read().unwrap().into_iter().map(|i| i.kind).collect();
+    assert_eq!(kinds, [MessageKind::Question, MessageKind::Instruction]);
+    let mut w = Win::open(FileHost::new(&desk.file()));
+    w.press("reply-t0001", 1);
+    w.key(Key::Enter, true);
+    let work = host::load(&desk.file()).unwrap().parsed.doc.outcome().instructions;
+    assert_eq!(work.len(), 1);
+    assert_eq!(work[0].text, "Paint it.");
+    assert_eq!(desk.shelf().read().unwrap().len(), 1, "the sent words stayed");
 }
 
 #[test]

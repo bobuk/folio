@@ -121,6 +121,8 @@ fn file_of(cmd: &Command) -> &Path {
         Command::Ask { file, .. }
         | Command::Reply { file, .. }
         | Command::Answer { file, .. }
+        | Command::Kind { file, .. }
+        | Command::Report { file, .. }
         | Command::Suggest { file, .. }
         | Command::Revise { file, .. }
         | Command::Add { file, .. }

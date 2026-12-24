@@ -5,6 +5,8 @@
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+use folio_core::InstructionState;
+
 use super::{Event, EventKind, Paths, Result, events, picks, read, reconcile, status};
 
 /// The file and the log, by length and time: they change when someone writes.
@@ -34,7 +36,8 @@ impl Reader {
         Reader::new(file, resume, true)
     }
 
-    /// `folio wait`: events after `since`, and the choices before it that nobody works on.
+    /// `folio wait`: events after `since`, and the choices and open instructions before it that
+    /// nobody works on.
     pub fn wait(file: &Path, since: Option<u64>) -> Reader {
         Reader::new(file, since, false)
     }
@@ -67,7 +70,7 @@ impl Reader {
         // The log before the document: an event that comes between them is after the cursor.
         let log = events::read(&self.paths.events());
         let end = log.last().map_or(0, |e| e.id);
-        let found = match self.cursor {
+        let mut found = match self.cursor {
             None => self.first(&log)?,
             Some(c) => {
                 let mut out = self.again(&log, c, start, now)?;
@@ -75,11 +78,16 @@ impl Reader {
                 out
             }
         };
+        if found.iter().any(|e| e.activation.is_some()) {
+            let doc = read(&self.file)?.doc;
+            found.iter_mut().for_each(|e| e.refresh(&doc));
+        }
         self.cursor = Some(end.max(self.cursor()));
         Ok(found)
     }
 
-    /// With no cursor: the pending questions and the unfinished choices, or `done`.
+    /// With no cursor: the pending questions, the open instructions and the unfinished choices,
+    /// or `done`.
     fn first(&self, log: &[Event]) -> Result<Vec<Event>> {
         let doc = read(&self.file)?.doc;
         if doc.done() {
@@ -92,26 +100,36 @@ impl Reader {
                 .find(|e| e.message.as_ref() == Some(&p.message))
                 .cloned()
         };
-        let mut out: Vec<Event> = events::pending(&doc).iter().filter_map(asked).collect();
+        let mut out: Vec<Event> = events::pending(&doc)
+            .iter()
+            .filter(|p| p.state != Some(InstructionState::Open))
+            .filter_map(asked)
+            .collect();
+        out.extend(events::open_instructions(&doc, log));
         out.extend(picks::unfinished(&doc, log, &status::read(&self.paths)));
         out.sort_by_key(|e| e.id);
         Ok(out)
     }
 
-    /// Choices up to `cursor` to say again.
+    /// Choices and instructions up to `cursor` to say again: reading them did no work.
     fn again(&self, log: &[Event], cursor: u64, start: bool, now: i64) -> Result<Vec<Event>> {
-        let any = log.iter().any(|e| e.event == EventKind::Pick && e.id <= cursor);
+        let stays = |e: &Event| e.event == EventKind::Pick || e.activation.is_some();
+        let any = log.iter().any(|e| stays(e) && e.id <= cursor);
         if !any || (self.stream && !start) {
             return Ok(Vec::new());
         }
         let doc = read(&self.file)?.doc;
         let s = status::read(&self.paths);
-        let mut out = if self.stream {
-            picks::unfinished(&doc, log, &s)
+        let mut out = events::open_instructions(&doc, log);
+        if self.stream {
+            out.extend(picks::unfinished(&doc, log, &s));
         } else {
-            picks::owed(&doc, log, &s, now)
-        };
+            let word = |e: &Event| e.message.as_ref().and_then(|m| s.last_word(m));
+            out.retain(|e| word(e).is_none_or(|at| now - at >= status::FRESH));
+            out.extend(picks::owed(&doc, log, &s, now));
+        }
         out.retain(|e| e.id <= cursor);
+        out.sort_by_key(|e| e.id);
         out.iter_mut().for_each(|e| e.again = true);
         Ok(out)
     }

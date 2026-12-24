@@ -12,7 +12,9 @@ use std::io;
 
 use serde::{Deserialize, Serialize};
 
+use super::events::{Event, EventKind};
 use super::store::{Lock, Paths, lock, write_atomic};
+use folio_core::MessageId;
 
 /// How long a heartbeat or a `working` call counts, in seconds.
 pub const FRESH: i64 = 120;
@@ -31,7 +33,7 @@ pub struct Watcher {
     pub stopped: bool,
 }
 
-/// The agent works on a question (`folio working --to`).
+/// The agent works on a question or an instruction (`folio working --to`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Working {
     #[serde(default)]
@@ -71,9 +73,10 @@ pub struct Status {
     /// The highest event id a reader printed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub delivered: Option<u64>,
-    /// Questions the agent said it saw, by message id, with the time of the first call.
+    /// Questions and instructions the agent said it saw, by message id, with the time of the
+    /// first call.
     pub acked: BTreeMap<String, i64>,
-    /// Questions it works on, by message id.
+    /// Questions and instructions it works on, by message id.
     pub working: BTreeMap<String, Working>,
     /// Choices, by decision block.
     pub picks: BTreeMap<String, Progress>,
@@ -91,6 +94,22 @@ impl Status {
     /// The agent's record of pick event `event` on decision `block`.
     pub fn progress(&self, block: &str, event: u64) -> Option<&Progress> {
         self.picks.get(block).filter(|p| p.event == event)
+    }
+
+    /// The person gave these messages another kind: what the agent said about them before is
+    /// about something else.
+    pub fn start_again(&mut self, events: &[Event]) {
+        let moved = |e: &&Event| matches!(e.event, EventKind::KindChanged | EventKind::Withdrawn);
+        for m in events.iter().filter(moved).filter_map(|e| e.message.as_ref()) {
+            self.acked.remove(&m.to_string());
+            self.working.remove(&m.to_string());
+        }
+    }
+
+    /// The last time the agent said that it saw message `id` or works on it.
+    pub fn last_word(&self, id: &MessageId) -> Option<i64> {
+        let id = id.to_string();
+        self.working.get(&id).map(|w| w.at).max(self.acked.get(&id).copied())
     }
 }
 

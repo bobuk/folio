@@ -111,6 +111,7 @@ fn ask(_: &Document) -> Op {
         block: "p1".into(),
         range: Some(CharRange { start: 5, end: 11 }),
         text: "в каких?".into(),
+        kind: MessageKind::Question,
     })
 }
 

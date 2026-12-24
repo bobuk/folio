@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::json;
 
+use super::ops::word;
 use crate::host::{self, Event, EventKind, Reader, Result};
 
 const POLL: Duration = Duration::from_millis(150);
@@ -51,7 +52,6 @@ fn print_events(found: &[Event], cursor: u64, json: bool) -> io::Result<()> {
 
 /// An event in one line for a person or a log.
 fn line(e: &Event) -> String {
-    let kind = serde_json::to_value(e.event).unwrap_or_default();
     let what = e
         .message
         .as_ref()
@@ -62,7 +62,11 @@ fn line(e: &Event) -> String {
         .unwrap_or_default();
     let quote = e.quote.as_ref().map(|q| format!(" «{q}»")).unwrap_or_default();
     let text = e.text.as_ref().map(|t| format!(": {t}")).unwrap_or_default();
-    format!("{} {} {what}{quote}{text}", e.id, kind.as_str().unwrap_or(""))
+    let work = match (e.activation, e.state) {
+        (Some(n), Some(state)) => format!(" {n} {}", word(state)),
+        _ => String::new(),
+    };
+    format!("{} {} {what}{work}{quote}{text}", e.id, word(e.event))
 }
 
 /// Prints events as JSON lines until `done`, then the result; also stops when `stop` is set

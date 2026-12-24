@@ -6,7 +6,7 @@
 use super::attrs::{AttrList, Tok};
 use super::decision;
 use super::front;
-use super::threads::{first_attrs, message_attrs, prefix, suggestion_attrs, text_lines};
+use super::threads::{message_attrs, prefix, suggestion_attrs, text_lines};
 use crate::model::{Author, Block, Content, Document, Message, Section, Suggestion, Thread, WaitReason};
 
 /// Classes and keys folio reads; the rest are the block's own attributes.
@@ -126,15 +126,10 @@ fn message_prefix(m: &Message) -> &'static str {
     if m.author == Author::Person { "q>" } else { "a>" }
 }
 
-/// A message: its id line and its text.
-pub fn message(t: &Thread, m: &Message) -> Vec<String> {
+/// A message: its id line, over the attributes it has in the file (`base`), and its text.
+pub fn message(t: &Thread, m: &Message, base: Option<&AttrList>) -> Vec<String> {
     let p = message_prefix(m);
-    let attrs = if m.id.n == 1 {
-        first_attrs(t, None)
-    } else {
-        message_attrs(m, None)
-    };
-    let mut out = vec![format!("{p} {}", attrs.render())];
+    let mut out = vec![format!("{p} {}", message_attrs(t, m, base).render())];
     out.extend(text_lines(p, &m.text));
     out
 }
@@ -147,7 +142,7 @@ pub fn suggestion(s: &Suggestion) -> Vec<String> {
 
 /// A whole thread: its messages, then its suggestions.
 pub fn thread(t: &Thread) -> Vec<String> {
-    let mut out: Vec<String> = t.messages.iter().flat_map(|m| message(t, m)).collect();
+    let mut out: Vec<String> = t.messages.iter().flat_map(|m| message(t, m, None)).collect();
     out.extend(t.suggestions.iter().flat_map(suggestion));
     out
 }

@@ -2,10 +2,32 @@
 
 ## Unreleased
 
+- The person can give an instruction, not only ask: a message has a kind, `question` (the default, always
+  stored) or `instruction`. An instruction stays open through answers, suggestions and a closed thread
+  until the agent reports on it or the person takes it back, and Done does not lose it.
+- `folio ask|reply --instruction`, `folio kind FILE MSG question|instruction`, `folio report FILE --to MSG
+  --activation N [--not-performed] TEXT`. A report on a withdrawn or an earlier activation is exit 5.
+- `pending`, `wait` and `review` give open instructions with `kind`, `state` and `activation`, also from a
+  closed thread and from before the cursor (`"again": true`). New events: `instruction`, `kind_changed`,
+  `withdrawn`.
+- The result (`folio result`, the `done` event, the last line of `review`) has `instructions` with their
+  states, reports and history, and `inherited`: messages of older files with no kind that nobody answered.
+  `remaining` marks the work still to do.
+- In the window: one press or ⌘⇧I changes the kind of the message being written or of a sent one; the
+  states and reports show under it, also in a closed thread; the number of open instructions stands on a
+  folded thread and beside «Done». In Russian, English and Ukrainian.
+- The file has `kind=`, `state.N=` and `report.N=` on the id line of a message. A file without them reads
+  as before, and no edit gives a kind to an old message.
+- A kind or a state changed in two places at once is a clash: both versions stay, one in the conflict file.
+- folio-core: `MessageKind`, `Activation`, `Report`, ops `SetKind` and `Report`, `kind` in `Ask` and `Reply`,
+  `kind` and `activations` in `Message`, `instructions` and `inherited` in `Outcome`. folio-ui:
+  `Host::instructions` (false by default: the window of such a host is as it was),
+  `MemoryHost::with_instructions`, `Composer::kind`. CM's JSON is the same.
 - What you type and do not send stays: a question, a reply, an own answer, an edit of a block. It is kept
   at each edit in `.folio/<file>.unfinished.json`, so it is there after Esc, in a new window and after
   folio was killed. A row under the block opens it again or drops it; when its block or thread is gone,
-  the words stand on top of the page with what the place said. No command and no event shows it.
+  the words stand on top of the page with what the place said. No command and no event shows it. An
+  unsent instruction comes back as an instruction.
 - Selected words can be copied: the question that opens at a selection takes neither the selection nor
   the focus (click its field or press Tab to write). Before, ⌘C copied nothing.
 - A selection goes over several blocks, and ⌘C copies all of it. Before, it stopped at the end of the

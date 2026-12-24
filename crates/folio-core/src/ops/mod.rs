@@ -5,6 +5,7 @@
 
 mod blocks;
 mod decisions;
+mod instructions;
 mod life;
 mod threads;
 
@@ -12,8 +13,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, Result};
 use crate::model::{
-    Attrs, Author, Content, ContentVersion, Document, MessageId, Section, SuggestionId, SuggestionStatus, ThreadId,
-    Tldr,
+    Attrs, Author, Content, ContentVersion, Document, MessageId, MessageKind, Report, Section, SuggestionId,
+    SuggestionStatus, ThreadId, Tldr,
 };
 use crate::policy::Policy;
 
@@ -105,11 +106,16 @@ pub enum Kind {
         #[serde(default)]
         range: Option<CharRange>,
         text: String,
+        /// A question unless the person says that it is an instruction.
+        #[serde(default)]
+        kind: MessageKind,
     },
     /// The person goes on talking in a thread.
     Reply {
         thread: ThreadId,
         text: String,
+        #[serde(default)]
+        kind: MessageKind,
     },
     /// The agent answers; with `to`, that question, and a repeat is a no-op.
     Answer {
@@ -117,6 +123,20 @@ pub enum Kind {
         #[serde(default)]
         to: Option<MessageId>,
         text: String,
+    },
+    /// The person says what their own message asks for, in an open or a closed thread. An
+    /// instruction made a question is withdrawn; a message made an instruction again is a new
+    /// activation. The kind it has already changes nothing.
+    SetKind {
+        message: MessageId,
+        kind: MessageKind,
+    },
+    /// The agent says what came of an instruction, in an open or a closed thread. Made on its
+    /// current `activation`; the same report again is a no-op.
+    Report {
+        message: MessageId,
+        activation: u32,
+        report: Report,
     },
     /// The agent suggests a new text for the thread's words.
     Suggest {
@@ -245,9 +265,16 @@ pub fn apply(doc: &Document, op: Op, policy: &Policy) -> Result<Changes> {
             block,
             range,
             text,
-        } => c.ask(thread, &block, range, text)?,
-        Kind::Reply { thread, text } => c.say(&thread, Author::Person, None, text)?,
-        Kind::Answer { thread, to, text } => c.say(&thread, Author::Agent, to, text)?,
+            kind,
+        } => c.ask(thread, &block, range, text, kind)?,
+        Kind::Reply { thread, text, kind } => c.reply(&thread, text, kind)?,
+        Kind::Answer { thread, to, text } => c.answer(&thread, to, text)?,
+        Kind::SetKind { message, kind } => c.set_kind(&message, kind)?,
+        Kind::Report {
+            message,
+            activation,
+            report,
+        } => c.report(&message, activation, report)?,
         Kind::Suggest {
             thread,
             id,
@@ -274,14 +301,14 @@ fn check_rights(op: &Op, policy: &Policy) -> Result<()> {
     let ok = match op.by {
         Author::Person => !matches!(
             op.kind,
-            Write { .. } | Revise { .. } | Tldr { .. } | Answer { .. } | Suggest { .. } | Settle { .. }
+            Write { .. } | Revise { .. } | Tldr { .. } | Answer { .. } | Suggest { .. } | Settle { .. } | Report { .. }
         ),
         Author::Agent => match op.kind {
             Done { .. } => policy.agent_may_finish,
             Write { .. } | Revise { .. } | Add { .. } | Pick { .. } | Tldr { .. } | Answer { .. } | Suggest { .. } => {
                 true
             }
-            CloseThread { .. } | ReopenThread { .. } | Reanchor { .. } | Settle { .. } => true,
+            CloseThread { .. } | ReopenThread { .. } | Reanchor { .. } | Settle { .. } | Report { .. } => true,
             _ => false,
         },
         Author::Daemon => matches!(op.kind, Done { .. } | Reopen),

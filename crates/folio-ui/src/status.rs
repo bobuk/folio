@@ -7,17 +7,17 @@
 
 use std::collections::BTreeSet;
 
-use folio_core::{Document, Thread};
+use folio_core::{Document, MessageId, Thread};
 
 use crate::host::{AgentStatus, PickWork};
 
 /// How long a status or a call of the agent counts, in seconds.
 pub const FRESH: i64 = 120;
 
-/// What the agent does about a thread that waits for an answer.
+/// What the agent does about a question or an instruction that waits.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Live {
-    /// The question waits its turn.
+    /// It waits its turn.
     Queued,
     /// The agent works on it; the note says on what.
     Answering(String),
@@ -104,22 +104,23 @@ fn work(agent: &AgentStatus, now: i64) -> Option<(i64, Line)> {
         })
 }
 
-/// Since when each event waits for the agent. One whose work went stale waits again from then;
+/// Since when each question, open instruction and choice waits for the agent. One whose work went stale waits again from then;
 /// a choice the agent saw waits only while a block must still be rewritten for it.
 fn waiting(d: &Document, agent: &AgentStatus, opened: i64, now: i64) -> Vec<i64> {
-    let questions = d.threads.iter().filter(|t| t.awaits_answer()).filter_map(|t| {
-        let q = &t.messages.last()?.id;
-        match agent.working.get(q) {
+    let questions = d.threads.iter().filter_map(Thread::waiting_question);
+    let instructions = d.open_instructions().map(|(_, m)| m);
+    let messages = questions
+        .chain(instructions)
+        .filter_map(|m| match agent.working.get(&m.id) {
             Some(w) => (!fresh(w.at, now)).then_some(w.at + FRESH),
-            None => Some(agent.asked.get(q).copied().unwrap_or(opened)),
-        }
-    });
+            None => Some(agent.asked.get(&m.id).copied().unwrap_or(opened)),
+        });
     let picks = agent.picks.values().filter_map(|p| {
         let Some(acked) = p.acked else { return Some(p.at) };
         let last = p.work.as_ref().map_or(acked, |w| w.at);
         (p.completed.is_none() && !p.needs.is_empty() && !fresh(last, now)).then_some(last + FRESH)
     });
-    questions.chain(picks).collect()
+    messages.chain(picks).collect()
 }
 
 /// What the window says about the agent at `now`; nothing once the document is done.
@@ -185,22 +186,24 @@ pub fn listening(agent: &AgentStatus, opened: i64, now: i64) -> bool {
 
 /// The status of a thread at `now`; `None` when it waits for nobody.
 pub fn live(thread: &Thread, agent: &AgentStatus, opened: i64, now: i64) -> Option<Live> {
-    if !thread.awaits_answer() {
-        return None;
-    }
+    let question = thread.waiting_question()?;
+    Some(live_on(&question.id, agent, opened, now))
+}
+
+/// The status of a message that waits: a question or an open instruction.
+pub fn live_on(message: &MessageId, agent: &AgentStatus, opened: i64, now: i64) -> Live {
     if !listening(agent, opened, now) {
-        return Some(Live::NotListening);
+        return Live::NotListening;
     }
-    let question = thread.messages.last()?;
-    match agent.working.get(&question.id) {
-        Some(w) if now - w.at < FRESH => Some(Live::Answering(w.note.clone())),
-        _ => Some(Live::Queued),
+    match agent.working.get(message) {
+        Some(w) if fresh(w.at, now) => Live::Answering(w.note.clone()),
+        _ => Live::Queued,
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use folio_core::{Anchor, Author, Message, MessageId, ThreadId, ThreadState};
+    use folio_core::{Activation, Anchor, Author, Message, MessageKind, ThreadId, ThreadState};
     use rstest::rstest;
 
     use super::*;
@@ -213,6 +216,8 @@ mod tests {
             author: Author::Person,
             text: "почему?".into(),
             in_reply_to: None,
+            kind: Some(MessageKind::Question),
+            activations: vec![],
         }];
         if answered {
             messages.push(Message {
@@ -220,6 +225,8 @@ mod tests {
                 author: Author::Agent,
                 text: "потому".into(),
                 in_reply_to: Some(MessageId::new(id.clone(), 1)),
+                kind: None,
+                activations: vec![],
             });
         }
         Thread {
@@ -256,6 +263,38 @@ mod tests {
     #[case::a_new_window_gives_two_minutes(agent(None, None), 1060, Some(Live::Queued))]
     fn a_waiting_thread_says_what_the_agent_does(#[case] a: AgentStatus, #[case] now: i64, #[case] want: Option<Live>) {
         assert_eq!(live(&thread(false), &a, 1000, now), want);
+    }
+
+    /// An instruction in a closed thread; the question of a thread waits beside a later one.
+    #[test]
+    fn an_open_instruction_waits_for_the_agent_in_any_thread() {
+        let mut t = thread(false);
+        let instruction = Message {
+            id: MessageId::new(t.id.clone(), 2),
+            kind: Some(MessageKind::Instruction),
+            activations: vec![Activation::default()],
+            ..t.messages[0].clone()
+        };
+        t.messages.push(instruction);
+        let mut a = agent(Some(1000), Some(1000));
+        assert_eq!(
+            live(&t, &a, 1000, 1060),
+            Some(Live::Answering("reads src/store.rs".into())),
+            "the instruction hides the question"
+        );
+        let mut d = Document::default();
+        d.threads.push(t);
+        assert_eq!(
+            line(&d, &a, 1000, 1060),
+            Some(Line::Busy(1)),
+            "only the instruction waits"
+        );
+        a.working.clear();
+        assert_eq!(line(&d, &a, 1000, 1060), Some(Line::Awaiting(2)));
+        d.threads[0].state = ThreadState::Closed;
+        assert_eq!(line(&d, &a, 1000, 1060), Some(Line::Awaiting(1)));
+        d.threads[0].messages[1].activations[0].withdrawn = true;
+        assert_eq!(line(&d, &a, 1000, 1060), Some(Line::Listening));
     }
 
     #[test]

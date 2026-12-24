@@ -2,7 +2,7 @@
 //! the input whose place is gone on top of the page with what the place said, the button that
 //! drops one, and why the host could not keep it. Nothing here draws for a host that keeps none.
 
-use folio_core::Block;
+use folio_core::{Block, MessageKind};
 use rune::{El, Tx, col, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize};
 
@@ -12,10 +12,12 @@ use crate::win::Window;
 
 /// What it is, in the person's words: «Вопрос к «…»», «Правка», …
 fn what(i: &Unfinished, look: Look) -> String {
+    let order = i.kind == MessageKind::Instruction;
+    let key = |question, instruction| if order { instruction } else { question };
     match &i.place {
-        Place::Ask(a) if a.is_whole_block() => look.tr("kept_ask_block"),
-        Place::Ask(a) => look.tf("kept_ask", &[("quote", &a.quote)]),
-        Place::Reply(_) => look.tr("kept_reply"),
+        Place::Ask(a) if a.is_whole_block() => look.tr(key("kept_ask_block", "kept_order_block")),
+        Place::Ask(a) => look.tf(key("kept_ask", "kept_order"), &[("quote", &a.quote)]),
+        Place::Reply(_) => look.tr(key("kept_reply", "kept_reply_order")),
         Place::Own(_) => look.tr("kept_own"),
         Place::Edit(_) => look.tr("kept_edit"),
     }

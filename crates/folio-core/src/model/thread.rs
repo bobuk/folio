@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{Anchor, Author, ContentVersion, MessageId, SuggestionId, ThreadId};
+use super::{Activation, Anchor, Author, ContentVersion, MessageId, MessageKind, SuggestionId, ThreadId};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -12,7 +12,7 @@ pub enum ThreadState {
     Closed,
 }
 
-/// One message. The person's messages are questions, the agent's are answers.
+/// One message. The person's are questions or instructions, the agent's are answers.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Message {
     pub id: MessageId,
@@ -21,6 +21,14 @@ pub struct Message {
     /// For an answer: the question it answers.
     #[serde(default)]
     pub in_reply_to: Option<MessageId>,
+    /// What the person asks for. `None`: the agent's, or a message older than the kinds
+    /// ([`Message::legacy`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<MessageKind>,
+    /// Each time it was made an instruction, oldest first. The last one is current; every
+    /// earlier one is withdrawn, and so is the last one of a question.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub activations: Vec<Activation>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -75,34 +83,39 @@ impl Thread {
         self.messages.iter().find(|m| &m.id == id)
     }
 
-    /// The latest question of the person.
+    /// The latest message of the person.
     pub fn last_question(&self) -> Option<&Message> {
         self.messages.iter().rev().find(|m| m.author == Author::Person)
     }
 
-    /// The person's messages nothing answers yet (SPEC §5: a pending question): no
-    /// message or suggestion names it in `in_reply_to`. None in a closed thread.
-    pub fn unanswered(&self) -> impl Iterator<Item = &Message> {
-        let answered = |id: &MessageId| {
-            self.messages.iter().any(|m| m.in_reply_to.as_ref() == Some(id))
-                || self.suggestions.iter().any(|s| s.in_reply_to.as_ref() == Some(id))
-        };
-        self.messages
-            .iter()
-            .filter(move |m| !self.closed() && m.author == Author::Person && !answered(&m.id))
+    fn suggested_for(&self, id: &MessageId) -> bool {
+        self.suggestions.iter().any(|s| s.in_reply_to.as_ref() == Some(id))
     }
 
-    /// The person spoke last and nothing answers it yet: the thread is open, its last
-    /// message is a question and no suggestion replies to it.
+    /// The person's questions nothing answers yet (SPEC §5: a pending question): no
+    /// message or suggestion names it in `in_reply_to`. None in a closed thread, and no
+    /// instruction: it waits for work, not for an answer.
+    pub fn unanswered(&self) -> impl Iterator<Item = &Message> {
+        let answered =
+            |id: &MessageId| self.messages.iter().any(|m| m.in_reply_to.as_ref() == Some(id)) || self.suggested_for(id);
+        self.messages.iter().filter(move |m| {
+            !self.closed() && m.author == Author::Person && m.kind != Some(MessageKind::Instruction) && !answered(&m.id)
+        })
+    }
+
+    /// The question the thread waits on: the thread is open, its last message (instructions
+    /// aside) is the person's and no suggestion replies to it.
+    pub fn waiting_question(&self) -> Option<&Message> {
+        let last = self
+            .messages
+            .iter()
+            .rev()
+            .find(|m| m.kind != Some(MessageKind::Instruction))?;
+        (!self.closed() && last.author == Author::Person && !self.suggested_for(&last.id)).then_some(last)
+    }
+
+    /// The person spoke last and nothing answers it yet ([`Thread::waiting_question`]).
     pub fn awaits_answer(&self) -> bool {
-        let Some(last) = self.messages.last() else {
-            return false;
-        };
-        !self.closed()
-            && last.author == Author::Person
-            && !self
-                .suggestions
-                .iter()
-                .any(|s| s.in_reply_to.as_ref() == Some(&last.id))
+        self.waiting_question().is_some()
     }
 }

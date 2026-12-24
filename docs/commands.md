@@ -9,9 +9,11 @@
 | `folio check FILE` | Problems with line numbers; exit 6 not folio, 7 errors |
 | `folio show FILE [--json]` | Blocks with versions, decisions, threads, what holds Done |
 | `folio open FILE [--theme ID] [--mode light\|dark\|system] [--size N]` | Opens the window; theme, light or dark, text size (13, 15, 17 or 20) |
-| `folio ask FILE BLOCK [--quote Q \| --range A..B] TEXT` | The person asks |
-| `folio reply FILE --to THREAD TEXT` | The person goes on in a thread |
+| `folio ask FILE BLOCK [--quote Q \| --range A..B] [--instruction] TEXT` | The person asks, or gives an instruction |
+| `folio reply FILE --to THREAD [--instruction] TEXT` | The person goes on in a thread |
+| `folio kind FILE MSG question\|instruction` | The person changes the kind of a message; `question` takes an instruction back |
 | `folio answer FILE --to MSG TEXT` | The agent answers; the same answer again is a no-op |
+| `folio report FILE --to MSG --activation N [--not-performed] TEXT` | The agent says what it did about an instruction, or why it did not |
 | `folio suggest FILE --to MSG --base V TEXT` | The agent suggests new words for the quote |
 | `folio revise FILE BLOCK --base V TEXT` | The agent rewrites a block (a decision's body as the file has it) |
 | `folio add FILE BLOCK [--after B] [--decision] [--waits W] TEXT` | Adds a block |
@@ -19,11 +21,11 @@
 | `folio accept\|reject FILE SUGGESTION` | The person decides a suggestion |
 | `folio close\|reopen FILE THREAD` | Closes or reopens a thread; `reopen FILE` reopens the document |
 | `folio done FILE` | The person finishes, when nothing holds it |
-| `folio result FILE [--json]` | Chosen options, suggestions, open threads |
-| `folio pending FILE [--json]` | Every question that waits for an answer |
-| `folio wait FILE [--since C] [--timeout 30] [--json]` | Events after the cursor, or waits for them; choices before it that nobody works on come again |
-| `folio review FILE [--no-window] [--resume C] [--context F]` | The window, and events as JSON lines until Done; the last line is the result. `--resume` starts with the unfinished choices |
-| `folio working FILE --to MSG [--note N]` | The agent works on a question; the window shows it |
+| `folio result FILE [--json]` | Chosen options, suggestions, open threads, instructions and what remains of them |
+| `folio pending FILE [--json]` | Every question that waits for an answer and every open instruction |
+| `folio wait FILE [--since C] [--timeout 30] [--json]` | Events after the cursor, or waits for them; choices and open instructions before it that nobody works on come again |
+| `folio review FILE [--no-window] [--resume C] [--context F]` | The window, and events as JSON lines until Done; the last line is the result. `--resume` starts with the unfinished choices and open instructions |
+| `folio working FILE --to MSG [--note N]` | The agent works on a question or an instruction; the window shows it |
 | `folio working FILE --block ID --event N [--rewrite BLOCK]... [--complete] [--note TEXT]` | The agent saw a choice, rewrites blocks for it, or finished with it |
 | `folio skill` | The agent skill (`skills/folio/SKILL.md`, built in) |
 | `folio agent install\|uninstall claude\|codex [--global] [--json]` | Puts the skill where the agent reads it, or removes it |
@@ -54,6 +56,44 @@ folio working plan.md --block store --event 7 --complete
 
 An unfinished choice comes again after a restart, marked `"again": true`: once when `review`
 starts, and from `wait` when nobody acknowledged it or worked on it for two minutes.
+
+## Instructions
+
+The person gives an instruction in the window (the kind under the field, or ⌘⇧I), or with
+`--instruction`. It waits for work, not for an answer:
+
+```sh
+folio ask plan.md steps --instruction "Add a test for the old format."
+folio kind plan.md t0002.1 instruction
+folio working plan.md --to t0002.1 --note "writes the test"
+folio report plan.md --to t0002.1 --activation 1 "Added tests/old.rs; it passes."
+folio report plan.md --to t0002.1 --activation 1 --not-performed "The old format has no version to test."
+folio kind plan.md t0002.1 question
+```
+
+| State | How it gets there |
+|---|---|
+| `open` | the person gives it, or gives it again: a new `activation`, counted from 1 |
+| `completed` | `folio report` |
+| `not_performed` | `folio report --not-performed`, the text says why |
+| `withdrawn` | `folio kind … question`; a report made before it stays |
+
+- Only a report completes one. An answer, `folio working`, a suggestion, its acceptance and a closed
+  thread leave it open. A report works in a closed thread and does not open it.
+- The events are `instruction` (a new one), `kind_changed` (a message became one, or one with no kind got
+  a kind) and `withdrawn`. Each has `kind`, `activation` and `state` as they are when it is printed.
+- An open one is in `folio pending` also when its thread is closed. It comes again marked `"again": true`,
+  even from before the cursor: once when `review` starts, and from `wait` when the agent said nothing
+  about it or its last word is two minutes old. One that is over does not come again.
+- Refused, with nothing written: a blank report (exit 2); a kind changed by the agent, a report by the
+  person, on a question, or another report on a finished one (exit 4); a report on an activation that was
+  withdrawn or is not the current one (exit 5); anything after Done (exit 4). The same report again
+  changes nothing.
+- They do not hold Done. `folio result --json`, the `done` event and the last line of `review` have the
+  same two lists: `instructions`, each with `state`, `activation`, `report`, the `history` of earlier
+  activations and `remaining` (`true`: work still to do); and `inherited`, messages with no kind from
+  older files that nobody answered, all of them `remaining`. In the text they are the lines
+  `remaining instruction …`, `instruction …` and `remaining inherited …`.
 
 ## What was typed and not sent
 

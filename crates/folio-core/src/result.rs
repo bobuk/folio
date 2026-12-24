@@ -1,9 +1,13 @@
 //! The outcome the agent gets at Done (SPEC intro, §1): chosen options, accepted and
-//! rejected suggestions, open threads, and the text. CM builds its Spec from it.
+//! rejected suggestions, open threads, the person's instructions with what came of them, and
+//! the text. CM builds its Spec from it.
 
 use serde::{Deserialize, Serialize};
 
-use crate::model::{Author, DocState, Document, Section, SuggestionId, SuggestionStatus, ThreadId, Tldr};
+use crate::model::{
+    Activation, Author, DocState, Document, InstructionState, Message, MessageId, Report, Section, SuggestionId,
+    SuggestionStatus, Thread, ThreadId, Tldr,
+};
 
 /// What a decision came to.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -54,6 +58,50 @@ pub struct ThreadOutcome {
     pub question: String,
 }
 
+/// An activation of an instruction that ended before the current one.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PastActivation {
+    pub activation: u32,
+    pub state: InstructionState,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub report: Option<Report>,
+}
+
+/// An instruction of the person, of an open or a closed thread: one entry for a message.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InstructionOutcome {
+    pub message: MessageId,
+    pub thread: ThreadId,
+    pub block: String,
+    pub quote: String,
+    /// The person's words.
+    pub text: String,
+    pub state: InstructionState,
+    /// Work the agent still has to do: the state is `open`.
+    pub remaining: bool,
+    /// The number of the current activation.
+    pub activation: u32,
+    /// The agent's report on it; a withdrawn one keeps the report made before that.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub report: Option<Report>,
+    /// What came of the earlier activations, oldest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub history: Vec<PastActivation>,
+}
+
+/// A message with no kind that nothing of the agent follows ([`Thread::inherited`]): it may
+/// be an instruction, so it is work that remains until the agent looked at it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InheritedOutcome {
+    pub message: MessageId,
+    pub thread: ThreadId,
+    pub block: String,
+    pub quote: String,
+    pub text: String,
+    /// Always true.
+    pub remaining: bool,
+}
+
 /// The immutable outcome of a document.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Outcome {
@@ -68,6 +116,33 @@ pub struct Outcome {
     pub suggestions: Vec<SuggestionOutcome>,
     /// Threads that still wait for an answer.
     pub open_threads: Vec<ThreadOutcome>,
+    /// Every instruction with its state, also of closed threads and withdrawn ones.
+    #[serde(default)]
+    pub instructions: Vec<InstructionOutcome>,
+    /// Messages older than the kinds that may ask for work.
+    #[serde(default)]
+    pub inherited: Vec<InheritedOutcome>,
+}
+
+fn instruction(t: &Thread, m: &Message) -> Option<InstructionOutcome> {
+    let (current, earlier) = m.activations.split_last()?;
+    let past = |(i, a): (usize, &Activation)| PastActivation {
+        activation: i as u32 + 1,
+        state: a.state(),
+        report: a.report.clone(),
+    };
+    Some(InstructionOutcome {
+        message: m.id.clone(),
+        thread: t.id.clone(),
+        block: t.block().to_string(),
+        quote: t.anchor.quote.clone(),
+        text: m.text.clone(),
+        state: current.state(),
+        remaining: current.state() == InstructionState::Open,
+        activation: m.activations.len() as u32,
+        report: current.report.clone(),
+        history: earlier.iter().enumerate().map(past).collect(),
+    })
 }
 
 impl Outcome {
@@ -114,7 +189,26 @@ impl Outcome {
                 id: t.id.clone(),
                 block: t.block().to_string(),
                 quote: t.anchor.quote.clone(),
-                question: t.messages.last().map(|m| m.text.clone()).unwrap_or_default(),
+                question: t.waiting_question().map(|m| m.text.clone()).unwrap_or_default(),
+            })
+            .collect();
+        let instructions = doc
+            .threads
+            .iter()
+            .flat_map(|t| t.messages.iter().filter_map(|m| instruction(t, m)))
+            .collect();
+        let inherited = doc
+            .threads
+            .iter()
+            .flat_map(|t| {
+                t.inherited().map(|m| InheritedOutcome {
+                    message: m.id.clone(),
+                    thread: t.id.clone(),
+                    block: t.block().to_string(),
+                    quote: t.anchor.quote.clone(),
+                    text: m.text.clone(),
+                    remaining: true,
+                })
             })
             .collect();
         Outcome {
@@ -136,11 +230,27 @@ impl Outcome {
             decisions,
             suggestions,
             open_threads,
+            instructions,
+            inherited,
         }
     }
 }
 
+impl Outcome {
+    /// How many instructions and inherited messages remain as work.
+    pub fn remaining(&self) -> usize {
+        self.instructions.iter().filter(|i| i.remaining).count() + self.inherited.len()
+    }
+}
+
 impl Document {
+    /// The open instructions of every thread, closed ones too.
+    pub fn open_instructions(&self) -> impl Iterator<Item = (&Thread, &Message)> {
+        self.threads
+            .iter()
+            .flat_map(|t| t.open_instructions().map(move |m| (t, m)))
+    }
+
     pub fn outcome(&self) -> Outcome {
         Outcome::of(self)
     }

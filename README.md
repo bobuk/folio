@@ -78,7 +78,8 @@ folio open docs/example.md
 ```
 
 In the window: select words to ask about them, or press **Ask** on a block. ⌘Enter sends,
-⌘D is Done, ⌘W closes. Double-click a paragraph to edit it.
+⌘D is Done, ⌘W closes. Double-click a paragraph to edit it. ⌘⇧I turns a question into an
+instruction: it stays open until the agent reports what it did, also after Done.
 
 ## How it works
 
@@ -89,7 +90,8 @@ folio new plan.md --title "Offline mode" - < body.md
 folio open plan.md                             # the window
 folio review plan.md --no-window --json        # each question, choice and edit as a JSON line
 folio answer plan.md --to t0001.1 "Only notes opened once."
-folio result plan.md --json                    # after Done: choices, suggestions, open threads
+folio report plan.md --to t0002.1 --activation 1 "Added the test."   # an instruction is done
+folio result plan.md --json                    # after Done: choices, suggestions, what remains
 ```
 
 Questions wait in the file, so they survive a busy or restarted agent. Every write takes a

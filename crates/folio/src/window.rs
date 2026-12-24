@@ -157,6 +157,10 @@ impl Host for FileHost {
         Some(self.paths.file.clone())
     }
 
+    fn instructions(&self) -> bool {
+        true
+    }
+
     fn unfinished(&self) -> Option<Result<Vec<Unfinished>, String>> {
         Some(self.shelf.read().map_err(|e| e.to_string()))
     }
@@ -267,6 +271,11 @@ fn same_file(a: &Path, b: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_file_keeps_instructions() {
+        assert!(FileHost::new(Path::new("plan.md")).instructions());
+    }
 
     #[test]
     fn relative_paths_start_from_the_nearest_project_of_the_file() {

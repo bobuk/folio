@@ -115,6 +115,7 @@ pub fn ask(block: &str, start: usize, end: usize, words: &str) -> Op {
         block: block.into(),
         range: Some(CharRange { start, end }),
         text: words.into(),
+        kind: MessageKind::Question,
     })
 }
 

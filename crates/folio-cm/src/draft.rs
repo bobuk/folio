@@ -2,7 +2,7 @@
 //! Each CM op is one folio op; what stays CM's is done here: block versions and the
 //! Analyst's stale base, the planned Ticket, auto-accept with Undo, reopen rules.
 
-use folio_core::{Author, Changes, CharRange, Content, DocState, Kind, NewBlock, Op, Readiness, apply};
+use folio_core::{Author, Changes, CharRange, Content, DocState, Kind, MessageKind, NewBlock, Op, Readiness, apply};
 
 use crate::convert::{content, section, thread_id, tldr};
 use crate::wire::{self, AnalystOp, PersonOp, Reopen};
@@ -82,10 +82,12 @@ impl<P: KeptPlan + Clone> CmDraft<P> {
                 block,
                 range: Some(CharRange { start, end }),
                 text,
+                kind: MessageKind::Question,
             },
             PersonOp::Reply { comment, text } => Kind::Reply {
                 thread: thread_id(comment).map_err(|_| CmError::no_comment(comment))?,
                 text,
+                kind: MessageKind::Question,
             },
             PersonOp::Seen { blocks } => Kind::Seen { blocks },
         };

@@ -6,6 +6,7 @@ mod anchor;
 mod block;
 mod decision;
 mod ids;
+mod instruction;
 mod thread;
 mod version;
 
@@ -17,6 +18,7 @@ pub use anchor::{Anchor, CONTEXT_CHARS, Resolution, byte_range, char_range};
 pub use block::{Attrs, Block, Content, Section};
 pub use decision::{Decision, DecisionOption, WaitReason};
 pub use ids::{ID_SPACE, MessageId, SuggestionId, ThreadId};
+pub use instruction::{Activation, InstructionState, MessageKind, Report, ReportOutcome};
 pub use thread::{Message, Suggestion, SuggestionStatus, Thread, ThreadState};
 pub use version::ContentVersion;
 

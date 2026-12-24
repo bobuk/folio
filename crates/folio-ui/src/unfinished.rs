@@ -10,7 +10,7 @@ mod view;
 
 use std::collections::BTreeMap;
 
-use folio_core::{Anchor, Block, Content, ContentVersion, Resolution, Thread, ThreadId};
+use folio_core::{Anchor, Block, Content, ContentVersion, MessageKind, Resolution, Thread, ThreadId};
 use rune::{TextEdit, TextMark, Tx};
 
 use crate::edit::Writes;
@@ -46,6 +46,9 @@ pub struct Unfinished {
     pub source: String,
     /// The words the field opened with.
     pub start: String,
+    /// What a question or a reply is when it is sent: an unsent instruction opens again as one.
+    /// An own answer and an edit have no kind, and say `Question`.
+    pub kind: MessageKind,
 }
 
 /// What the window knows of the unfinished input of its document.
@@ -129,6 +132,7 @@ impl Window {
             name: b.heading.clone().unwrap_or_else(|| b.id.clone()),
             source,
             start: start.to_owned(),
+            kind: MessageKind::Question,
         })
     }
 
@@ -160,6 +164,7 @@ impl Window {
             mark,
             rect,
             edit: TextEdit::new(kept.as_ref().map_or("", |k| &k.text)),
+            kind: kept.as_ref().map(|k| k.kind).unwrap_or_default(),
         });
         self.kept.ask = kept.filter(|_| self.kept.on);
     }
@@ -187,6 +192,7 @@ impl Window {
                     mark: None,
                     rect: None,
                     edit: TextEdit::new(&kept.text),
+                    kind: kept.kind,
                 });
                 self.kept.ask = Some(kept);
                 tx.focus("ask-field", false);
@@ -212,17 +218,21 @@ impl Window {
         self.kept.ask.take_if(|_| self.composer.is_none());
         self.kept.field.take_if(|_| self.editor.is_none());
         let mut changed = Vec::new();
-        let mut take = |rec: &mut Unfinished, text: &str| {
-            if rec.text != text {
+        let items = &self.kept.items;
+        let mut take = |rec: &mut Unfinished, text: &str, kind: MessageKind| {
+            // The kind of an empty field nobody typed in is not worth a record.
+            let known = !text.is_empty() || items.iter().any(|i| i.place == rec.place);
+            if rec.text != text || (rec.kind != kind && known) {
                 rec.text = text.to_owned();
+                rec.kind = kind;
                 changed.push(rec.clone());
             }
         };
         if let (Some(c), Some(rec)) = (&self.composer, &mut self.kept.ask) {
-            take(rec, &c.edit.text);
+            take(rec, &c.edit.text, c.kind);
         }
         if let (Some(e), Some(rec)) = (&self.editor, &mut self.kept.field) {
-            take(rec, &e.edit.text);
+            take(rec, &e.edit.text, MessageKind::Question);
         }
         let new: Vec<Unfinished> = self
             .replies
@@ -237,7 +247,8 @@ impl Window {
         }
         for (t, rec) in &mut self.kept.replies {
             if let Some(e) = self.replies.get(t) {
-                take(rec, &e.text);
+                let kind = self.reply_kinds.get(t).copied().unwrap_or_default();
+                take(rec, &e.text, kind);
             }
         }
         let any = !changed.is_empty();
@@ -321,6 +332,7 @@ impl Window {
         }
         if let Place::Reply(t) = place {
             self.replies.remove(t);
+            self.reply_kinds.remove(t);
         }
         self.forget(place);
     }
@@ -350,6 +362,9 @@ impl Window {
                 && !k.replies.contains_key(t)
             {
                 self.replies.insert(t.clone(), TextEdit::new(&i.text));
+                if i.kind == MessageKind::Instruction {
+                    self.reply_kinds.insert(t.clone(), i.kind);
+                }
                 k.replies.insert(t.clone(), i.clone());
             }
         }
