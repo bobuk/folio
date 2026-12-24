@@ -53,7 +53,8 @@ Files are easier to read by hand.
 
 Next to `plan.md` folio keeps `.folio/plan.base` (its last write, for the three-way merge
 with a plain editor), `.folio/plan.events` (the event log), `.folio/plan.status.json` (what
-the agent does now) and conflict files; the lock is `plan.md.lock`. Nothing of the agent's status,
+the agent does now), `.folio/plan.md.unfinished.json` (below) and conflict files; the lock is
+`plan.md.lock`. Nothing of the agent's status,
 and no words of the window, go into the Markdown. The status file has:
 
 | Key | What it says |
@@ -67,3 +68,18 @@ and no words of the window, go into the Markdown. The status file has:
 
 A heartbeat or a printed event is no acknowledgement; `last_seen` of folio 0.1.0 is read as a
 heartbeat. The file may be deleted: the document and the events stay whole.
+
+`.folio/plan.md.unfinished.json` has what the person typed in the window and did not send. Only
+the window reads it; no command prints it. It goes from the file when it is sent or dropped.
+
+| Key | What it says |
+|---|---|
+| `folio_unfinished` | the version of the file, `1` |
+| `items[].place` | `ask` (the block, the quote with its context), `reply` (a thread), `own` (a decision) or `edit` (a block) |
+| `items[].text` | the words exactly as typed |
+| `items[].base` | the version of the block when the field opened |
+| `items[].name`, `source`, `start` | the block's heading, what the place said then, and the words the field opened with |
+
+folio never writes over a file it cannot read or that has keys it does not know: move it away
+and folio starts a new one. These are words the person has not sent to anybody: keep `.folio/`
+out of the repository (`folio new` adds it to a `.gitignore` at the root, when there is one).

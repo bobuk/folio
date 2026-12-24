@@ -11,6 +11,7 @@ use rune_kit::{Button, ButtonVariant, Markdown, MarkdownStyle};
 
 use crate::look::{Look, field, main_button};
 use crate::texts;
+use crate::unfinished::{self, Place};
 use crate::win::Window;
 
 /// What a field writes.
@@ -46,30 +47,43 @@ pub struct Editor {
 }
 
 impl Window {
-    /// Opens the field of `writes` on block `id` with its words now. A question with typed words
-    /// stays and nothing opens; an empty one closes.
+    /// Opens the field of `writes` on block `id` with its words now, or with what was typed there
+    /// and kept, on the version it was typed on. A question being written closes when the host
+    /// keeps its words; else it stays and nothing opens. An empty one closes.
     pub fn open_editor(&mut self, id: &str, writes: Writes, tx: &mut Tx) -> bool {
-        if self.composer.as_ref().is_some_and(|c| !c.edit.text.trim().is_empty()) {
+        if self.asking() && !self.kept.on {
             return false;
         }
+        self.close_ask();
+        self.keep_typed();
         let Some(b) = self.snap.document.block(id) else {
             return false;
         };
+        let now = b.content_version();
         let start = match (writes, b.content.decision()) {
             (Writes::Text, None) => b.text(),
             (Writes::Own, Some(d)) => d.own.clone().unwrap_or_default(),
             _ => return false,
         };
-        self.composer = None;
+        let place = match writes {
+            Writes::Text => Place::Edit(id.to_owned()),
+            Writes::Own => Place::Own(id.to_owned()),
+        };
+        let kept = self.kept_or_new(place, &start).filter(|_| self.kept.on);
         tx.clear_text_selection();
+        let (base, start, typed) = match &kept {
+            Some(k) => (k.base, k.start.clone(), k.text.clone()),
+            None => (now, start.clone(), start),
+        };
         self.editor = Some(Editor {
             block: id.to_owned(),
             writes,
-            base: b.content_version(),
-            edit: TextEdit::new(&start),
+            base,
+            edit: TextEdit::new(typed),
             start,
-            stale: false,
+            stale: base != now,
         });
+        self.kept.field = kept;
         tx.focus(format!("{}-field", writes.key()), false);
         true
     }
@@ -86,6 +100,7 @@ impl Window {
     /// keeps the field and its words, shows the block's new words, and takes the new version as
     /// the base of the next save.
     pub fn save_editor(&mut self) {
+        self.keep_typed();
         let Some(e) = self.editor.take() else { return };
         let text = e.edit.text.trim().to_owned();
         if text.is_empty() {
@@ -98,7 +113,11 @@ impl Window {
             Writes::Own => Kind::Own { block, text, base },
         };
         match self.op_result(kind, Some(e.block.clone())) {
-            Ok(()) => {}
+            Ok(()) => {
+                if let Some(rec) = self.kept.field.take() {
+                    self.forget(&rec.place);
+                }
+            }
             Err(Error::Stale { .. }) => {
                 let base = self.snap.document.block(&e.block).map(|b| b.content_version());
                 self.error = Some(crate::win::Shown {
@@ -115,7 +134,10 @@ impl Window {
         }
     }
 
+    /// Closes the field; a host that keeps unfinished input has its words.
     pub fn close_editor(&mut self) {
+        self.keep_typed();
+        self.kept.field = None;
         if self.editor.take().is_some() {
             self.error = self.error.take().filter(|e| e.at.is_none());
         }
@@ -154,12 +176,12 @@ pub fn editor(s: &Window, e: &Editor, now: Option<String>, look: Look) -> El {
             .label(look.tr(&format!("{what}_label")))
             .on_edit(|s: &mut Window| s.editor_field())
             .on_submit(|s: &mut Window, _| s.save_editor())
-            .on_key(|s: &mut Window, key, _| {
+            .on_input_key(|s: &mut Window, key, _| {
                 if key.key == Key::Enter && key.mods.cmd {
                     s.save_editor();
                     return true;
                 }
-                if key.key == Key::Escape {
+                if key.key == Key::Escape && s.may_close(s.editor.as_ref().is_some_and(|e| e.edit.text != e.start)) {
                     s.close_editor();
                     return true;
                 }
@@ -175,21 +197,24 @@ pub fn editor(s: &Window, e: &Editor, now: Option<String>, look: Look) -> El {
                 .key(format!("{what}-error")),
         );
     }
-    c.child(
-        row()
-            .gap(space.inline)
-            .child(
-                main_button(format!("{} ⌘↵", look.tr("save")), look)
-                    .on_press(|s: &mut Window| s.save_editor())
-                    .build(k)
-                    .key(format!("{what}-save")),
-            )
-            .child(
-                Button::new(look.tr("cancel"))
-                    .variant(ButtonVariant::Ghost)
-                    .on_press(|s: &mut Window| s.close_editor())
-                    .build(k)
-                    .key(format!("{what}-cancel")),
-            ),
-    )
+    let mut buttons = row()
+        .gap(space.inline)
+        .items_center()
+        .child(
+            main_button(format!("{} ⌘↵", look.tr("save")), look)
+                .on_press(|s: &mut Window| s.save_editor())
+                .build(k)
+                .key(format!("{what}-save")),
+        )
+        .child(
+            Button::new(look.tr(s.close_word()))
+                .variant(ButtonVariant::Ghost)
+                .on_press(|s: &mut Window| s.close_editor())
+                .build(k)
+                .key(format!("{what}-cancel")),
+        );
+    if let Some(rec) = s.kept.typed(&s.kept.field) {
+        buttons = buttons.child(unfinished::drop_button(&rec.place, format!("{what}-drop"), look));
+    }
+    c.child(buttons)
 }

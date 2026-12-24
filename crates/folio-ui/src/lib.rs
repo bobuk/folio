@@ -29,10 +29,11 @@ pub mod status;
 pub mod suggest;
 pub mod texts;
 mod threads;
+mod unfinished;
 mod view;
 pub mod win;
 
-use rune::{App, AppSpec, KeyEvent, Tx};
+use rune::{App, AppSpec, Key, KeyEvent, Tx};
 
 pub use edit::{Editor, Writes};
 pub use folio_look;
@@ -42,6 +43,7 @@ pub use links::{FileRef, Link};
 pub use look::{Look, LookChoice};
 pub use parts::{NoParts, Parts, block_key, scroll_to};
 pub use texts::Lang;
+pub use unfinished::{Place, Unfinished};
 pub use view::holds;
 pub use win::{Composer, Options, Shown, Window};
 
@@ -69,12 +71,25 @@ pub fn spec() -> AppSpec<Window> {
 }
 
 /// The host's keys first ([`Parts::on_key`]); then ⌘W closes, ⌘D is Done (only when nothing
-/// holds it).
+/// holds it). While a selection has its question open and the field has no focus yet, Tab goes to
+/// the field and Esc closes it.
 pub fn on_key(s: &mut Window, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if s.parts().on_key(s, ev, tx) {
         return true;
     }
+    if tx.focused().is_none() && s.composer.as_ref().is_some_and(|c| c.mark.is_some()) {
+        if ev.key == Key::Tab {
+            s.in_ask = true;
+            tx.focus("ask-field", true);
+            return true;
+        }
+        if ev.key == Key::Escape && s.may_close(s.asking()) {
+            s.close_ask();
+            return true;
+        }
+    }
     if ev.is_command('w') {
+        s.keep_typed();
         tx.close_window();
         return true;
     }

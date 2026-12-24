@@ -3,7 +3,8 @@
 //! conflicts) and tells the window after its own writes. It gives the window CM.app's look
 //! from CM's prefs file (read only) and watches that file too, so the window restyles when the
 //! person picks another theme in CM's Settings. A `path:line` in the words opens from the
-//! project the file is in ([`files_root`]).
+//! project the file is in ([`files_root`]). What the person typed and did not send it keeps in
+//! `.folio/` ([`Shelf`]).
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -13,15 +14,17 @@ use std::time::SystemTime;
 
 use folio_core::{Changes, Document, Error, MessageId, Op};
 use folio_look::Saved;
-use folio_ui::{AgentStatus, Host, Notify, PickWork, Rewriting, Snapshot, Working};
+use folio_ui::{AgentStatus, Host, Notify, PickWork, Place, Rewriting, Snapshot, Unfinished, Working};
 use notify::{RecursiveMode, Watcher};
 
+use crate::host::unfinished::Shelf;
 use crate::host::{self, Event, HostError, Paths, events, picks, status};
 
 /// One Markdown file as the window's document.
 pub struct FileHost {
     path: PathBuf,
     paths: Paths,
+    shelf: Shelf,
     watchers: Arc<Mutex<Vec<Notify>>>,
     watcher: Mutex<Vec<notify::PollWatcher>>,
     /// CM.app's prefs file, and the look read from it with the file's stamp.
@@ -43,6 +46,7 @@ impl FileHost {
         FileHost {
             path: path.to_path_buf(),
             paths: Paths::of(path),
+            shelf: Shelf::of(path),
             watchers: Arc::default(),
             watcher: Mutex::new(Vec::new()),
             prefs: None,
@@ -54,6 +58,12 @@ impl FileHost {
     /// a missing file gives CM's defaults until it comes.
     pub fn with_prefs(mut self, prefs: Option<PathBuf>) -> FileHost {
         self.prefs = prefs;
+        self
+    }
+
+    /// Keeps the unfinished input through `shelf` (tests give one whose writes fail).
+    pub fn with_shelf(mut self, shelf: Shelf) -> FileHost {
+        self.shelf = shelf;
         self
     }
 
@@ -147,6 +157,18 @@ impl Host for FileHost {
         Some(self.paths.file.clone())
     }
 
+    fn unfinished(&self) -> Option<Result<Vec<Unfinished>, String>> {
+        Some(self.shelf.read().map_err(|e| e.to_string()))
+    }
+
+    fn keep_unfinished(&self, item: &Unfinished) -> Result<(), String> {
+        self.shelf.keep(item).map_err(|e| e.to_string())
+    }
+
+    fn discard_unfinished(&self, place: &Place) -> Result<(), String> {
+        self.shelf.discard(place).map_err(|e| e.to_string())
+    }
+
     fn look(&self) -> Option<Saved> {
         let prefs = self.prefs.as_deref()?;
         let now = stamp(prefs);
@@ -173,9 +195,12 @@ impl Host for FileHost {
         // By names: the watcher may report the folder by another path (/private/var).
         let file = self.paths.file.file_name().map(|n| n.to_os_string());
         let name = self.paths.name.clone();
+        // The window's own notes: a write at each edit would load the document again.
+        let notes = self.paths.unfinished().file_name().map(|n| n.to_os_string());
         let ours = move |p: &Path| {
             p.file_name().map(|n| n.to_os_string()) == file
                 || (p.parent().and_then(Path::file_name).is_some_and(|d| d == ".folio")
+                    && p.file_name() != notes.as_deref()
                     && p.file_name().is_some_and(|n| n.to_string_lossy().starts_with(&name)))
         };
         let tell = watchers.clone();

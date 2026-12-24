@@ -9,6 +9,7 @@ use rune_kit::{Button, ButtonVariant, ControlSize, Markdown, MarkdownStyle};
 use crate::look::{Look, field};
 use crate::status::{self, Live};
 use crate::suggest::{self, Gate, Piece};
+use crate::unfinished::{self, Place};
 use crate::win::Window;
 
 pub fn thread(s: &Window, t: &Thread, look: Look) -> El {
@@ -206,7 +207,7 @@ fn reply(s: &Window, t: &Thread, look: Look) -> El {
                 .label(look.tr("reply_label"))
                 .on_edit(move |s: &mut Window| s.field(Some(&a)))
                 .on_submit(move |s: &mut Window, _| s.send_reply(&b))
-                .on_key(move |s: &mut Window, key, _| send_on_cmd_enter(s, &c, key)),
+                .on_input_key(move |s: &mut Window, key, _| send_on_cmd_enter(s, &c, key)),
         );
     }
     let mut buttons = row().gap(look.page.space.inline);
@@ -220,6 +221,10 @@ fn reply(s: &Window, t: &Thread, look: Look) -> El {
                 .build(k)
                 .key(format!("send-reply-{}", t.id)),
         );
+        let place = Place::Reply(id.clone());
+        if s.kept.find(&place).is_some() {
+            buttons = buttons.child(unfinished::drop_button(&place, format!("drop-reply-{}", t.id), look));
+        }
     }
     let (key, kind) = if t.closed() {
         ("reopen_thread", Kind::ReopenThread { thread: id.clone() })

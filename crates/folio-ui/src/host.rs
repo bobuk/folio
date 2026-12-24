@@ -10,6 +10,7 @@ use folio_core::{Changes, Document, Error, MessageId, Op, Policy, Readiness, app
 use folio_look::Saved;
 
 use crate::look::Look;
+use crate::unfinished::{Place, Unfinished};
 
 /// A callback the host calls, from any thread, when the document or a status changed.
 pub type Notify = Arc<dyn Fn() + Send + Sync>;
@@ -111,6 +112,24 @@ pub trait Host: 'static {
     fn document_path(&self) -> Option<PathBuf> {
         None
     }
+    /// What the person typed in this document and did not send, as the host kept it; an error
+    /// says why it cannot be read. The window asks when it opens and after every change.
+    /// `None`: the host keeps none, and the window shows nothing about it.
+    fn unfinished(&self) -> Option<Result<Vec<Unfinished>, String>> {
+        None
+    }
+    /// Keeps `item` in place of the one at the same [`Place`]. The window calls it in the frame
+    /// of each edit; when it returns `Ok`, the input is there after the program is killed. An
+    /// error shows in the window, and what was kept before stays whole.
+    fn keep_unfinished(&self, item: &Unfinished) -> Result<(), String> {
+        let _ = item;
+        Ok(())
+    }
+    /// Takes away the input of `place` alone: it was sent, or the person dropped it.
+    fn discard_unfinished(&self, place: &Place) -> Result<(), String> {
+        let _ = place;
+        Ok(())
+    }
 }
 
 /// A host in memory, for tests and the demo. Clones share one document.
@@ -131,6 +150,10 @@ struct Inner {
     restyle: Option<Restyle>,
     root: Option<PathBuf>,
     path: Option<PathBuf>,
+    /// The unfinished input; `None`: this host keeps none.
+    unfinished: Option<Vec<Unfinished>>,
+    /// Why it cannot be kept now.
+    broken: Option<String>,
     applied: Vec<Op>,
     watchers: Vec<Notify>,
 }
@@ -147,6 +170,8 @@ impl MemoryHost {
                 restyle: None,
                 root: None,
                 path: None,
+                unfinished: None,
+                broken: None,
                 applied: Vec::new(),
                 watchers: Vec::new(),
             })),
@@ -205,6 +230,17 @@ impl MemoryHost {
     pub fn with_document_path(self, path: impl Into<PathBuf>) -> MemoryHost {
         self.lock().path = Some(path.into());
         self
+    }
+
+    /// Keeps unfinished input, as folio's file host does ([`Host::unfinished`]).
+    pub fn with_unfinished(self) -> MemoryHost {
+        self.lock().unfinished = Some(Vec::new());
+        self
+    }
+
+    /// From now on the input cannot be kept, for this reason; `None`: it can again.
+    pub fn break_unfinished(&self, why: Option<&str>) {
+        self.lock().broken = why.map(str::to_owned);
     }
 
     pub fn set_conflict(&self, conflict: Option<String>) {
@@ -267,6 +303,34 @@ impl Host for MemoryHost {
 
     fn document_path(&self) -> Option<PathBuf> {
         self.lock().path.clone()
+    }
+
+    fn unfinished(&self) -> Option<Result<Vec<Unfinished>, String>> {
+        self.lock().unfinished.clone().map(Ok)
+    }
+
+    fn keep_unfinished(&self, item: &Unfinished) -> Result<(), String> {
+        let mut i = self.lock();
+        if let Some(why) = &i.broken {
+            return Err(why.clone());
+        }
+        let Some(all) = &mut i.unfinished else { return Ok(()) };
+        match all.iter_mut().find(|o| o.place == item.place) {
+            Some(old) => *old = item.clone(),
+            None => all.push(item.clone()),
+        }
+        Ok(())
+    }
+
+    fn discard_unfinished(&self, place: &Place) -> Result<(), String> {
+        let mut i = self.lock();
+        if let Some(why) = &i.broken {
+            return Err(why.clone());
+        }
+        if let Some(all) = &mut i.unfinished {
+            all.retain(|o| o.place != *place);
+        }
+        Ok(())
     }
 }
 

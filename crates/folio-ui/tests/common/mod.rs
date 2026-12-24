@@ -3,7 +3,7 @@
 
 #![allow(dead_code)]
 
-use folio_core::{Document, Op, Policy, ThreadId};
+use folio_core::{Attrs, Author, Block, Content, Document, Op, Policy, ThreadId};
 use folio_ui::{MemoryHost, Options, Parts, Window, sample};
 use rune::{App, Env, Key, KeyEvent, Mods, Runtime};
 
@@ -43,6 +43,21 @@ pub fn open(host: MemoryHost, parts: Option<Box<dyn FnOnce(Window) -> Window>>, 
     w
 }
 
+/// The window over any host; `inner` keeps its document.
+pub fn open_host(host: impl folio_ui::Host, inner: MemoryHost, size: (f32, f32)) -> Win {
+    let mut rt = App::new(folio_ui::spec())
+        .init(move || Window::with_clock(host, Options::default(), clock))
+        .headless_runtime(size, Env::new(true, 1.0));
+    rt.frame(0.0);
+    let mut w = Win {
+        rt,
+        host: inner,
+        t: 0.0,
+    };
+    w.settle();
+    w
+}
+
 /// The window over `doc` with `parts`.
 pub fn with_parts(doc: Document, parts: impl Parts, size: (f32, f32)) -> Win {
     let host = MemoryHost::new(doc, Policy::standalone());
@@ -51,6 +66,21 @@ pub fn with_parts(doc: Document, parts: impl Parts, size: (f32, f32)) -> Win {
 
 pub fn tid(n: u32) -> ThreadId {
     ThreadId::from_number(n).unwrap()
+}
+
+/// A text block of the agent that the person has seen.
+pub fn text_block(id: &str, text: &str) -> Block {
+    Block {
+        id: id.into(),
+        section: None,
+        heading: None,
+        attrs: Attrs::default(),
+        author: Author::Agent,
+        depends_on: vec![],
+        rewrite: false,
+        seen: true,
+        content: Content::Text { text: text.into() },
+    }
 }
 
 impl Win {
@@ -99,6 +129,14 @@ impl Win {
         self.settle();
     }
 
+    /// Moves the pointer to the element, then presses it, as a hand does.
+    pub fn click(&mut self, key: &str) {
+        self.settle();
+        let (x, y) = self.rt.find(key).unwrap_or_else(|| panic!("no element `{key}`"));
+        self.rt.pointer_move(x, y);
+        self.press(key);
+    }
+
     /// Two presses in a row, as a double click (on one frame's clock).
     pub fn double_press(&mut self, key: &str) {
         self.settle();
@@ -126,6 +164,41 @@ impl Win {
     /// Types into the focused field, as the person does.
     pub fn type_text(&mut self, t: &str) {
         self.key(Key::Text(t.into()), Mods::default());
+    }
+
+    /// Drags from the start of the text at `from` to the end of the one at `to`, with the button
+    /// held, as the person selects.
+    pub fn drag_over(&mut self, from: &str, to: &str) {
+        self.settle();
+        let ([x, y, _, h], [x2, y2, w2, h2]) = (self.rect(from), self.rect(to));
+        self.rt.pointer_down(x + 1.0, y + h.min(20.0) / 2.0);
+        self.settle();
+        self.rt.pointer_move(x + 40.0, y + h.min(20.0) / 2.0);
+        self.settle();
+        self.rt.pointer_move(x2 + w2 - 1.0, y2 + h2 - 4.0);
+        self.settle();
+        self.rt.pointer_up(x2 + w2 - 1.0, y2 + h2 - 4.0);
+        self.settle();
+    }
+
+    /// The key of the element that has the keyboard.
+    pub fn focused(&mut self) -> Option<String> {
+        let mut out = None;
+        self.rt.update(|_, tx| out = tx.focused().map(str::to_owned));
+        out
+    }
+
+    /// Selects bytes `range` of the drawn text at `key`.
+    pub fn select(&mut self, key: &'static str, range: std::ops::Range<usize>) {
+        self.rt.update(move |_, tx| tx.select_text(key, range));
+        self.settle();
+        self.settle();
+    }
+
+    /// ⌘C, and the text the window gives to the clipboard.
+    pub fn copied(&mut self) -> Option<String> {
+        self.cmd(Key::Command('c'));
+        self.rt.take_copy_request().map(|c| c.content().text().to_owned())
     }
 
     pub fn last_op(&self) -> Option<Op> {

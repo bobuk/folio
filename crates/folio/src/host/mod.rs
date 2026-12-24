@@ -14,6 +14,8 @@ pub mod picks;
 pub mod reader;
 pub mod status;
 pub mod store;
+#[cfg(feature = "window")]
+pub mod unfinished;
 
 use std::collections::BTreeMap;
 use std::io;

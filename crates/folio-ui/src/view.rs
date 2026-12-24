@@ -7,7 +7,7 @@ use rune_kit::{Button, ButtonVariant, Markdown, MarkdownStyle};
 
 use crate::look::{Look, main_button};
 use crate::win::Window;
-use crate::{agent, blocks, composer, status};
+use crate::{agent, blocks, composer, status, unfinished};
 
 pub fn root(s: &Window, cx: &mut Cx<Window>) -> El {
     let look = Look::of(s, cx);
@@ -84,6 +84,9 @@ fn head(s: &Window, look: Look) -> El {
     if let Some(e) = s.error.as_ref().filter(|e| e.at.is_none()) {
         h = h.child(line(e.text.clone(), look.holds, look).key("page-error"));
     }
+    h = h
+        .children(unfinished::error(s, look))
+        .children(unfinished::lost(s, look));
     if let Some(t) = tldr(d, look) {
         h = h.child(t);
     }

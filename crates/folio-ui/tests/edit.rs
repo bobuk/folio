@@ -7,7 +7,7 @@ mod common;
 use common::*;
 use folio_core::{Content, Kind, Op};
 use folio_ui::{Host, sample};
-use rune::TextEdit;
+use rune::{Key, Mods, TextEdit};
 
 /// Puts `t` in the open field, as typed.
 fn fill(w: &mut Win, t: &str) {
@@ -40,13 +40,29 @@ fn a_double_click_edits_a_text_block_on_its_version() {
 }
 
 #[test]
-fn escape_closes_the_editor_and_sends_nothing() {
+fn cancel_closes_the_editor_and_sends_nothing() {
     let mut w = window();
     w.double_press("md-goal");
     fill(&mut w, "не то");
     assert!(w.rt.state.unsent(), "typed words do not hold the window");
     w.press("edit-cancel");
     assert!(!w.has("edit-field"));
+    assert!(w.host.applied().is_empty());
+}
+
+#[test]
+fn escape_closes_an_untouched_editor_and_keeps_typed_words_no_host_holds() {
+    let mut w = window();
+    w.double_press("md-goal");
+    w.key(Key::Escape, Mods::default());
+    assert!(!w.has("edit-field"), "Esc left an untouched editor open");
+    w.double_press("md-goal");
+    fill(&mut w, "не то");
+    w.key(Key::Escape, Mods::default());
+    assert_eq!(
+        w.rt.state.editor.as_ref().expect("Esc lost typed words").edit.text,
+        "не то"
+    );
     assert!(w.host.applied().is_empty());
 }
 

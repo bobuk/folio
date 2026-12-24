@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- What you type and do not send stays: a question, a reply, an own answer, an edit of a block. It is kept
+  at each edit in `.folio/<file>.unfinished.json`, so it is there after Esc, in a new window and after
+  folio was killed. A row under the block opens it again or drops it; when its block or thread is gone,
+  the words stand on top of the page with what the place said. No command and no event shows it.
+- Selected words can be copied: the question that opens at a selection takes neither the selection nor
+  the focus (click its field or press Tab to write). Before, ⌘C copied nothing.
+- A selection goes over several blocks, and ⌘C copies all of it. Before, it stopped at the end of the
+  first block and a question on that block opened.
+- Esc closes a question, an edit and an own answer, as it should have: it only took the focus away. Where
+  the host does not keep the words, Esc closes only a field with nothing typed.
+- folio-ui: `Host::{unfinished, keep_unfinished, discard_unfinished}` with `Unfinished` and `Place`; by
+  default a host keeps none, and its window shows nothing new. `Window::close_ask`,
+  `MemoryHost::{with_unfinished, break_unfinished}`.
 - The window says what the agent does with each choice: waiting, seen, rewriting with the blocks,
   complete. `folio working FILE --block ID --event N [--rewrite BLOCK]... [--complete] [--note TEXT]`
   says it; the event must be the current `pick` of the decision, and a block must depend on it.

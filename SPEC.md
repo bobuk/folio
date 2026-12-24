@@ -30,7 +30,8 @@ person can open a standalone file in a plain editor and lose nothing at the agen
   reads files. Two hosts: `FileHost` (in `folio`) and CM.app's daemon client. The host also gives CM's
   look (`Host::look`), which the window follows live, and may restyle the page in it (`Host::restyle`:
   text styles, surfaces, spacing, the colours of a choice and of the main button); the defaults are
-  folio's own (`folio_look::Page::of`).
+  folio's own (`folio_look::Page::of`). A host may keep what the person typed and did not send
+  (`Host::unfinished`, `keep_unfinished`, `discard_unfinished`; §7): the defaults keep none.
 - `folio`: the binary: CLI and the window, the file host, the question queue (§5).
 
 CM keeps its own: `RequestId`, the TicketPlan, Tickets and Runs, SQLite history, auto-accept with undo,
@@ -147,6 +148,13 @@ a> Потому что так им можно пользоваться и вне
   says so. Limit, said plainly: an editor that saves an old copy over a newer file can lose what was written
   in between; folio sees it and keeps the lost part in the conflict file, but cannot stop it.
 
+- **Unfinished input** (§7) is in `.folio/<file>.unfinished.json`, with the file's whole name. It is the
+  window's own note: no command reads it, no event says it, and typing changes neither the document nor
+  the event log. Each change is made under the document's lock on what the file holds now, and written
+  whole as above. A file that this folio cannot read, or that has a part it does not know, is never
+  written over: the window says so, and the words stay in the window alone. A record goes after its op is
+  written; a kill between the two leaves words that were already sent, and nothing sends them again.
+
 ## 5. The agent's side: a question queue
 
 The calling agent answers (decision of 2026-12-20), so questions must survive a busy agent, a restart and
@@ -248,6 +256,10 @@ Exit codes: 0 ok, 2 bad usage, 3 not found, 4 refused, 5 precondition failed, 6 
 - One window per document. Rendered Markdown block by block; decisions as option rows (pick by click; the
   recommended one marked; waiting ones highlighted); threads under their block, closed ones folded.
 - Select words → a small composer at the selection with the quote → ⌘Enter sends. The quote stays painted.
+  The composer takes neither the selection nor the focus, so ⌘C copies the words; a click into its field
+  or Tab starts the question, and a click elsewhere or Esc closes one nobody typed in. A selection over
+  several blocks is one selection: ⌘C copies all of it, and no question opens, since a question is about
+  one block. «Спросить» on a block opens a question on all of it, with the focus in its field.
 - Thread status from §5 (в очереди, агент отвечает · note, агент не слушает). The state of a choice
   stands beside who chose; a block marked `rewrite` says «ждёт переписывания», and «переписывается»
   only while the agent's word about it is fresh.
@@ -272,6 +284,24 @@ Exit codes: 0 ok, 2 bad usage, 3 not found, 4 refused, 5 precondition failed, 6 
   вариант…» under a decision's options opens the field of an own answer; ⌘Enter saves (Edit or Own on
   the version the field opened on), Esc closes. A block changed meanwhile keeps the typed words and
   shows its new ones; a second save writes over them.
+- **What was typed and not sent stays**, where the host keeps it (the file host does): a question, a reply,
+  an own answer, an edit of a block. One place keeps one input: the quote of a question, a thread, a
+  decision, a block.
+  - The window hands it to the host in the frame of each edit, as typed: spaces, empty lines, also words
+    that were all taken out. With it go the block's version, and what the place said (its words, the
+    question with its options, or the thread) when the field opened.
+  - Esc, «Скрыть» and another field close a field and keep its words. A row under the block says what is
+    not sent; «Продолжить» opens it, and so does what opened it first. A reply is in its field again.
+  - It goes only when it was sent or by «Удалить набранное», and only that one. A refused op keeps it.
+    The window never sends it by itself.
+  - An edit and an own answer open on the version they were typed on, so on a block changed since the
+    first save is refused, also in a new window. A question finds its quote by the anchor (§2); on a
+    quote that is gone or stands in several places, or a whole block that changed, it shows what the
+    block said, and it never goes to other words.
+  - When the block or the thread is gone, or the thread closed, the words stand on top of the page with
+    what the place said, to read, copy and drop.
+  - The window says when the host could not keep the words or read them, and tries again.
+  - Where the host keeps none, nothing of this shows; Esc then closes only a field with nothing typed.
 - Links in the words: written links, `path:line` (`src/x.rs:12`, `a/b.md:3-9`, also in backticks;
   CM's files#04 rule: the last part has an extension that starts with a letter) and a path in
   backticks (`crates/x/y.rs`). A press goes to the host's `Parts::open_link`; else a written link

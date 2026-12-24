@@ -27,6 +27,8 @@ jiff = "0.2.46"
 proptest = "1.12.0"
 pulldown-cmark = { version = "0.13.6", default-features = false }
 rstest = "0.29.0"
+# Pinned to the rev CM.app uses (CM's workspace Cargo.toml).
+rune = { git = "https://github.com/anomalyco/rune", rev = "8cde66d57930264490b291a00c7b5e5819ae954d" }
 serde = { version = "1.0.229", features = ["derive"] }
 serde-saphyr = { version = "2.2.0", default-features = false, features = ["deserialize"] }
 serde_json = { version = "1.0.154", features = ["preserve_order"] }

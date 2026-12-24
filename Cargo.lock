@@ -368,6 +368,7 @@ dependencies = [
  "notify",
  "proptest",
  "rstest",
+ "rune",
  "serde",
  "serde_json",
  "signal-hook",

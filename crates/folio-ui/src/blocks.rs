@@ -11,7 +11,7 @@ use rune_kit::{Badge, BadgeVariant, Button, ButtonVariant, ControlSize, Markdown
 use crate::edit::{self, Writes};
 use crate::look::Look;
 use crate::win::Window;
-use crate::{agent, composer, pick, threads};
+use crate::{agent, composer, pick, threads, unfinished};
 
 /// The key of a block's words; a selection's path starts with it.
 pub const WORDS: &str = "md-";
@@ -89,11 +89,12 @@ pub fn block(s: &Window, b: &Block, look: Look) -> El {
     if let Some(p) = s.parts().under_block(s, b, look) {
         c = c.child(p);
     }
+    c = c.children(unfinished::on_block(s, b, look));
     for t in mine {
         c = c.child(threads::thread(s, t, look));
     }
-    if let Some(cm) = s.composer.as_ref().filter(|c| c.block == b.id && c.rect.is_none()) {
-        c = c.child(composer::card(cm, look).key("ask-inline"));
+    if let Some(cm) = s.composer.as_ref().filter(|c| c.block == b.id && c.under_block()) {
+        c = c.child(composer::card(s, cm, look).key("ask-inline"));
     }
     if why.is_some() {
         let id = b.id.clone();
@@ -149,6 +150,9 @@ pub fn words(s: &Window, b: &Block, t: &str, color: Color, look: Look) -> El {
         .build(k)
         .key(format!("{WORDS}{}", b.id))
         .w_full()
+        // Markdown makes a group of its own; without it a selection goes on over the blocks of the
+        // page, whose group is the document's.
+        .selection_group(false)
 }
 
 /// A text block's words: a double click opens its editor (CM's Draft has no «Edit» button).

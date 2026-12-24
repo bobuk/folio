@@ -1,6 +1,6 @@
 //! Files of the file host (SPEC §4): the document, its lock `<file>.lock`, and the folder
-//! `.folio/` next to it with `<name>.base`, `<name>.events`, `<name>.status.json` and
-//! conflict files. Every write is a temp file, fsync, rename.
+//! `.folio/` next to it with `<name>.base`, `<name>.events`, `<name>.status.json`, conflict
+//! files and `<file>.unfinished.json`. Every write is a temp file, fsync, rename.
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
@@ -53,6 +53,14 @@ impl Paths {
         self.inside(".status.json")
     }
 
+    /// What the person typed in the window and did not send. It has the file's whole name:
+    /// `plan.md` and `plan.txt` never share it.
+    pub fn unfinished(&self) -> PathBuf {
+        let mut n = self.file.file_name().unwrap_or_default().to_os_string();
+        n.push(".unfinished.json");
+        self.dir.join(n)
+    }
+
     /// A new conflict file for `now` (seconds since 1970).
     pub fn conflict(&self, now: i64) -> PathBuf {
         let at = jiff::Timestamp::from_second(now)
@@ -102,17 +110,35 @@ pub fn lock(paths: &Paths) -> io::Result<Lock> {
     Ok(Lock(f))
 }
 
+/// How far a write is; a test fails it there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Step {
+    /// Half of the text is in the temp file.
+    Half,
+    /// All of it is on the disk, not yet under its name.
+    Synced,
+}
+
 /// Writes `text` to `path` whole: a temp file next to it, fsync, rename. The file keeps
 /// its permissions.
 pub fn write_atomic(path: &Path, text: &str) -> io::Result<()> {
+    write_atomic_by(path, text, &|_| Ok(()))
+}
+
+/// [`write_atomic`] that asks `go_on` at each step; its error ends the write there.
+pub fn write_atomic_by(path: &Path, text: &str, go_on: &dyn Fn(Step) -> io::Result<()>) -> io::Result<()> {
     let dir = path
         .parent()
         .filter(|d| !d.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
     fs::create_dir_all(dir)?;
     let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
-    tmp.write_all(text.as_bytes())?;
+    let (first, rest) = text.as_bytes().split_at(text.len() / 2);
+    tmp.write_all(first)?;
+    go_on(Step::Half)?;
+    tmp.write_all(rest)?;
     tmp.as_file().sync_all()?;
+    go_on(Step::Synced)?;
     match fs::metadata(path) {
         Ok(meta) => fs::set_permissions(tmp.path(), meta.permissions())?,
         Err(_) => new_file_mode(tmp.path())?,
@@ -187,6 +213,7 @@ mod tests {
         assert_eq!(p.lock(), PathBuf::from("/x/plan.md.lock"));
         assert_eq!(p.base(), PathBuf::from("/x/.folio/plan.base"));
         assert_eq!(p.events(), PathBuf::from("/x/.folio/plan.events"));
+        assert_eq!(p.unfinished(), PathBuf::from("/x/.folio/plan.md.unfinished.json"));
         assert!(p.conflict(0).ends_with(".folio/plan.conflict-19700101T000000Z.md"));
     }
 

@@ -133,6 +133,25 @@ const RU: &[(&str, &str)] = &[
         "edit_stale",
         "Не сохранено: блок изменился. Твой текст остался; сохрани ещё раз, чтобы заменить.",
     ),
+    ("hide", "Скрыть"),
+    ("drop_typed", "Удалить набранное"),
+    ("kept_open", "Продолжить"),
+    ("kept_ask", "Неотправленный вопрос к «{quote}»"),
+    ("kept_ask_block", "Неотправленный вопрос ко всему блоку"),
+    ("kept_reply", "Неотправленный ответ"),
+    ("kept_own", "Несохранённый свой вариант"),
+    ("kept_edit", "Несохранённая правка"),
+    ("kept_empty", "(пусто)"),
+    ("kept_was", "Что здесь было, когда ты начал писать:"),
+    (
+        "kept_error",
+        "Набранное не сохраняется, оно есть только в этом окне: {what}",
+    ),
+    (
+        "lost",
+        "Ты это не отправил, а место в документе исчезло или обсуждение закрыто",
+    ),
+    ("copy_typed", "Скопировать набранное"),
 ];
 
 const EN: &[(&str, &str)] = &[
@@ -234,6 +253,25 @@ const EN: &[(&str, &str)] = &[
         "edit_stale",
         "Not saved: the block changed. Your text is kept; save again to replace it.",
     ),
+    ("hide", "Hide"),
+    ("drop_typed", "Discard what I typed"),
+    ("kept_open", "Continue"),
+    ("kept_ask", "Unsent question on «{quote}»"),
+    ("kept_ask_block", "Unsent question on the whole block"),
+    ("kept_reply", "Unsent reply"),
+    ("kept_own", "Unsaved option of your own"),
+    ("kept_edit", "Unsaved edit"),
+    ("kept_empty", "(empty)"),
+    ("kept_was", "What it said when you started to write:"),
+    (
+        "kept_error",
+        "What you type is not being saved; it is only in this window: {what}",
+    ),
+    (
+        "lost",
+        "You did not send this, and its place left the document or its thread is closed",
+    ),
+    ("copy_typed", "Copy what I typed"),
 ];
 
 const UK: &[(&str, &str)] = &[
@@ -329,6 +367,25 @@ const UK: &[(&str, &str)] = &[
         "edit_stale",
         "Не збережено: блок змінився. Твій текст лишився; збережи ще раз, щоб замінити.",
     ),
+    ("hide", "Сховати"),
+    ("drop_typed", "Видалити набране"),
+    ("kept_open", "Продовжити"),
+    ("kept_ask", "Ненадіслане питання до «{quote}»"),
+    ("kept_ask_block", "Ненадіслане питання до всього блоку"),
+    ("kept_reply", "Ненадіслана відповідь"),
+    ("kept_own", "Незбережений свій варіант"),
+    ("kept_edit", "Незбережена правка"),
+    ("kept_empty", "(порожньо)"),
+    ("kept_was", "Що тут було, коли ти почав писати:"),
+    (
+        "kept_error",
+        "Набране не зберігається, воно є лише в цьому вікні: {what}",
+    ),
+    (
+        "lost",
+        "Ти цього не надіслав, а місце в документі зникло або обговорення закрито",
+    ),
+    ("copy_typed", "Скопіювати набране"),
 ];
 
 fn table(lang: Lang) -> &'static [(&'static str, &'static str)] {

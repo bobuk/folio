@@ -44,6 +44,7 @@ fn a_selection_inside_bold_asks_on_its_source_characters() {
     w.settle();
     let c = w.rt.state.composer.as_ref().expect("no composer");
     assert_eq!((c.block.as_str(), c.anchor.quote.as_str()), ("goal", "инструментом"));
+    w.click("ask-field");
     w.type_text("Каким именно?");
     w.cmd(Key::Enter);
     let start = sample::INTRO[..sample::INTRO.find("инструментом").unwrap()]
@@ -159,6 +160,7 @@ fn a_reload_keeps_the_composer_text_and_finds_its_words_again() {
     w.rt.update(move |_, tx| tx.select_text("md-store/b0", at..at + "рядом".len()));
     w.settle();
     w.settle();
+    w.click("ask-field");
     w.type_text("пишу вопрос");
     // The agent answers a question and rewrites the block above the selected words.
     let q = MessageId::new(tid(3), 1);

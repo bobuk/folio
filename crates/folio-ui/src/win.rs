@@ -22,6 +22,7 @@ use crate::look::{Look, LookChoice};
 use crate::parts::{NoParts, Parts};
 use crate::status::{self, Line};
 use crate::texts::{self, Lang};
+use crate::unfinished::{Kept, Place};
 
 /// How the window starts.
 #[derive(Clone, Copy, Debug, Default)]
@@ -41,9 +42,16 @@ pub struct Composer {
     pub anchor: Anchor,
     /// The selected text as drawn, painted while the question is written.
     pub mark: Option<TextMark>,
-    /// The selection's box; the composer stands under it. `None`: under the block.
+    /// The selection's box; the composer stands under it. `None` with no `mark`: under the block.
     pub rect: Option<[f32; 4]>,
     pub edit: TextEdit,
+}
+
+impl Composer {
+    /// It stands under its block, not at a selection.
+    pub fn under_block(&self) -> bool {
+        self.rect.is_none() && self.mark.is_none()
+    }
 }
 
 /// A refusal of the host, shown where the op was made.
@@ -62,7 +70,7 @@ pub fn now_secs() -> i64 {
 }
 
 pub struct Window {
-    host: Box<dyn Host>,
+    pub(crate) host: Box<dyn Host>,
     /// [`Host::document_path`], asked once.
     path: Option<PathBuf>,
     /// The host's own parts of the window ([`Parts`]); none for the standalone window.
@@ -92,8 +100,13 @@ pub struct Window {
     pub copied: bool,
     /// The last selection box the view saw; the selection handler reads it.
     pub last_rect: Cell<Option<[f32; 4]>>,
+    /// The pointer is over the question at the selection, or Tab goes into it: when the
+    /// selection clears now, the question stays.
+    pub(crate) in_ask: bool,
     /// Takes keys typed while no field is open (a field closed between two events).
     pub(crate) scratch: TextEdit,
+    /// What was typed and not sent, when the host keeps it ([`Host::unfinished`]).
+    pub(crate) kept: Kept,
 }
 
 impl Window {
@@ -111,7 +124,7 @@ impl Window {
             .look()
             .inspect(|l| options.lang = Lang::of_code(&l.lang))
             .unwrap_or_default();
-        Window {
+        let mut w = Window {
             snap: host.snapshot(),
             cm,
             path: host.document_path(),
@@ -130,8 +143,12 @@ impl Window {
             error: None,
             copied: false,
             last_rect: Cell::new(None),
+            in_ask: false,
             scratch: TextEdit::new(""),
-        }
+            kept: Kept::default(),
+        };
+        w.read_kept();
+        w
     }
 
     /// The window with a host's own parts.
@@ -171,6 +188,8 @@ impl Window {
         let now = (self.clock)();
         let ticked = now != self.now;
         self.now = now;
+        // Before a new snapshot: what the person typed in this frame is kept first.
+        let kept = self.keep_typed() | self.keep_again(tx);
         let moved = self.dirty.swap(false, Ordering::SeqCst);
         if moved {
             self.reload();
@@ -188,7 +207,7 @@ impl Window {
         self.copied &= line.is_some_and(|l| l.needs_person());
         let parts = self.parts();
         let theirs = parts.poll(self, moved, tx);
-        moved || (ticked && waits) || theirs
+        moved || (ticked && waits) || theirs || kept
     }
 
     /// A new snapshot; the composer's words are found again in the new text.
@@ -208,6 +227,7 @@ impl Window {
                 c.anchor = a;
             }
         }
+        self.read_kept();
     }
 
     /// The person's op, through the host. A refusal shows at `at` (or on top); a success
@@ -277,23 +297,24 @@ impl Window {
 
     /// Opens the composer on the whole block.
     pub fn ask_block(&mut self, block: &str, tx: &mut Tx) {
-        if self.composer.as_ref().is_some_and(|c| !c.edit.text.trim().is_empty()) {
+        if self.asking() && !self.kept.on {
             return;
         }
-        self.composer = Some(Composer {
-            block: block.to_owned(),
-            anchor: Anchor::whole(block),
-            mark: None,
-            rect: None,
-            edit: TextEdit::new(""),
-        });
+        self.close_ask();
+        self.open_ask(Anchor::whole(block), None, None);
         tx.focus("ask-field", false);
         // It opens under the block, maybe below what the window shows.
         tx.scroll_into_view("ask-inline");
     }
 
+    /// A question has words typed in it.
+    pub(crate) fn asking(&self) -> bool {
+        self.composer.as_ref().is_some_and(|c| !c.edit.text.trim().is_empty())
+    }
+
     /// Sends the question being written: an Ask on its words where they are now.
     pub fn send_ask(&mut self) {
+        self.keep_typed();
         let Some(c) = self.composer.take() else { return };
         let text = c.edit.text.trim().to_owned();
         let range = match self.snap.document.block(&c.block) {
@@ -327,10 +348,13 @@ impl Window {
         };
         if !self.op(kind, None) {
             self.composer = Some(c);
+        } else if let Some(rec) = self.kept.ask.take() {
+            self.forget(&rec.place);
         }
     }
 
     pub fn send_reply(&mut self, thread: &ThreadId) {
+        self.keep_typed();
         let Some(edit) = self.replies.get(thread) else { return };
         let text = edit.text.trim().to_owned();
         if text.is_empty() {
@@ -344,6 +368,7 @@ impl Window {
             None,
         ) {
             self.replies.remove(thread);
+            self.forget(&Place::Reply(thread.clone()));
             self.look_thread(thread);
         }
     }
@@ -393,7 +418,7 @@ impl Window {
 
     /// A field has text not sent yet.
     pub fn unsent(&self) -> bool {
-        self.composer.as_ref().is_some_and(|c| !c.edit.text.trim().is_empty())
+        self.asking()
             || self.replies.values().any(|e| !e.text.trim().is_empty())
             || self.editor.as_ref().is_some_and(|e| e.edit.text != e.start)
     }

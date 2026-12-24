@@ -1,0 +1,88 @@
+---
+source: crates/folio-ui/tests/unfinished.rs
+expression: "all.join(\"\\n--\\n\")"
+---
+head 
+ Без названия
+seen-all 
+label Всё прочитано (1)
+thread-t0001 
+ «Green»
+msg-t0001.1 
+b0 Ты: Which leaves?
+msg-t0001.2 
+b0 Агент: Sencha.
+reply-t0001 
+send-reply-t0001 
+label Ответить
+close_thread-t0001 
+label Закрыть
+own-cups 
+ Свой вариант…
+--
+head 
+ Без названия
+seen-all 
+label Всё прочитано (1)
+thread-t0001 
+ «Green»
+msg-t0001.1 
+b0 Ты: Which leaves?
+msg-t0001.2 
+b0 Агент: Sencha.
+reply-t0001 
+send-reply-t0001 
+label Ответить
+close_thread-t0001 
+label Закрыть
+ask-inline 
+ весь блок
+ask-field a question
+ask-send 
+label Отправить
+ask-cancel 
+label Отмена
+own-cups 
+ Свой вариант…
+--
+head 
+ Без названия
+seen-all 
+label Всё прочитано (1)
+edit-one 
+edit-field The blue kettle holds seven cups.an edit
+edit-save 
+label Сохранить ⌘↵
+edit-cancel 
+label Отмена
+thread-t0001 
+ «Green»
+msg-t0001.1 
+b0 Ты: Which leaves?
+msg-t0001.2 
+b0 Агент: Sencha.
+reply-t0001 a reply
+send-reply-t0001 
+label Ответить
+close_thread-t0001 
+label Закрыть
+own-cups 
+ Свой вариант…
+--
+head 
+ Без названия
+seen-all 
+label Всё прочитано (1)
+thread-t0001 
+ «Green»
+msg-t0001.1 
+b0 Ты: Which leaves?
+msg-t0001.2 
+b0 Агент: Sencha.
+reply-t0001 a reply
+send-reply-t0001 
+label Ответить
+close_thread-t0001 
+label Закрыть
+own-cups 
+ Свой вариант…

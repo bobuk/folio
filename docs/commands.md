@@ -55,6 +55,13 @@ folio working plan.md --block store --event 7 --complete
 An unfinished choice comes again after a restart, marked `"again": true`: once when `review`
 starts, and from `wait` when nobody acknowledged it or worked on it for two minutes.
 
+## What was typed and not sent
+
+`folio open` and `folio review` keep what the person types in the window at each edit, in
+`.folio/` ([format.md](format.md)): it is there after Esc, after the window closed or folio was
+killed. It is only for the window: `show`, `pending`, `wait`, `review` and `result` never print
+it, and the agent gets the words when the person sends them.
+
 Text arguments take `-` for stdin. `--as person|agent` changes who does an op.
 
 Exit codes: 0 ok, 2 bad usage, 3 not found, 4 refused, 5 precondition failed (the message
