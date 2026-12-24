@@ -63,6 +63,7 @@ pub struct Earlier {
 pub struct Preview {
     /// The identity of the document in the marks of its tasks.
     pub document: String,
+    /// The title of the document as others read it: with no path of this computer.
     #[serde(default)]
     pub title: Option<String>,
     /// The address others can read the document at.
@@ -85,8 +86,8 @@ pub struct Preview {
     pub problems: Vec<Problem>,
     /// What the next creation sends, in order.
     pub outgoing: Vec<Payload>,
-    /// The version of everything the person approves: the destination, who can read it, and
-    /// `outgoing`.
+    /// The version of everything the person approves: the destination, who can read it,
+    /// `title` and `outgoing`.
     pub words: ContentVersion,
 }
 
@@ -304,10 +305,10 @@ impl Preview {
             .collect();
         let outgoing: Vec<Payload> = payloads.into_iter().filter(|p| todo.contains(&p.task)).collect();
         let exposed = record.report.as_ref().and_then(|r| r.visibility);
-        let words = ContentVersion::of(&(to.map(Destination::key), exposed, native, &outgoing));
+        let words = ContentVersion::of(&(to.map(Destination::key), exposed, native, &title, &outgoing));
         Preview {
             document: record.document.clone(),
-            title: doc.meta.title.clone(),
+            title,
             link,
             problems: problems(&plan.tasks, &todo, &there),
             unmatched_decisions: plan.loose_decisions().map(|d| d.block.clone()).collect(),

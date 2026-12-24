@@ -278,6 +278,26 @@ fn no_path_of_this_computer_goes_out() {
     }
 }
 
+#[rstest]
+#[case(cm())]
+#[case(issues())]
+#[case(todo())]
+fn a_path_in_the_title_of_the_document_goes_to_no_destination(#[case] to: Destination) {
+    let w = world();
+    let here = w.path().canonicalize().unwrap();
+    let title = format!("title: Move {}/notes.md to /home/someone/old.md", here.display());
+    std::fs::write(w.file(), PLAN.replace("title: Offline notes", &title)).unwrap();
+    press(&w.at(&to)).unwrap();
+    let all = format!("{:?}{}", w.fake.sent(), w.read("TODO.md"));
+    assert!(all.contains("Source: Move notes.md to …/old.md, `#steps`"), "{all}");
+    if to == todo() {
+        assert!(all.starts_with("[]## Move notes.md to …/old.md\n"), "{all}");
+    }
+    for private in [here.to_str().unwrap(), w.path().to_str().unwrap(), "/home/someone"] {
+        assert!(!all.contains(private), "{private} in {all}");
+    }
+}
+
 #[test]
 fn a_markdown_file_keeps_every_other_byte() {
     let w = world();

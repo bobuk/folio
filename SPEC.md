@@ -752,7 +752,8 @@ A destination that is not there leaves the others open.
 Where a destination has no edges, they are in the words (`After`). Tasks before others are created first.
 
 **What goes out** is shown to the letter before. A path under the project's folder goes out relative; another
-absolute path of this computer goes out as its last part. The document itself is never published: a task names
+absolute path of this computer goes out as its last part: in titles, texts, and the title of the document, which
+a Markdown file has as a heading. The document itself is never published: a task names
 its block (`#steps, item 2`) and links to the document only when the person gave an address (or the front
 matter has `url: https://…`). For a repository that is public, or whose readers `gh` does not tell, a second
 question shows the repository and every title, body and link. The approval is for those very words, that place

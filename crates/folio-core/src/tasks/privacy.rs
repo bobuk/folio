@@ -29,9 +29,16 @@ const TOPS: [&str; 24] = [
     "var",
 ];
 
-/// Where a path may begin: not inside a word, an address or another path.
+/// Where a path may begin: not inside a word, an address or another path. `_` is emphasis.
 fn begins(before: Option<char>) -> bool {
-    before.is_none_or(|c| !(c.is_alphanumeric() || matches!(c, '/' | '\\' | '_' | '-' | '.' | '~' | '%' | '…')))
+    before.is_none_or(|c| !(c.is_alphanumeric() || matches!(c, '/' | '\\' | '-' | '.' | '~' | '%' | '…')))
+}
+
+/// `done` ends with an option of one letter, whose path stands right after it (`-I/usr/include`).
+fn option(done: &str) -> bool {
+    let rest = done.strip_suffix(|c: char| c.is_ascii_alphabetic());
+    rest.and_then(|r| r.strip_suffix('-'))
+        .is_some_and(|r| begins(r.chars().next_back()))
 }
 
 /// The length of a path that starts at `s`, or 0. `before` is the character it stands after.
@@ -87,7 +94,7 @@ pub fn scrub(text: &str, roots: &[String]) -> String {
     while let Some(c) = text[at..].chars().next() {
         let s = &text[at..];
         let scheme = s.get(..7).filter(|p| p.eq_ignore_ascii_case("file://"));
-        if begins(before) || scheme.is_some() {
+        if begins(before) || scheme.is_some() || option(&text[..at]) {
             let skip = scheme.map_or(0, |p| p.len());
             // `file://host/…` names a computer too.
             let path = &s[skip..];
@@ -145,6 +152,8 @@ mod tests {
     #[case("\\\\server\\share\\x.txt", "…/x.txt")]
     #[case("<file:///tmp/a/b>", "<…/b>")]
     #[case("path=/var/folders/ab/T/x", "path=…/x")]
+    #[case("_/home/someone/x.md_ and __/work/app/a__", "_…/x.md_ and __a__")]
+    #[case("cc -I/home/someone/inc -L/work/app/lib", "cc -I…/inc -Llib")]
     fn a_path_of_this_computer_does_not_go_out(#[case] text: &str, #[case] want: &str) {
         assert_eq!(scrub(text, &["/work/app/".into()]), want);
     }
@@ -154,6 +163,7 @@ mod tests {
     #[case("the route /api/notes and GET /home")]
     #[case("src/homes/a.rs ~/a ./tmp/x and/or 1/2")]
     #[case("a: b, x://y")]
+    #[case("src/a-b/tmp/x my-a/tmp/x")]
     #[case("Слово/слово «/»")]
     fn other_words_stay(#[case] text: &str) {
         assert_eq!(scrub(text, &["/work/app".into(), "/".into(), String::new()]), text);

@@ -147,6 +147,25 @@ fn no_path_of_this_computer_is_in_what_goes_out() {
 }
 
 #[test]
+fn the_title_of_the_document_has_no_path_of_this_computer_and_is_part_of_the_approval() {
+    let mut d = doc(PLAN);
+    let mut r = record(Edits::default(), file(), Relations::Text);
+    let mut titled = |title: &str, r: &Record| {
+        d.meta.title = Some(title.into());
+        Preview::of(&d, r, &["/work/app".into()], false)
+    };
+    let p = titled("Move /work/app/a.md to /home/someone/b.md", &r);
+    assert_eq!(p.title.as_deref(), Some("Move a.md to …/b.md"));
+    assert!(p.outgoing[0].body.contains("Source: Move a.md to …/b.md, `#steps`"));
+
+    // A link drops the brackets of the title; the heading of a file keeps them.
+    r.edits.link = Some("https://docs.example/plan".into());
+    let (one, other) = (titled("Plan [a]", &r), titled("Plan a", &r));
+    assert_eq!(one.outgoing, other.outgoing);
+    assert_ne!(one.words, other.words);
+}
+
+#[test]
 fn states_come_back_from_the_record_and_hold_what_follows() {
     let d = doc(PLAN);
     let mut r = record(Edits::default(), issues(), Relations::Native);

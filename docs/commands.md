@@ -372,7 +372,7 @@ places stay open. In a public repository, or one whose readers are not known, it
 and links once more and asks. The question ends when any of them changes.
 
 The document is not published. The tasks name its blocks, and link to it only when you give an address others
-can open. Paths of this computer do not go out.
+can open. Paths of this computer do not go out, also not with the title of the document.
 
 When something goes wrong, open the tasks again: what was created has its link, what failed says why, and the
 next press sends only the rest. When an answer was lost, folio does not know whether a task is there. It looks
@@ -392,7 +392,7 @@ prints what the window shows, starts no command and writes nothing:
 | `decisions`, `unmatched_decisions` | every decision with its `answer`; the ones no task follows |
 | `unmatched_instructions` | instructions that belong to no task |
 | `removed`, `earlier` | tasks the person removed; tasks created from words that left the document |
-| `link` | the address of the document for others |
+| `title`, `link` | the title of the document as it goes out, with no path of this computer; its address for others |
 | `destination`, `report` | where the tasks go, and what the last look found: `unavailable`, `relations`, `visibility` |
 | `problems` | `cycle`, `dangling`, `unselected`: what holds the creation |
 | `outgoing`, `words` | the exact titles and texts the next press sends, and their version |
