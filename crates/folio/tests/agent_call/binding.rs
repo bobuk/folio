@@ -88,6 +88,34 @@ fn a_binding_that_an_agent_asked_for_stays() {
     assert_eq!(heard(&w, &[("CODEX_THREAD_ID", NEW)]), Some(asked));
 }
 
+#[rstest::rstest]
+#[case::edit(&["--access", "edit"], Access::Edit, &[])]
+#[case::a_variable(&["--access", "read", "--pass-env", "ACME_KEY"], Access::Read, &["ACME_KEY"])]
+fn a_conversation_bound_by_itself_may_ask_for_its_own_rights_once(
+    #[case] rights: &[&str],
+    #[case] access: Access,
+    #[case] pass_env: &[&str],
+) {
+    let w = world();
+    let ids = [("CLAUDE_CODE_SESSION_ID", CLAUDE)];
+    assert!(heard(&w, &ids).unwrap().by_itself);
+    let p = w.fake("claude", "");
+    let bind = |rights: &[&str]| {
+        let who = ["agent", "bind", "plan.md", "claude", "--conversation", CLAUDE];
+        cli(&w, &[&who[..], &["--program", p.to_str().unwrap()], rights].concat())
+    };
+    let r = bind(rights);
+    assert_eq!(r.code, 0, "{}", r.err);
+    let asked = w.binding();
+    assert_eq!((asked.access, asked.by_itself), (access, false));
+    assert_eq!(asked.pass_env, pass_env);
+    assert!(w.consent().is_none(), "the person is still asked");
+    assert_eq!(heard(&w, &ids), Some(asked), "listening again changes nothing");
+    // What the agent asked for is its limit from now on.
+    let more = ["--access", "edit", "--pass-env", "ACME_KEY", "--pass-env", "MORE"];
+    assert_eq!(bind(&more).code, 4);
+}
+
 #[test]
 fn an_old_skill_of_the_user_is_written_again_and_a_changed_one_stays() {
     let w = world();

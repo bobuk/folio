@@ -77,7 +77,8 @@ pub struct Binding {
     pub pass_env: Vec<String>,
     pub bound_at: i64,
     /// folio made it from the environment of a command ([`super::speaker`]): the next
-    /// conversation that works with the document takes its place.
+    /// conversation that works with the document takes its place, and its own conversation may
+    /// ask for other rights.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub by_itself: bool,
 }
@@ -345,19 +346,20 @@ pub fn make(file: &DocFile, asked: &Asked, env: &Env, now: i64) -> Result<Bindin
 }
 
 /// Keeps `new` as the agent of its document. The same conversation, or a new one with no id yet,
-/// never gets more rights than it had.
+/// never gets more rights than it asked for before. A binding folio made itself is no such limit:
+/// nobody chose its rights, and the person is asked about the new ones.
 pub fn bind(file: &DocFile, new: &Binding, me: &owner::Me) -> Result<()> {
     let place = file.home().place(file)?;
     let _held = still(file, &place, me)?;
     let old: Option<Binding> = place.read(&place.binding()).map_err(|e| refused(e.to_string()))?;
-    if let Some(old) = old {
+    if let Some(old) = old.filter(|b| !b.by_itself) {
         let same = old.agent == new.agent && (new.conversation.is_none() || new.conversation == old.conversation);
         let wider = new.access > old.access
             || old.denied.iter().any(|r| !new.denied.contains(r))
             || new.pass_env.iter().any(|v| !old.pass_env.contains(v));
         // One that folio made itself leaves the one an agent asked for as it is, with no error: only
         // here, under the lock, is it sure which one is kept.
-        if new.by_itself && !old.by_itself {
+        if new.by_itself {
             return Ok(());
         }
         if same && wider {

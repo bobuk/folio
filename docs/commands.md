@@ -416,6 +416,7 @@ folio agent unbind plan.md
   person is asked to begin a new one; its id is kept once the agent has it.
 - `--access read|edit` is what the called agent may do, never more than the conversation may now. The
   same conversation cannot be bound again with more rights: `unbind` first, and the person allows it anew.
+  A binding that folio made by itself is no such limit: the conversation may ask for more over it.
 - `--program` and `--directory` are kept as absolute paths. `claude` and `codex` are found in `PATH`; the
   folder is the current one by default.
 - `--deny` is a rule in Claude Code's form. `--pass-env` names a variable the agent needs over the usual

@@ -551,7 +551,8 @@ and Linux; `docs/commands.md` has the commands, the call protocol, the limits of
   `folio agent bind`. The binding is the
   kind of agent, an absolute program, a folder, the exact id of the
   conversation, the rights (`read` or `edit`) with what is denied, and names of variables. The same
-  conversation never gets more rights by a new bind.
+  conversation never gets more rights by a new bind, except over a binding folio made by itself: nobody chose
+  its rights, and the consent is asked anew.
 - **Consent** is to a mark of the document, the agent, the program with its file, the folder, the rights and
   the variables. Any other mark asks again. It is checked at the call and before every start of the
   program. The conversation is not in it: a new one has the same rights, and is a question of its own.
