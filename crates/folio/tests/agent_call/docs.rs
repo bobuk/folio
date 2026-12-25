@@ -4,6 +4,8 @@ use std::path::Path;
 
 use clap::Parser;
 use folio::cli::{AgentAction, Cli, Command};
+use folio::host::binding;
+use folio::host::owner::Me;
 
 use super::*;
 
@@ -125,13 +127,20 @@ fn the_docs_name_every_field_folio_keeps() {
     let p = w.fake("claude", "claude \"$@\"; exit 3");
     let mut asked = w.asked(Kind::Claude, p);
     asked.pass_env = vec!["ACME_KEY".into()];
+    // One that folio makes itself has a key more; the one an agent asks for takes its place.
+    let mut own = binding::make(&w.file, &asked, &w.env, w.now()).unwrap();
+    own.by_itself = true;
+    binding::bind(&w.file, &own, &Me::default()).unwrap();
+    let mut kept = w.private();
+    assert!(kept.iter().any(|(_, t)| t.contains("\"by_itself\"")), "{kept:?}");
     w.try_bind(&asked).unwrap();
     w.ask("Why?");
     w.later(200);
     assert_eq!(w.run(), Phase::Failed);
+    kept.extend(w.private());
     let docs = file("docs/commands.md");
     let mut seen = 0;
-    for (path, text) in &w.private() {
+    for (path, text) in &kept {
         let whole = serde_json::from_str::<serde_json::Value>(text).map(|v| vec![v]);
         let records = whole.unwrap_or_else(|_| text.lines().map(|l| serde_json::from_str(l).unwrap()).collect());
         for key in records.iter().flat_map(|r| r.as_object().unwrap().keys()) {

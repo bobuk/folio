@@ -355,6 +355,11 @@ pub fn bind(file: &DocFile, new: &Binding, me: &owner::Me) -> Result<()> {
         let wider = new.access > old.access
             || old.denied.iter().any(|r| !new.denied.contains(r))
             || new.pass_env.iter().any(|v| !old.pass_env.contains(v));
+        // One that folio made itself leaves the one an agent asked for as it is, with no error: only
+        // here, under the lock, is it sure which one is kept.
+        if new.by_itself && !old.by_itself {
+            return Ok(());
+        }
         if same && wider {
             return Err(refused(
                 "the conversation would get more rights than it had; bind the conversation that has them",

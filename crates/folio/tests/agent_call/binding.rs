@@ -1,7 +1,7 @@
 //! `folio agent bind`: what is remembered, where, and what is refused.
 
 use folio::host::HostError;
-use folio::host::binding::Access;
+use folio::host::binding::{self, Access};
 use folio::host::owner::Me;
 
 use super::*;
@@ -241,6 +241,31 @@ fn the_same_conversation_or_one_with_no_id_never_gets_more_rights() {
         Access::Edit,
         "the person is asked about it"
     );
+}
+
+/// The order of a race: `folio agent bind` ends after folio looked who is bound and before folio
+/// keeps the binding it made itself.
+#[test]
+fn a_binding_made_by_itself_never_replaces_one_that_was_asked_for() {
+    let w = world();
+    let p = w.fake("claude", "");
+    let asked = binding::make(&w.file, &w.asked(Kind::Claude, p), &w.env, w.now()).unwrap();
+    let mut same = asked.clone();
+    same.by_itself = true;
+    same.access = Access::Read;
+    let mut another = same.clone();
+    another.conversation = Some(NEW.into());
+    let bind = |b| binding::bind(&w.file, b, &Me::default()).unwrap();
+    // One that folio made gives its place to the next one, and to one that is asked for.
+    for b in [&same, &another, &asked] {
+        bind(b);
+        assert_eq!(&w.binding(), b);
+    }
+    let kept = std::fs::read(w.place().binding()).unwrap();
+    for b in [&same, &another] {
+        bind(b);
+        assert_eq!(std::fs::read(w.place().binding()).unwrap(), kept);
+    }
 }
 
 #[test]

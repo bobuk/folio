@@ -503,7 +503,7 @@ write under `calls/`. No words of the agent, no values of variables, no conversa
 
 | File | Keys |
 |---|---|
-| `binding.json` | `folio_binding` (the version, `1`), `document`, `agent`, `name`, `program`, `directory`, `conversation`, `access`, `denied`, `pass_env` (names), `bound_at` |
+| `binding.json` | `folio_binding` (the version, `1`), `document`, `agent`, `name`, `program`, `directory`, `conversation`, `access`, `denied`, `pass_env` (names), `bound_at`, `by_itself` (`true`: folio made the binding itself; absent when an agent asked for it) |
 | `consent.json` | `folio_consent`, `document`, `program`, `directory`, `access`, `conditions` (a mark of all of them), `at` |
 | `run.json` | the last run: `folio_run`, `document`, `id`, `phase`, `new_conversation`, `since`, `at`, `starts`, `failure`, `code` (the exit code) |
 | `log.jsonl` | when a run changed, 200 lines at most: `at`, `run`, `phase`, `failure`, `code` |
