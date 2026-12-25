@@ -74,7 +74,9 @@ pub fn command(dir: &Path) -> Command {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_folio"));
     // Never the home of whoever runs the tests.
     cmd.env("HOME", home_of(dir).unwrap_or_else(|| "/nowhere".into()));
-    for k in ["XDG_STATE_HOME", "XDG_CONFIG_HOME"] {
+    // Nor their agent: the conversation that runs the tests and its skills.
+    let theirs = ["CLAUDE_CONFIG_DIR", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID"];
+    for k in ["XDG_STATE_HOME", "XDG_CONFIG_HOME"].into_iter().chain(theirs) {
         cmd.env_remove(k);
     }
     cmd.current_dir(dir);

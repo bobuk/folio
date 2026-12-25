@@ -35,6 +35,7 @@ pub mod revert;
 #[cfg(all(unix, feature = "window"))]
 pub mod runner;
 pub mod share;
+pub mod speaker;
 pub mod status;
 pub mod store;
 pub mod tasks;

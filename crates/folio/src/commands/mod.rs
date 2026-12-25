@@ -31,6 +31,9 @@ pub fn run(cli: &Cli) -> Result<i32> {
     let Some(command) = &cli.command else {
         return crate::open_list();
     };
+    if let Command::Open { file, .. } | Command::Review { file, .. } | Command::Wait { file, .. } = command {
+        spoken(file, now);
+    }
     match command {
         Command::New {
             file,
@@ -126,6 +129,21 @@ pub fn run(cli: &Cli) -> Result<i32> {
             let file = &document(file)?;
             finished(file, ops::run(file, op, &ops::because(cmd)?, now))
         }
+    }
+}
+
+/// An agent opens a document or listens to it: its conversation can be called back from now on,
+/// and its skill is the one of this folio. The command goes on whatever comes of it.
+fn spoken(file: &Path, now: i64) {
+    let (me, env) = (Me::from_env(), std::env::vars_os().collect());
+    if me.called() {
+        return;
+    }
+    if let (Ok(file), Ok(cwd)) = (document(file), std::env::current_dir()) {
+        host::speaker::bind(&file, &env, &cwd, &me, now);
+    }
+    if let Ok(places) = Places::from_env() {
+        skill::refresh(&places);
     }
 }
 

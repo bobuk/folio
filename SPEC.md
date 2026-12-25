@@ -529,7 +529,9 @@ pending too, in an open or a closed thread, until a report, a withdrawal or Done
   `/skills/folio/SKILL.md`; Codex and other agents of `.agents/skills`: `<project>/.agents/skills/folio/
   SKILL.md`, or `~/.agents/skills/folio/SKILL.md`. The project is the nearest folder up with `.git` or
   `.jj`, else the current folder. It writes only when the file differs and prints the path. `folio agent
-  uninstall` removes the folder only when its SKILL.md is folio's.
+  uninstall` removes the folder only when its SKILL.md is folio's. The user's own copies stay those of this
+  folio: `open`, `review` and `wait` write one again when it is the text of an earlier folio that nobody
+  changed (`agent/refresh.rs`); a project's copy is a file of its repository and stays.
 
 Exit codes: 0 ok, 2 bad usage, 3 not found, 4 refused, 5 precondition failed, 6 not folio, 7 check errors.
 
@@ -542,7 +544,11 @@ and Linux; `docs/commands.md` has the commands, the call protocol, the limits of
   not fit with the reason, or ready with its `Terms`), the live `Run` and the last `Failure`; the window
   sends `call_agent` with the very terms the person saw, and `stop_agent`. The window knows no agent and
   starts nothing.
-- **Binding.** Only the agent knows its conversation, so it says it: `folio agent bind`. The binding is the
+- **Binding.** Only the agent knows its conversation. `open`, `review` and `wait` take its id from the
+  environment that Claude Code or Codex gives them and bind it by themselves (`host/speaker.rs`), only
+  where no agent asked for a binding: Claude Code to read and answer, Codex to edit, as its read-only sandbox
+  cannot write an answer. The person's consent is asked as for any other. Any other binding the agent says itself:
+  `folio agent bind`. The binding is the
   kind of agent, an absolute program, a folder, the exact id of the
   conversation, the rights (`read` or `edit`) with what is denied, and names of variables. The same
   conversation never gets more rights by a new bind.

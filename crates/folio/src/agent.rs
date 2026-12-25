@@ -3,6 +3,9 @@
 
 use std::path::{Path, PathBuf};
 
+mod refresh;
+
+pub use refresh::refresh;
 use serde::Serialize;
 
 use crate::host::{HostError, Result, home};

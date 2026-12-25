@@ -191,8 +191,7 @@ impl Runner {
             return Ok(true);
         }
         // An editor may be half through a save: the next look reads it.
-        let doc = self.reader.poll(now).and_then(|_| read(&self.file)).ok();
-        let doc = doc.map(|p| p.doc);
+        let doc = self.reader.poll(now).ok().and_then(|_| self.document());
         if let Some(f) = &mut self.between {
             f();
         }
@@ -208,6 +207,14 @@ impl Runner {
             self.watch(now, doc.as_ref(), stopping)?;
         }
         Ok(!self.run.phase.lives())
+    }
+
+    /// The document, when it can be read. An empty file is a save that has only begun, not an
+    /// ordinary document with nothing in it.
+    fn document(&self) -> Option<Document> {
+        let doc = read(&self.file).ok()?.doc;
+        let whole = std::fs::metadata(&self.file).is_ok_and(|m| m.len() > 0);
+        whole.then_some(doc)
     }
 
     fn asked_to_stop(&self) -> bool {
@@ -439,7 +446,7 @@ impl Runner {
             at: now,
         };
         // Its last words may have come after this look read the document.
-        let doc = read(&self.file).ok().map(|p| p.doc);
+        let doc = self.document();
         self.settle(ended, doc.as_ref(), now)
     }
 

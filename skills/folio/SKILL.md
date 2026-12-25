@@ -143,8 +143,12 @@ acknowledge, or left for two minutes, comes again (`"again": true`). `folio pend
 lists every question that still waits and every open instruction.
 
 **So the person can call you back**: when you are gone or silent, the window can start you again in this
-very conversation, if you bind the document once, right after you open it. Bind only what you may do in
-this conversation, never more, and name what you must not touch:
+very conversation. In Claude Code and Codex `folio open`, `review` and `wait` bind this conversation to
+the document by themselves: Claude Code to read the folder and answer, Codex to edit in the project too (its
+read-only sandbox cannot write an answer). Bind it yourself, right after you open it, only when Claude Code
+should also edit files, when this session has limits that are not in its settings, or
+when `folio agent binding <file>` names nobody. Bind only what you may do in this conversation, never more,
+and name what you must not touch:
 
 ```sh
 folio agent bind <file> claude --conversation "$CLAUDE_CODE_SESSION_ID" --access edit

@@ -397,7 +397,12 @@ again in the very conversation it had, on what waits in the document. macOS and 
 
 ### Binding
 
-The agent binds the document once, from its own conversation:
+Claude Code and Codex need do nothing: `folio open`, `review` and `wait` see the id of the conversation
+that runs them (`CLAUDE_CODE_SESSION_ID`, `CODEX_THREAD_ID`) and bind it to a document that has no agent,
+Claude Code with `--access read` in the folder the conversation began in, Codex with `--access edit` in the
+project (its read-only sandbox cannot write an answer). The person still allows the first start. Such a binding goes over to the next
+conversation that works with the document; one that an agent asked for stays. With both variables set
+folio binds nobody. An agent binds the document itself when it needs other rights or limits:
 
 ```sh
 folio agent bind plan.md claude --conversation "$CLAUDE_CODE_SESSION_ID" --access edit --deny "Read(private/**)"

@@ -15,8 +15,91 @@ fn cli(w: &World, args: &[&str]) -> Run {
         ("CLAUDE_CONFIG_DIR", None),
         ("CODEX_HOME", None),
         ("FOLIO_RUN", None),
+        ("CLAUDE_CODE_SESSION_ID", None),
+        ("CODEX_THREAD_ID", None),
     ];
     folio_env(&w.work, args, None, &env)
+}
+
+/// `folio wait` as the conversation that the variables `ids` name runs it. The programs of the
+/// agents are fakes in a folder of `PATH`.
+fn heard(w: &World, ids: &[(&str, &str)]) -> Option<folio::host::binding::Binding> {
+    let home = w.root.join("home");
+    let claude = w.fake("claude", "");
+    let codex = w.fake("codex", "");
+    let bins = [
+        claude.parent().unwrap(),
+        codex.parent().unwrap(),
+        std::path::Path::new("/usr/bin"),
+    ];
+    let path = std::path::PathBuf::from(std::env::join_paths(bins).unwrap());
+    let id = |name| {
+        ids.iter()
+            .find(|(k, _)| *k == name)
+            .map(|(_, v)| std::path::Path::new(*v))
+    };
+    let env = [
+        ("HOME", Some(home.as_path())),
+        ("PATH", Some(path.as_path())),
+        ("XDG_STATE_HOME", None),
+        ("CLAUDE_CONFIG_DIR", None),
+        ("CODEX_HOME", None),
+        ("FOLIO_RUN", None),
+        ("CLAUDE_CODE_SESSION_ID", id("CLAUDE_CODE_SESSION_ID")),
+        ("CODEX_THREAD_ID", id("CODEX_THREAD_ID")),
+    ];
+    let r = folio_env(&w.work, &["wait", "plan.md", "--timeout", "0", "--json"], None, &env);
+    assert_eq!(r.code, 0, "{}", r.err);
+    w.place().read(&w.place().binding()).unwrap()
+}
+
+#[test]
+fn a_conversation_that_listens_is_bound_by_itself() {
+    let w = world();
+    assert!(heard(&w, &[]).is_none(), "nobody says who runs it");
+    let both = [("CLAUDE_CODE_SESSION_ID", CLAUDE), ("CODEX_THREAD_ID", NEW)];
+    assert!(heard(&w, &both).is_none(), "two say it");
+    assert!(heard(&w, &[("CLAUDE_CODE_SESSION_ID", "the last one")]).is_none());
+    // The conversation began in another folder than the one folio runs in.
+    let began = w.root.join("began");
+    let kept = w.root.join("home/.claude/projects/-began");
+    std::fs::create_dir_all(&began).unwrap();
+    std::fs::create_dir_all(&kept).unwrap();
+    let line = serde_json::json!({ "type": "user", "cwd": began });
+    let text = format!("{{\"type\":\"mode\"}}\n{line}\n");
+    std::fs::write(kept.join(format!("{CLAUDE}.jsonl")), text).unwrap();
+    let b = heard(&w, &[("CLAUDE_CODE_SESSION_ID", CLAUDE)]).unwrap();
+    assert_eq!((b.conversation.as_deref(), b.access), (Some(CLAUDE), Access::Read));
+    assert_eq!(b.directory, began.to_str().unwrap());
+    assert!(w.consent().is_none(), "the person is still asked");
+    // The next conversation that works with the document takes its place.
+    let b = heard(&w, &[("CODEX_THREAD_ID", NEW)]).unwrap();
+    assert_eq!((b.name.as_str(), b.conversation.as_deref()), ("Codex", Some(NEW)));
+    assert_eq!(b.access, Access::Edit, "its read-only sandbox cannot write an answer");
+    assert!(w.consent().is_none());
+}
+
+#[test]
+fn a_binding_that_an_agent_asked_for_stays() {
+    let w = world();
+    let p = w.fake("claude", "");
+    w.try_bind(&w.asked(folio::host::binding::Kind::Claude, p)).unwrap();
+    let asked = w.binding();
+    assert_eq!(heard(&w, &[("CODEX_THREAD_ID", NEW)]), Some(asked));
+}
+
+#[test]
+fn an_old_skill_of_the_user_is_written_again_and_a_changed_one_stays() {
+    let w = world();
+    let file = w.root.join("home/.agents/skills/folio/SKILL.md");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    let old = include_str!("../fixtures/skill-old.md");
+    std::fs::write(&file, old).unwrap();
+    heard(&w, &[]);
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), folio::agent::SKILL);
+    std::fs::write(&file, format!("{old}mine\n")).unwrap();
+    heard(&w, &[]);
+    assert!(std::fs::read_to_string(&file).unwrap().ends_with("mine\n"));
 }
 
 #[test]

@@ -76,6 +76,10 @@ pub struct Binding {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pass_env: Vec<String>,
     pub bound_at: i64,
+    /// folio made it from the environment of a command ([`super::speaker`]): the next
+    /// conversation that works with the document takes its place.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub by_itself: bool,
 }
 
 /// The person allowed these very conditions for this document.
@@ -332,6 +336,7 @@ pub fn make(file: &DocFile, asked: &Asked, env: &Env, now: i64) -> Result<Bindin
         denied: asked.denied.clone(),
         pass_env: asked.pass_env.clone(),
         bound_at: now,
+        by_itself: false,
     };
     binding.denied = conditions(&binding, file.home(), env)
         .map_err(|e| refused(e.to_string()))?
