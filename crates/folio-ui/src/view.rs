@@ -344,7 +344,8 @@ fn holds_as(
 }
 
 /// «Готово» at the bottom, disabled with the list of what holds it, and the instructions that
-/// remain (they do not hold it); after Done, the way back.
+/// remain (they do not hold it); after Done, the way back, unless the person changes a done
+/// document.
 fn footer(s: &Window, look: Look) -> El {
     let k = look.k;
     let d = &s.snap.document;
@@ -360,8 +361,11 @@ fn footer(s: &Window, look: Look) -> El {
         .fill(k.c.bg_base)
         .border_sides([0.5, 0.0, 0.0, 0.0], k.c.border_weak);
     if d.done() {
-        let words = parts.done_line(s, look).unwrap_or_else(|| look.tr("done_state"));
-        let action = parts.action(s, look).unwrap_or_else(|| {
+        // Not «закрыт» where the person still changes it.
+        let state = if s.edits_done() { "done" } else { "done_state" };
+        let words = parts.done_line(s, look).unwrap_or_else(|| look.tr(state));
+        // Where the person changes the document as it is, there is nothing to go back for.
+        let reopen = || {
             Button::new(look.tr("reopen"))
                 .variant(ButtonVariant::Ghost)
                 .on_press(|s: &mut Window| {
@@ -369,11 +373,12 @@ fn footer(s: &Window, look: Look) -> El {
                 })
                 .build(k)
                 .key("reopen")
-        });
+        };
+        let action = parts.action(s, look).or_else(|| (!s.edits_done()).then(reopen));
         return bar
             .child(text(words).font(ty.small_strong).color(look.accent).grow(1.0))
             .children(tasks::button(s, look))
-            .child(action);
+            .children(action);
     }
     let now = status::rewriting(&s.snap.agent, s.now);
     let list = holds_as(d, &s.snap.readiness, s.media.on, look, |id| {

@@ -1,11 +1,11 @@
 //! CM's Draft on folio-core (SPEC §6). CM stores `CmDraft { request, document, plan,
 //! lifecycle, block_versions }`; its op kinds map one to one onto folio-core's ops, and
-//! what is CM's own (the Request, the planned Ticket, auto-accept with Undo, Tickets)
+//! what is CM's own (the Request, the planned Ticket, auto-accept, Tickets)
 //! stays here, beside the document.
 //!
 //! - [`wire`]: CM's Draft JSON as cm-model writes it today.
 //! - [`convert`]: that JSON ↔ a folio [`Document`](folio_core::Document), losslessly.
-//! - [`CmDraft`]: the Draft with CM's operations, Accept, Undo and the Spec.
+//! - [`CmDraft`]: the Draft with CM's operations, Accept and the Spec.
 //! - [`replay`]: a stored op log played through folio-core.
 
 pub mod convert;
@@ -17,7 +17,7 @@ pub mod wire;
 
 use std::collections::BTreeMap;
 
-use folio_core::{Document, Policy};
+use folio_core::{Document, DoneHistory, Policy};
 use serde::{Deserialize, Serialize};
 
 pub use convert::ConvertError;
@@ -26,8 +26,8 @@ pub use error::CmError;
 /// The rules of a CM Draft.
 pub const POLICY: Policy = Policy::cm();
 
-/// The Undo window after an auto-accept, in seconds (CM decision 166).
-pub const UNDO_SECONDS: i64 = 600;
+/// The rules of a CM Draft whose host lets the person change it after Accept, at any time.
+pub const DONE_EDITS_POLICY: Policy = POLICY.with_done_edits();
 
 /// The one Ticket a Draft keeps for its Accept (CM's TicketPlan).
 pub trait KeptPlan {
@@ -50,7 +50,8 @@ impl KeptPlan for serde_json::Value {
 pub struct Lifecycle {
     /// Accepted by itself (no decision ever needed the person).
     pub auto: bool,
-    /// The end of the Undo window of an auto-accept.
+    /// Old data: until when CM once took an auto-accept back. It is kept as it was stored; no
+    /// rule reads it and nothing sets a new one.
     pub undo_until: Option<i64>,
 }
 
@@ -67,6 +68,10 @@ pub struct CmDraft<P = serde_json::Value> {
     /// Analyst's `revise` names one as its base.
     #[serde(default)]
     pub block_versions: BTreeMap<String, u32>,
+    /// The outcome at Accept and what the person changed since, under [`DONE_EDITS_POLICY`].
+    /// `None`: nothing was changed under it, and the document's own outcome is the one of Accept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub done_history: Option<DoneHistory>,
 }
 
 fn no_plan<P>() -> Option<P> {
@@ -82,6 +87,7 @@ impl<P> CmDraft<P> {
             plan: None,
             lifecycle: Lifecycle::default(),
             block_versions: BTreeMap::new(),
+            done_history: None,
         }
     }
 

@@ -17,6 +17,11 @@ pub struct Policy {
     pub unique_labels: bool,
     /// The agent may finish the document. The person (and CM's daemon) always may.
     pub agent_may_finish: bool,
+    /// The person may still change a done document: an edit, a choice, an own answer, a question
+    /// or a reply. It stays done, and nobody else writes in it. Off unless the host says so
+    /// ([`Policy::with_done_edits`]).
+    #[serde(default)]
+    pub person_edits_done: bool,
 }
 
 impl Policy {
@@ -27,6 +32,7 @@ impl Policy {
             agent_states_person_choice: false,
             unique_labels: true,
             agent_may_finish: false,
+            person_edits_done: false,
         }
     }
 
@@ -37,6 +43,15 @@ impl Policy {
             agent_states_person_choice: true,
             unique_labels: false,
             agent_may_finish: false,
+            person_edits_done: false,
+        }
+    }
+
+    /// The same rules, and the person may change a done document.
+    pub const fn with_done_edits(self) -> Policy {
+        Policy {
+            person_edits_done: true,
+            ..self
         }
     }
 }

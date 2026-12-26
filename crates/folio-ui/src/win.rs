@@ -46,6 +46,7 @@ pub struct Options {
     pub lang: Lang,
     /// Close the window once the document is done (`folio review` ends there). A host with
     /// [`Host::tasks`] shows their preview then, and the window closes when the person leaves it.
+    /// Not for a document that was done before, where the host lets the person change it.
     pub close_on_done: bool,
     /// The theme, mode and size over CM's look; the default follows CM.
     pub look: LookChoice,
@@ -137,6 +138,8 @@ pub struct Window {
     pub(crate) history: Option<history::Open>,
     /// What the person did in this window.
     pub(crate) undo: Undo,
+    /// The document was done when the window opened, and is since.
+    pub(crate) was_done: bool,
     /// What the host has for ordinary Markdown and clean copies.
     pub(crate) ordinary: Ordinary,
     /// Notifications and the badge, where the host has them ([`Host::notifications`]).
@@ -173,6 +176,7 @@ impl Window {
             undo: Undo::default(),
             ordinary: Ordinary::of(&host),
             notifications,
+            was_done: snap.document.done() || snap.failed(),
             snap,
             cm,
             path: host.document_path(),
@@ -307,6 +311,7 @@ impl Window {
         self.keep_change_place(&was);
         self.beside.reload(&self.snap.document);
         let old_lang = self.lang();
+        self.follow_done();
         self.follow_tasks(old.document.done());
         self.reread_calling();
         if let Some(l) = self.host.look() {

@@ -10,7 +10,8 @@ use std::sync::Arc;
 
 use folio_core::markdown::{Checklist, Include, LostChoice};
 use folio_core::{
-    Action, BlockChange, BlockHistory, Changes, Document, Error, MessageId, Op, Preview, Readiness, Revert, Stopped,
+    Action, BlockChange, BlockHistory, Changes, Document, DoneHistory, Error, MessageId, Op, Preview, Readiness,
+    Revert, Stopped,
 };
 use folio_look::Saved;
 
@@ -347,6 +348,21 @@ pub trait Host: 'static {
     fn revert(&self, r: &Revert, seen: &Preview) -> Result<Applied, Stopped> {
         let _ = (r, seen);
         Err(no_history())
+    }
+    /// The person may change a done document, at any time: edits, choices, own answers, questions
+    /// and replies go to [`Host::apply`] as before Done. The document stays done, the window has no
+    /// «Открыть снова», and a window opened on a done document does not close for it. This only
+    /// shows the permission: the host gives it in the policy of its `apply`
+    /// ([`folio_core::Policy::with_done_edits`]), which refuses all else. Asked on every draw.
+    fn edits_done(&self) -> bool {
+        false
+    }
+    /// The outcome the document had at Done and every change since, in order. A host with
+    /// [`Host::edits_done`] makes it with [`DoneHistory::after`] from the [`Changes`] of each op and
+    /// saves both in one step, before `apply` returns `Ok`. `None`: the document is open, or the
+    /// host keeps no such history. It is not [`Host::block_history`], which has a limit.
+    fn done_history(&self) -> Option<DoneHistory> {
+        None
     }
     /// The person's clock at `at` (seconds since the epoch): seconds to add to UTC.
     fn utc_offset(&self, at: i64) -> i32 {

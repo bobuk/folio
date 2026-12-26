@@ -923,6 +923,7 @@ dependencies = [
  "rune-highlights",
  "rune-kit",
  "rune-theme-opencode",
+ "serde_json",
  "similar",
  "ttf-parser",
 ]

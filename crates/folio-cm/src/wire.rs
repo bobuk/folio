@@ -1,7 +1,9 @@
 //! CM's Draft JSON as cm-model writes it today (`cm-model/src/draft.rs`, `draft_op.rs`,
 //! `draft_accept.rs`, `draft_spec.rs`): the same fields, order and serde attributes, so a
-//! stored Draft reads and writes back byte for byte. `P` is CM's TicketPlan; it stays CM's.
+//! stored Draft reads and writes back byte for byte. `P` is CM's TicketPlan; it stays CM's. One
+//! field is new: `done_history`, there only once the person changed an accepted Draft.
 
+use folio_core::DoneHistory;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -121,6 +123,7 @@ pub enum DraftState {
     Accepted {
         at: i64,
         auto: bool,
+        /// Old data, see [`crate::Lifecycle::undo_until`].
         undo_until: Option<i64>,
     },
 }
@@ -135,6 +138,9 @@ pub struct Draft<P = Value> {
     pub state: DraftState,
     #[serde(default = "none", skip_serializing_if = "Option::is_none")]
     pub plan: Option<P>,
+    /// See [`crate::CmDraft::done_history`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub done_history: Option<DoneHistory>,
 }
 
 fn none<P>() -> Option<P> {
@@ -242,13 +248,6 @@ impl Readiness {
     pub fn ready(&self) -> bool {
         self.waiting.is_empty() && self.rewriting.is_empty() && self.open_comments.is_empty() && !self.empty
     }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Reopen {
-    Undo,
-    Back,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

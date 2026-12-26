@@ -61,9 +61,11 @@ fn action_key(a: ActionKind) -> &'static str {
 }
 
 impl Window {
-    /// The person's op is written: it may be taken back, and its versions may be missing.
+    /// The person's op is written: it may be taken back, and its versions may be missing. A change
+    /// of a done document is not: the host keeps it in the history of the document.
     pub(crate) fn did(&mut self, done: Applied) {
-        self.undo.done.extend(done.action);
+        let back = done.action.filter(|_| done.changes.done_edit.is_none());
+        self.undo.done.extend(back);
         self.undo.unsaved = done.unsaved;
     }
 

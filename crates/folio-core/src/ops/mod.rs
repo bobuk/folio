@@ -21,6 +21,7 @@ use crate::model::{
     ThreadId, Tldr,
 };
 use crate::policy::Policy;
+use crate::result::DoneEdit;
 
 pub use action::Action;
 pub use parts::PartRange;
@@ -208,7 +209,9 @@ pub enum Kind {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         block: Option<String>,
     },
-    /// Done (CM: Accept), when nothing holds the document.
+    /// Done (CM: Accept), when nothing holds the document. Then only `Seen`, `Reopen` and, where
+    /// the policy lets the person change a done document, `Edit`, `Pick`, `Own`, `Ask`, `AskPart`
+    /// and `Reply` of the person are taken.
     Done {
         at: i64,
     },
@@ -290,12 +293,16 @@ pub struct Changes {
     pub text_changed: bool,
     /// A repeat that changed nothing; the revision did not grow.
     pub noop: bool,
+    /// The person changed a done document: the record for the host's
+    /// [`DoneHistory`](crate::DoneHistory).
+    pub done_edit: Option<DoneEdit>,
 }
 
 /// Applies `op` to a copy of `doc`.
 pub fn apply(doc: &Document, op: Op, policy: &Policy) -> Result<Changes> {
     check_rights(&op, policy)?;
-    check_state(doc, &op.kind)?;
+    life::check_state(doc, &op, policy)?;
+    let target = doc.done().then(|| life::Target::of(&op.kind)).flatten();
     let mut c = Changes {
         document: doc.clone(),
         ..Changes::default()
@@ -386,7 +393,17 @@ pub fn apply(doc: &Document, op: Op, policy: &Policy) -> Result<Changes> {
         } => c.restore(&block, base, &words, &stale, policy)?,
         Kind::Undo { action, settled } => c.undo(&action, &settled)?,
     }
+    if target.as_ref().is_some_and(|t| t.same(doc, &c.document)) {
+        return Ok(Changes {
+            document: doc.clone(),
+            noop: true,
+            ..Changes::default()
+        });
+    }
     c.finish();
+    if let Some(t) = target {
+        c.record(&t, doc);
+    }
     Ok(c)
 }
 
@@ -415,16 +432,6 @@ fn check_rights(op: &Op, policy: &Policy) -> Result<()> {
             "rights",
             format!("{:?} may not do this", op.by).to_lowercase(),
         ))
-    }
-}
-
-/// A done document takes only `seen` and `reopen`.
-fn check_state(doc: &Document, kind: &Kind) -> Result<()> {
-    match kind {
-        Kind::Seen { .. } | Kind::Reopen => Ok(()),
-        Kind::Done { .. } if doc.done() => Err(Error::refused("done.already", "the document is done already")),
-        _ if doc.done() => Err(Error::refused("done", "the document is done; reopen it first")),
-        _ => Ok(()),
     }
 }
 

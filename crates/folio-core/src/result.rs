@@ -5,9 +5,10 @@
 use serde::{Deserialize, Serialize};
 
 use crate::model::{
-    Activation, Author, DocState, Document, InstructionState, Message, MessageId, Part, Report, Section, SuggestionId,
-    SuggestionStatus, Thread, ThreadId, Tldr,
+    Activation, Author, Decision, DocState, Document, InstructionState, Message, MessageId, OptionId, Part, Report,
+    Section, SuggestionId, SuggestionStatus, Thread, ThreadId, Tldr,
 };
+use crate::ops::Changes;
 
 /// What a decision came to.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -19,6 +20,19 @@ pub enum Choice {
     Own,
     /// Nothing is chosen.
     None,
+}
+
+impl Choice {
+    pub fn of(d: &Decision) -> Choice {
+        match (&d.own, d.chosen.and_then(|i| d.options.get(i).map(|o| (i, o)))) {
+            (Some(_), _) => Choice::Own,
+            (None, Some((index, o))) => Choice::Option {
+                index,
+                label: o.label.clone(),
+            },
+            (None, None) => Choice::None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -162,18 +176,10 @@ impl Outcome {
             .iter()
             .filter_map(|b| {
                 let d = b.content.decision()?;
-                let choice = match (&d.own, d.chosen.and_then(|i| d.options.get(i).map(|o| (i, o)))) {
-                    (Some(_), _) => Choice::Own,
-                    (None, Some((index, o))) => Choice::Option {
-                        index,
-                        label: o.label.clone(),
-                    },
-                    (None, None) => Choice::None,
-                };
                 Some(DecisionOutcome {
                     block: b.id.clone(),
                     question: d.question.clone(),
-                    choice,
+                    choice: Choice::of(d),
                     answer: d.text(),
                     decided_by: d.decided_by,
                     product: d.product,
@@ -265,5 +271,99 @@ impl Document {
 
     pub fn outcome(&self) -> Outcome {
         Outcome::of(self)
+    }
+}
+
+/// What the person did to a done document ([`crate::Policy::person_edits_done`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DoneOp {
+    Edit,
+    Pick,
+    Own,
+    /// A question on words of a block, or of a part of a decision.
+    Ask,
+    Reply,
+}
+
+/// The answer of a decision before or after a change: which one it is, and whose.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DoneChoice {
+    #[serde(flatten)]
+    pub choice: Choice,
+    /// The persistent id of the chosen option, when it has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub option: Option<OptionId>,
+    pub decided_by: Author,
+}
+
+impl DoneChoice {
+    pub(crate) fn of(d: &Decision) -> DoneChoice {
+        let option = d.chosen.filter(|_| d.own.is_none()).and_then(|i| d.options.get(i));
+        DoneChoice {
+            choice: Choice::of(d),
+            option: option.and_then(|o| o.id.clone()),
+            decided_by: d.decided_by,
+        }
+    }
+}
+
+/// One change of a done document: `apply` makes it for each op that changed something.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DoneEdit {
+    /// The document's revision after the change.
+    pub revision: u64,
+    pub by: Author,
+    pub op: DoneOp,
+    /// The block it changed, or the one its thread is on.
+    pub block: String,
+    /// Of a question or a reply: its thread and its message.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thread: Option<ThreadId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<MessageId>,
+    /// The words before: of the block, or of the decision's answer. A new message has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub old: Option<String>,
+    /// The words after, or those of the message.
+    pub new: String,
+    /// Of a decision: its answer before and after.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub old_choice: Option<DoneChoice>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub new_choice: Option<DoneChoice>,
+}
+
+/// A done document's outcome as it was at Done, and every change since, the oldest first. The
+/// host saves it together with the document; nothing is ever taken out of it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DoneHistory {
+    pub outcome: Outcome,
+    #[serde(default)]
+    pub edits: Vec<DoneEdit>,
+}
+
+impl DoneHistory {
+    /// The history of a done document that nobody changed since; an open one has none.
+    pub fn start(doc: &Document) -> Option<DoneHistory> {
+        doc.done().then(|| DoneHistory {
+            outcome: Outcome::of(doc),
+            edits: Vec::new(),
+        })
+    }
+
+    /// What the host saves with `changes`, the result of an op on `before`; `history` is what it
+    /// saved last. A document done before its host kept a history starts one here. A document
+    /// opened again has none: the next Done has an outcome of its own.
+    pub fn after(history: Option<&DoneHistory>, before: &Document, changes: &Changes) -> Option<DoneHistory> {
+        if !changes.document.done() {
+            return None;
+        }
+        if !before.done() {
+            return DoneHistory::start(&changes.document);
+        }
+        let mut now = history.cloned().or_else(|| DoneHistory::start(before))?;
+        now.edits.extend(changes.done_edit.clone());
+        Some(now)
     }
 }

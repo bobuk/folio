@@ -174,6 +174,20 @@ fn a_review_stays_for_its_tasks_and_closes_when_the_person_leaves_them() {
     assert_eq!((desk.created(), desk.edits()), (0, 0), "to leave creates nothing");
 }
 
+/// Where the person may change a done document, a window opened on one is for the document.
+#[test]
+fn a_review_of_a_done_document_that_may_be_changed_shows_it_and_stays() {
+    let host = MemoryHost::new(document(), Policy::standalone().with_done_edits());
+    finish(&host);
+    let desk = FakeDesk::over(&host);
+    let mut w = review(host.clone().with_tasks(desk), host);
+    assert!(!w.has("tasks") && w.has("page") && !w.closes());
+    w.press("tasks-open");
+    w.press("tasks-close");
+    w.settle();
+    assert!(w.has("page") && !w.closes(), "it closed with the preview");
+}
+
 #[test]
 fn a_task_shows_its_whole_words_and_everything_that_goes_with_it() {
     let (w, _) = finished();

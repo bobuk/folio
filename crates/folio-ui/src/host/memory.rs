@@ -6,8 +6,8 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use folio_core::{
-    Action, Author, BlockChange, BlockHistory, Changes, Document, Error, Kept, Kind, MessageId, Op, Policy, Preview,
-    Reaction, Revert, Stopped, apply, preview,
+    Action, Author, BlockChange, BlockHistory, Changes, Document, DoneHistory, Error, Kept, Kind, MessageId, Op,
+    Policy, Preview, Reaction, Revert, Stopped, apply, preview,
 };
 use folio_look::Saved;
 
@@ -60,6 +60,7 @@ struct Inner {
     unreadable: Option<String>,
     /// `None`: this host keeps no history.
     history: Option<History>,
+    done_history: Option<DoneHistory>,
     applied: Vec<Op>,
     watchers: Vec<Notify>,
 }
@@ -104,6 +105,7 @@ impl MemoryHost {
                 notifications: None,
                 unreadable: None,
                 history: None,
+                done_history: None,
                 applied: Vec::new(),
                 watchers: Vec::new(),
             })),
@@ -372,6 +374,9 @@ impl Inner {
     fn apply(&mut self, op: Op) -> Result<Applied, Error> {
         let c = apply(&self.doc, op.clone(), &self.policy)?;
         let action = (op.by == Author::Person).then(|| Action::of(&self.doc, &c.document, &op.kind));
+        if self.policy.person_edits_done {
+            self.done_history = DoneHistory::after(self.done_history.as_ref(), &self.doc, &c);
+        }
         self.doc = c.document.clone();
         self.applied.push(op);
         let kept = self.history.as_ref();
@@ -413,6 +418,14 @@ impl Host for MemoryHost {
 
     fn history(&self) -> bool {
         self.lock().history.is_some()
+    }
+
+    fn edits_done(&self) -> bool {
+        self.lock().policy.person_edits_done
+    }
+
+    fn done_history(&self) -> Option<DoneHistory> {
+        self.lock().done_history.clone()
     }
 
     fn block_history(&self, block: &str) -> BlockHistory {

@@ -26,6 +26,7 @@ mod clean_copy;
 mod composer;
 mod decision;
 pub mod document_list;
+mod done;
 pub mod edit;
 mod history;
 pub mod host;

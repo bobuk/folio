@@ -222,6 +222,55 @@ fn a_replay_that_goes_another_way_is_reported() {
     );
 }
 
+/// The log of an accepted Draft that CM once turned back by `step`, accepted again after it.
+fn returned(auto: bool, step: &str) -> Vec<(DraftOp, i64)> {
+    let daemon = |step: &str| DraftOp::Daemon { step: step.into() };
+    let accept = if auto { "auto_accept" } else { "accept" };
+    let blocks = vec![text("goal", Section::Goal, "Keep Drafts.", &[])];
+    let write = AnalystOp::Write {
+        tldr: tldr("Drafts."),
+        blocks,
+    };
+    let edit = PersonOp::Edit {
+        block: "goal".into(),
+        text: "Keep every Draft.".into(),
+    };
+    let ops = [
+        DraftOp::Analyst(write),
+        daemon(accept),
+        daemon(step),
+        DraftOp::Person(edit),
+        daemon(accept),
+    ];
+    // Far apart: the time of an old step decides nothing any more.
+    ops.into_iter().zip((0..).map(|n| 100 + n * 1_000_000)).collect()
+}
+
+#[rstest]
+#[case::undo_of_an_auto_accept(true, "undo")]
+#[case::back_from_an_auto_accept(true, "back")]
+#[case::back_from_the_persons_accept(false, "back")]
+fn an_old_return_in_a_log_replays_at_any_time_and_leaves_no_deadline(#[case] auto: bool, #[case] step: &str) {
+    let mut log = returned(auto, step);
+    let last = log.pop().unwrap();
+    let open = replay(1, log.clone()).unwrap();
+    assert_eq!((open.accepted(), open.lifecycle), (false, Default::default()));
+    log.push(last);
+    let d = replay(1, log).unwrap();
+    assert_eq!(d.block_text("goal").unwrap(), "Keep every Draft.");
+    assert_eq!(
+        wire_json(&d)["state"],
+        serde_json::json!({"state": "accepted", "at": 4_000_100, "auto": auto, "undo_until": null})
+    );
+}
+
+#[rstest]
+#[case::the_person_accepted(returned(false, "undo"))]
+#[case::nothing_was_accepted(returned(true, "undo").into_iter().filter(|(op, _)| !matches!(op, DraftOp::Daemon { step } if step == "auto_accept")).collect())]
+fn an_undo_of_what_was_no_auto_accept_does_not_replay(#[case] log: Vec<(DraftOp, i64)>) {
+    assert!(replay::<Value>(1, log).is_err());
+}
+
 fn author() -> impl Strategy<Value = DraftAuthor> {
     prop_oneof![
         Just(DraftAuthor::Person),
@@ -352,6 +401,7 @@ fn draft() -> impl Strategy<Value = Draft> {
                 comments,
                 state,
                 plan: None,
+                done_history: None,
             }
         })
 }

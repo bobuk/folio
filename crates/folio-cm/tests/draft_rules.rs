@@ -4,8 +4,8 @@
 mod common;
 
 use common::*;
+use folio_cm::CmDraft;
 use folio_cm::wire::*;
-use folio_cm::{CmDraft, UNDO_SECONDS};
 
 #[test]
 fn picking_an_option_puts_its_text_in_and_marks_dependents() {
@@ -98,7 +98,7 @@ fn auto_accept_only_when_nobody_had_to_wait() {
     assert!(d.try_auto_accept(100));
     assert_eq!(
         wire_json(&d)["state"],
-        serde_json::json!({"state": "accepted", "at": 100, "auto": true, "undo_until": 100 + UNDO_SECONDS})
+        serde_json::json!({"state": "accepted", "at": 100, "auto": true, "undo_until": null})
     );
     let mut w = written(Some(WaitReason::Scope));
     assert!(!w.try_auto_accept(100));
@@ -112,35 +112,8 @@ fn auto_accept_only_when_nobody_had_to_wait() {
 }
 
 #[test]
-fn undo_inside_the_window_and_back_only_before_a_work_run() {
-    let mut d = written(None);
-    d.try_auto_accept(100);
-    assert_eq!(d.reopen(200, true, false).unwrap(), Reopen::Undo);
-    d.try_auto_accept(1_000);
-    let late = 1_000 + UNDO_SECONDS + 1;
-    assert_eq!(d.clone().reopen(late, false, false).unwrap(), Reopen::Back);
-    assert_eq!(
-        d.reopen(late, true, false).unwrap_err().rule(),
-        "draft.reopen.run_started"
-    );
-}
-
-#[test]
-fn no_undo_and_no_back_once_tickets_are_made() {
-    let mut d = written(None);
-    d.try_auto_accept(100);
-    for at in [200, 100 + UNDO_SECONDS + 1] {
-        let err = d.clone().reopen(at, false, true).unwrap_err();
-        assert_eq!(err.rule(), "draft.reopen.tickets");
-    }
-    assert!(d.accepted());
-}
-
-#[test]
 fn a_repair_accepts_an_open_draft_once_and_clears_rewrites() {
     let mut d = written(None);
-    d.try_auto_accept(100);
-    d.reopen(200, false, false).unwrap();
     d.document.blocks[0].rewrite = true;
     assert!(d.repair_accepted(100));
     assert_eq!(
@@ -205,10 +178,7 @@ fn an_accepted_draft_takes_no_more_edits() {
     ] {
         let err = d.apply_person(&op).unwrap_err();
         assert_eq!(err.rule(), "draft.accepted");
-        assert_eq!(
-            err.to_string(),
-            "the Draft is accepted; turn it back into a Draft first"
-        );
+        assert_eq!(err.to_string(), "the Draft is accepted; it does not take this change");
     }
     assert_eq!(d.apply_analyst(&write_op()).unwrap_err().rule(), "draft.accepted");
     assert_eq!(d.accept(2).unwrap_err().to_string(), "the Draft is already accepted");

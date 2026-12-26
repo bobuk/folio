@@ -22,7 +22,8 @@ person can open a standalone file in a plain editor and lose nothing at the agen
   - `readiness`: what still holds the document (waiting decisions, rewrites, open threads); the rule is a
     `Policy` the host gives (standalone allows open threads at Done; CM does not, decisions 157/166).
   - `markdown`: parse and print the file format (§3), span-based and lossless.
-  - `result`: the immutable outcome (CM's Spec is built from it).
+  - `result`: the immutable outcome (CM's Spec is built from it), and the history of a done document that the
+    person changed (§2, «After Done»).
   - `lookup`: where the words of a thread are now (§2, «Lookup»): one answer for all who ask.
   - `tasks`: the tasks of a finished document (§9): the rules, the person's edits, the preview and the
     exact words that go out. It sends nothing.
@@ -50,14 +51,16 @@ person can open a standalone file in a plain editor and lose nothing at the agen
   is edited in the window as ever, and none of these parts is there.
   A host may let the person's other devices in to its document (`Host::sharing`, a `ShareDesk`; §10): by
   default there is none, and the window shows nothing of it.
+  A host may let the person change a done document (`Host::edits_done`, `done_history`; §2 «After Done», §7): by
+  default it does not, and a done document is read, or opened again.
   A host may tell the person what happened while they were elsewhere (`Host::notifications`, a
   `NotificationDesk`; §7.1): by default there is none, and the window has no button for it and asks the
   system for nothing.
 - `folio`: the binary: CLI and the window, the file host, the list of documents, the question queue (§5),
   and the computer's end of a document on another device (§10).
 
-CM keeps its own: `RequestId`, the TicketPlan, Tickets and Runs, SQLite history, auto-accept with undo,
-the Analyst's rights. CM stores `CmDraft { document, request, plan, lifecycle }` and its op log in one
+CM keeps its own: `RequestId`, the TicketPlan, Tickets and Runs, SQLite history, auto-accept,
+the Analyst's rights. CM stores `CmDraft { document, request, plan, lifecycle, done_history }` and its op log in one
 transaction as today (`cm-store/src/drafts.rs`).
 
 MIT, Rust 2024. Spruce's rules: libraries first, tests with insta/rstest/proptest, each test in its own
@@ -172,6 +175,26 @@ temp folder, no sleeps for timing, files under 600 lines (aim for 300).
     the guard of the op: when it would do something else by then, nothing is written (`Stopped::Moved`).
 - **Readiness** (Done for standalone, Accept for CM): no waiting decision, no `rewrite` block, a document
   with at least one block, and (CM policy) no thread whose last message is a question.
+- **After Done** a document takes only `Seen` and `Reopen`. A host may give the person more
+  (`Policy::person_edits_done`, false in both policies; `Policy::with_done_edits`): `Edit`, `Pick`, `Own`, `Ask`
+  (`AskPart` too) and `Reply`, at any time after Done. There is no deadline: the model has no clock.
+  - `apply` decides, whatever a window shows. Every other op, and every op of the agent or the daemon, is refused
+    (`done`). The preconditions are those of an open document: a stale `base`, a missing block, option or thread
+    and a closed thread refuse the op.
+  - The state and `done_at` stay. The rest is as before Done: the revision grows, and a changed choice marks the
+    blocks that depend on it `rewrite`, which holds nothing any more.
+  - The same words, or the same choice of the person again, are a no-op: nothing changes, the revision neither.
+    A choice of the agent that the person confirms is a change.
+  - Each op that changed something gives one record, `Changes::done_edit` (`DoneEdit`): `revision` (of the document
+    after it), `by`, `op` (`edit`, `pick`, `own`, `ask`, `reply`), `block`, `old` and `new` words; of a decision
+    `old_choice` and `new_choice` (the option's index and label, its id when it has one, or `own`, and who decided);
+    of a message `thread` and `message`, and no `old`. A refused op and a no-op give none.
+  - `DoneHistory` is the outcome as it was at Done and the records in order. `DoneHistory::after` makes the next one
+    from the last and the `Changes` of an op; the host saves it with the document, in one step, so a save that
+    fails leaves both as they were. It has no limit and nothing is taken out of it: every earlier text is in it.
+    It is not the history of the blocks (§4), which is bounded and is about work before Done.
+  - The history belongs to one Done. `Reopen` ends it (a host that wants it longer keeps its last saved one), and
+    the next Done starts another. A document done before its host kept one gets it at its next op, from what it says then.
 
 ## 3. The file format
 
@@ -596,8 +619,17 @@ and Linux; `docs/commands.md` has the commands, the call protocol, the limits of
 - CM's Draft has no parts of a decision in its anchors: the conversion refuses a document with such a thread
   and names it; it never drops the part. An option's id, which only such threads use, stays behind. CM's JSON,
   readiness and op log are unchanged, and its window keeps its page: `Host::decision_parts` is off by default.
-- `Restore` and `Undo` have no form in CM's op log and are refused there. CM keeps its SQLite history and its own undo
-  of an auto-accept; `Host::history` is off by default.
+- `Restore` and `Undo` have no form in CM's op log and are refused there. CM keeps its SQLite history;
+  `Host::history` is off by default.
+- **An accepted Draft** does not go back to a Draft on a deadline: folio-cm sets none, looks at none, and has no op for
+  it. Only the Analyst's question before Tickets opens it (`reopen_for_question`). Old data stays readable:
+  - `undo_until` of a stored Draft goes through both JSON forms as it was, and no rule reads it. A new accept, also
+    in a replay of an old log, writes `null`.
+  - The steps `undo` and `back` of a stored op log replay whatever their time is; an `undo` only of an auto-accept.
+- **Changes after Accept** (§2, «After Done»): `CmDraft::apply_person_on` with `DONE_EDITS_POLICY`, and the version of
+  the block the window had. `apply_person` and `replay` do not allow them; `replay_by` takes the host's policy. The
+  history is `CmDraft::done_history`, and `done_history` in CM's JSON, a field that is there only once it began. `at`,
+  `auto` and `undo_until` stay. A changed text drops the planned Ticket, as before Accept; Tickets and Runs are CM's.
 - The live Analyst is a separate change in CM: comments stop being `Comment` tasks in the Analyst queue
   (`task_prompt.rs`); a warm Analyst session per open Draft takes questions from the same queue (§5)
   and answers with `working` then `answer`.
@@ -751,6 +783,14 @@ and Linux; `docs/commands.md` has the commands, the call protocol, the limits of
     left against what is there now. «Оставить как есть…» takes the action off the list and goes to the one before.
 - «Готово» at the bottom, with the list of what holds it. While something does, it writes nothing:
   disabled, or with `Host::attention` it leads to the first thing in the list.
+- **A done document the person may change** (`Host::edits_done`, off by default; folio's file host leaves it off):
+  the fields and options work as before Done, through the same `Host::apply`; the host's policy decides (§2).
+  - The footer says «Готово» and has no «Открыть снова»; a host's own `Parts::action` and the button of the tasks stay.
+  - A window that closes on Done (`Options::close_on_done`) stays when the document was done as it opened, and
+    shows the document, not its tasks. Done pressed in the window ends it as before.
+  - A question there shows no «в очереди»: the agent writes nothing in a done document.
+  - ⌘Z in a field takes back typing. ⌘Z in the window does not take back a change made after Done; it is in
+    `Host::done_history`, which a host's own parts read with `Window::done_history`.
 - Reloads on change without losing scroll or the composer's text; shows a conflict file when §4 made one.
 - CM.app's look (`folio-look`): its theme, mode and text size, and its Draft window's styling (the bar
   under the traffic lights, accent edges on new blocks, thread boxes, CM's pill and list rows for

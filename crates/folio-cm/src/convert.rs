@@ -10,7 +10,8 @@
 //! - CM's comments are on the words of a block. A thread on one part of a decision has no
 //!   place there: the conversion refuses it, since a comment without its part would read as
 //!   one on the answer. An option's id with no thread on it says nothing and is left out.
-//! - Accepted is Done; `auto` and `undo_until` stay in `CmDraft::lifecycle`.
+//! - Accepted is Done; `auto` and the old `undo_until` stay in `CmDraft::lifecycle`, and what
+//!   the person changed after Accept in `CmDraft::done_history`.
 
 use std::collections::BTreeMap;
 
@@ -280,6 +281,7 @@ impl<P> CmDraft<P> {
             plan: d.plan,
             lifecycle,
             block_versions,
+            done_history: d.done_history,
         })
     }
 }
@@ -331,6 +333,7 @@ impl<P: Clone> CmDraft<P> {
             comments: doc.threads.iter().map(comment).collect::<Result<_, _>>()?,
             state,
             plan: self.plan.clone(),
+            done_history: self.done_history.clone(),
         })
     }
 }

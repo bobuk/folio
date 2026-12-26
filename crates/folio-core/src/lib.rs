@@ -4,7 +4,7 @@
 //! - [`ops`]: [`apply`], pure: every op carries its preconditions.
 //! - [`lookup`]: where the words of a thread are now, one answer for every reader.
 //! - [`readiness`]: what still holds the document, by the host's [`Policy`].
-//! - [`result`]: the immutable outcome.
+//! - [`result`]: the immutable outcome, and what the person changed after Done.
 //! - `markdown` (feature, on by default): the file format, parsed and printed losslessly.
 //! - `tasks` (with `markdown`): what a finished document asks to do, as tasks to edit and send.
 //!
@@ -28,4 +28,4 @@ pub use model::*;
 pub use ops::{Action, Changes, CharRange, Kind, NewBlock, Op, Over, PartRange, Revert, Stopped, apply, preview};
 pub use policy::Policy;
 pub use readiness::Readiness;
-pub use result::Outcome;
+pub use result::{DoneChoice, DoneEdit, DoneHistory, DoneOp, Outcome};

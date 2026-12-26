@@ -1,12 +1,15 @@
 //! CM's Draft operations on folio-core (cm-model's draft_apply.rs and draft_accept.rs).
 //! Each CM op is one folio op; what stays CM's is done here: block versions and the
-//! Analyst's stale base, the planned Ticket, auto-accept with Undo, reopen rules.
+//! Analyst's stale base, the planned Ticket, auto-accept, the question that reopens a Draft.
 
-use folio_core::{Author, Changes, CharRange, Content, DocState, Kind, MessageKind, NewBlock, Op, Readiness, apply};
+use folio_core::{
+    Author, Changes, CharRange, Content, ContentVersion, DocState, DoneHistory, Kind, MessageKind, NewBlock, Op,
+    Policy, Readiness, apply,
+};
 
 use crate::convert::{content, section, thread_id, tldr};
-use crate::wire::{self, AnalystOp, PersonOp, Reopen};
-use crate::{CmDraft, CmError, KeptPlan, Lifecycle, POLICY, UNDO_SECONDS};
+use crate::wire::{self, AnalystOp, PersonOp};
+use crate::{CmDraft, CmError, KeptPlan, Lifecycle, POLICY};
 
 fn new_block(b: &wire::NewBlock) -> NewBlock {
     NewBlock {
@@ -21,9 +24,13 @@ fn new_block(b: &wire::NewBlock) -> NewBlock {
 
 impl<P: KeptPlan + Clone> CmDraft<P> {
     /// Applies a folio op and keeps CM's parts in step: block versions grow with every
-    /// change of a block, and a change of the text drops the planned Ticket.
-    fn run(&mut self, op: Op) -> Result<Changes, CmError> {
-        let c = apply(&self.document, op, &POLICY)?;
+    /// change of a block, and a change of the text drops the planned Ticket. The history of an
+    /// accepted Draft begins only where the person may change it, and ends when it is open again.
+    fn run(&mut self, op: Op, policy: &Policy) -> Result<Changes, CmError> {
+        let c = apply(&self.document, op, policy)?;
+        if policy.person_edits_done || !c.document.done() {
+            self.done_history = DoneHistory::after(self.done_history.as_ref(), &self.document, &c);
+        }
         for id in &c.removed {
             self.block_versions.remove(id);
         }
@@ -40,24 +47,28 @@ impl<P: KeptPlan + Clone> CmDraft<P> {
         Ok(c)
     }
 
-    /// An op of the person: it always applies to the current text.
+    /// An op of the person: it always applies to the current text. An accepted Draft takes only
+    /// `seen`.
     pub fn apply_person(&mut self, op: &PersonOp) -> Result<(), CmError> {
+        self.apply_person_on(op, None, &POLICY).map(drop)
+    }
+
+    /// An op of the person by the host's rules: [`POLICY`], or [`DONE_EDITS_POLICY`] where the
+    /// person may change an accepted Draft. `base`: the version of the block the window made the
+    /// op on; a pick, an own answer or an edit is refused when the block moved on. The host saves
+    /// the Draft, its [`CmDraft::done_history`] too, unless the change was a no-op.
+    ///
+    /// [`DONE_EDITS_POLICY`]: crate::DONE_EDITS_POLICY
+    pub fn apply_person_on(
+        &mut self,
+        op: &PersonOp,
+        base: Option<ContentVersion>,
+        policy: &Policy,
+    ) -> Result<Changes, CmError> {
         let kind = match op.clone() {
-            PersonOp::Pick { block, option } => Kind::Pick {
-                block,
-                option,
-                base: None,
-            },
-            PersonOp::Own { block, text } => Kind::Own {
-                block,
-                text,
-                base: None,
-            },
-            PersonOp::Edit { block, text } => Kind::Edit {
-                block,
-                text,
-                base: None,
-            },
+            PersonOp::Pick { block, option } => Kind::Pick { block, option, base },
+            PersonOp::Own { block, text } => Kind::Own { block, text, base },
+            PersonOp::Edit { block, text } => Kind::Edit { block, text, base },
             PersonOp::Add {
                 id,
                 section: s,
@@ -91,7 +102,7 @@ impl<P: KeptPlan + Clone> CmDraft<P> {
             },
             PersonOp::Seen { blocks } => Kind::Seen { blocks },
         };
-        self.run(Op::person(kind)).map(drop)
+        self.run(Op::person(kind), policy)
     }
 
     /// An op of the Analyst; a revise on a stale block version is refused.
@@ -141,7 +152,7 @@ impl<P: KeptPlan + Clone> CmDraft<P> {
             },
             AnalystOp::Plan { plan } => return self.keep_plan(plan),
         };
-        self.run(Op::agent(kind)).map(drop)
+        self.run(Op::agent(kind), &POLICY).map(drop)
     }
 
     /// Keeps the one Ticket the Draft plans; a plan sent after a text change keeps it.
@@ -203,43 +214,22 @@ impl<P: KeptPlan + Clone> CmDraft<P> {
             ));
         }
         let by = if auto { Author::Daemon } else { Author::Person };
-        self.run(Op {
+        let done = Op {
             by,
             kind: Kind::Done { at },
-        })?;
-        self.lifecycle = Lifecycle {
-            auto,
-            undo_until: auto.then_some(at + UNDO_SECONDS),
         };
+        self.run(done, &POLICY)?;
+        self.lifecycle = Lifecycle { auto, undo_until: None };
         Ok(())
     }
 
-    /// Back to a Draft: inside the Undo window always, else only before the first work
-    /// Run; never once the Request has Tickets (CM decision 167).
-    pub fn reopen(&mut self, at: i64, work_run_started: bool, has_tickets: bool) -> Result<Reopen, CmError> {
-        if !self.accepted() {
-            return Err(CmError::new("draft.open", "the Draft is not accepted"));
-        }
-        if has_tickets {
-            return Err(CmError::new(
-                "draft.reopen.tickets",
-                "Tickets are already made from this Spec. Change them with Tell the Worker or make a new Request.",
-            ));
-        }
-        let how = match self.lifecycle.undo_until {
-            Some(until) if at <= until => Reopen::Undo,
-            _ if !work_run_started => Reopen::Back,
-            _ => {
-                return Err(CmError::new(
-                    "draft.reopen.run_started",
-                    "a work Run has started: Tell the Worker or make a new Request",
-                ));
-            }
-        };
-        self.run(Op::daemon(Kind::Reopen))?;
+    /// A return to a Draft that a stored log has. CM once made them; nothing makes a new one, and
+    /// only [`crate::replay`] plays the old ones.
+    pub(crate) fn replay_return(&mut self) -> Result<(), CmError> {
+        self.run(Op::daemon(Kind::Reopen), &POLICY)?;
         self.lifecycle = Lifecycle::default();
         self.plan = None;
-        Ok(how)
+        Ok(())
     }
 
     /// The Analyst cannot pick a meaning of the accepted Spec (CM decision 531): the Spec
@@ -280,8 +270,8 @@ impl<P: KeptPlan + Clone> CmDraft<P> {
         Ok(())
     }
 
-    /// Puts an open Draft back to accepted at `at` with no Undo window and no rewrite
-    /// marks (the r191 repair). False when it is accepted already.
+    /// Puts an open Draft back to accepted at `at` with no rewrite marks
+    /// (the r191 repair). False when it is accepted already.
     pub fn repair_accepted(&mut self, at: i64) -> bool {
         if self.accepted() {
             return false;

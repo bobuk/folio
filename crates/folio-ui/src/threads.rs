@@ -57,7 +57,9 @@ pub fn thread(s: &Window, t: &Thread, look: Look) -> El {
     for sg in &t.suggestions {
         c = c.child(place(s, suggestion(s, t, sg, look), look));
     }
-    if let Some(l) = status::live(t, &s.snap.agent, s.opened, s.now) {
+    // The agent writes nothing in a done document: a question there is in no queue of its.
+    let live = status::live(t, &s.snap.agent, s.opened, s.now).filter(|_| !s.edits_done());
+    if let Some(l) = live {
         let color = if l == Live::NotListening {
             look.holds
         } else {

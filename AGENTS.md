@@ -10,7 +10,7 @@ you change first.
   `lookup`: where a thread's words are now (SPEC §2); `tasks`: the tasks of a finished document
   (SPEC §9). No GUI, no async runtime, no IO; it reads no environment and never prints.
 - `crates/folio-cm`: CM's Draft on folio-core: CM's JSON (`wire`), the conversion, CM's op
-  kinds and its own parts (Request, planned Ticket, auto-accept with Undo), op-log replay, and
+  kinds and its own parts (Request, planned Ticket, auto-accept), op-log replay, and
   the compatibility suite with fixtures copied from CM's snapshots.
 - `crates/folio-look`: CM's look (themes, theme files, mode, text size, the Kit of each, CM.app's
   saved look and where its prefs are), moved from CM.app so both draw the same; a CM rule of the

@@ -111,6 +111,11 @@ impl Tasks {
         self.desk.watch(notify);
     }
 
+    /// The person closed the preview.
+    pub fn is_left(&self) -> bool {
+        self.left && !self.open
+    }
+
     fn preview(&self) -> Option<&Preview> {
         self.view.as_ref().ok()
     }
@@ -195,7 +200,9 @@ impl Window {
     /// done, and ends when the document is open again.
     pub(crate) fn follow_tasks(&mut self, was_done: bool) {
         let done = self.snap.document.done();
-        let first = done && (!was_done || self.options.close_on_done);
+        // A finished document opened to be changed shows itself, not its tasks.
+        let review = self.options.close_on_done && !(self.was_done && self.edits_done());
+        let first = done && (!was_done || review);
         let Some(t) = &mut self.tasks else { return };
         if !done {
             (t.open, t.left) = (false, false);
@@ -206,12 +213,6 @@ impl Window {
         if t.open {
             t.read();
         }
-    }
-
-    /// The window of a review has nothing more to show: the document is done, and the person
-    /// left the preview or the host has none.
-    pub(crate) fn review_is_over(&self) -> bool {
-        self.options.close_on_done && self.snap.document.done() && self.tasks.as_ref().is_none_or(|t| t.left && !t.open)
     }
 
     /// Sends one change to the host; a refusal shows on the page.

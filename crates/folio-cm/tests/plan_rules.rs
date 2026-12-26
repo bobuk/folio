@@ -103,7 +103,7 @@ fn confirming_a_choice_keeps_the_plan_and_another_choice_drops_it() {
 }
 
 #[test]
-fn accept_keeps_the_plan_and_a_reopen_drops_it() {
+fn accept_keeps_the_plan_and_a_question_that_reopens_drops_it() {
     let mut d = planned();
     d.apply_person(&PersonOp::Pick {
         block: "store".into(),
@@ -112,7 +112,8 @@ fn accept_keeps_the_plan_and_a_reopen_drops_it() {
     .unwrap();
     d.accept(10).unwrap();
     assert!(d.plan.is_some());
-    d.reopen(11, false, false).unwrap();
+    let ask = decision("meaning", Some(WaitReason::NoRecommendation));
+    d.reopen_for_question(false, None, &ask).unwrap();
     assert_eq!(d.plan, None);
 }
 

@@ -23,10 +23,7 @@ impl CmError {
     }
 
     pub(crate) fn accepted() -> CmError {
-        CmError::new(
-            "draft.accepted",
-            "the Draft is accepted; turn it back into a Draft first",
-        )
+        CmError::new("draft.accepted", "the Draft is accepted; it does not take this change")
     }
 
     pub(crate) fn no_comment(n: u32) -> CmError {
