@@ -19,6 +19,8 @@ mod common;
 mod computer;
 #[path = "phone/conflicts.rs"]
 mod conflicts;
+#[path = "phone/drive.rs"]
+mod drive;
 #[allow(dead_code)]
 #[path = "../examples/folio_phone.rs"]
 mod example;
@@ -101,6 +103,10 @@ fn offline_reopening_and_lost_acknowledgements_preserve_order_without_duplicates
         (
             "a connection that goes while the person types",
             offline::a_connection_that_goes_while_the_person_types,
+        ),
+        (
+            "a connection that goes with no word is noticed",
+            offline::a_connection_that_goes_with_no_word,
         ),
         ("two tabs are one queue", offline::two_tabs),
         (
@@ -189,6 +195,10 @@ fn access_is_checked_before_replay_and_revocation_clears_local_work() {
         (
             "a photo of the window's code opens one document",
             access::a_code_of_the_window,
+        ),
+        (
+            "a code opens its document over a slow connection too",
+            access::a_code_with_a_slow_connection,
         ),
         ("one browser is out, the other stays", access::one_browser_out),
         ("a browser is out while it reads", access::a_browser_out_while_it_reads),

@@ -1,5 +1,6 @@
 // The way of one browser to the network: a proxy the test can cut, or make hold what goes one
-// way. What is held comes later whole, in its order, or never when the way is cut.
+// way. What is held comes later whole, in its order, or never when the way is cut. A `silent` way is
+// lost with no word: nothing passes, and neither end is told.
 import http from 'node:http';
 import net from 'node:net';
 
@@ -8,15 +9,18 @@ export class Route {
   sockets = new Set();
   waiting = [];
   heldNow = [];
+  /** Which WebSocket from now on gets no answer, not even a refusal; 0: none. */
+  unanswered = 0;
 
   static async open() {
     const route = new Route();
     route.server = http.createServer((q, a) => route.plain(q, a));
     route.server.on('connection', (s) => {
-      if (route.how === 'cut') s.destroy();
+      if (route.how === 'cut' || route.how === 'silent') s.destroy();
       else route.keep(s);
     });
     route.server.on('connect', (q, s) => {
+      if (route.leavesUnanswered()) return;
       const [host, port] = q.url.split(':');
       const far = route.reach(Number(port), host, s);
       s.write('HTTP/1.1 200 OK\r\n\r\n');
@@ -26,6 +30,7 @@ export class Route {
     route.server.on('upgrade', (q, s, head) => {
       // Not of this browser: a helper of another test looks for a service that had this port.
       if (!/^(http|ws):/.test(q.url)) return s.destroy();
+      if (route.leavesUnanswered()) return;
       const to = new URL(q.url);
       const far = route.reach(Number(to.port), to.hostname, s);
       const lines = [`GET ${to.pathname}${to.search} HTTP/1.1`];
@@ -37,6 +42,10 @@ export class Route {
     await new Promise((ok) => route.server.listen(0, '127.0.0.1', ok));
     route.port = route.server.address().port;
     return route;
+  }
+
+  leavesUnanswered() {
+    return this.unanswered > 0 && --this.unanswered === 0;
   }
 
   keep(s) {
@@ -71,6 +80,7 @@ export class Route {
   }
 
   pass(side, to, bytes) {
+    if (this.how === 'silent') return;
     if (this.how !== `hold-${side}`) {
       to.write(bytes);
       return;
@@ -86,7 +96,14 @@ export class Route {
     else for (const go of waiting) go();
   }
 
-  held() {
-    return this.waiting.length > 0 ? null : new Promise((ok) => this.heldNow.push(ok));
+  held(limit) {
+    if (this.waiting.length > 0) return null;
+    return new Promise((ok, no) => {
+      const timer = setTimeout(() => no(new Error(`nothing was held in ${limit} ms`)), limit);
+      this.heldNow.push(() => {
+        clearTimeout(timer);
+        ok();
+      });
+    });
   }
 }

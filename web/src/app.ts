@@ -8,6 +8,9 @@ import { Sync } from './sync.ts';
 import { lang, t } from './texts.ts';
 import { button } from './words.ts';
 
+/** How long a document that was just let in may take to come, in milliseconds. */
+const ENTERING = 60_000;
+
 class App {
   private readonly root: HTMLElement;
   private readonly store: Storage;
@@ -149,17 +152,23 @@ class App {
   private async entered(c: Computer): Promise<boolean> {
     const had = new Set(this.documents.map((d) => d.id));
     await this.connect();
-    const sync = this.syncs.get(c.id);
-    if (sync?.up) await sync.rights().catch(() => false);
-    // Else the first thing of the new connection is the list.
-    for (let i = 0; i < 100; i++) {
-      if (!this.syncs.has(c.id)) return false;
+    const first = this.syncs.get(c.id);
+    if (first?.up) await first.rights().catch(() => false);
+    // Else the first thing of the new connection is the list. One that gets no answer is given up
+    // after 10 seconds and tried again, so only the time with a connection counts, up to a minute.
+    const last = Date.now() + ENTERING;
+    for (let up = 0; up < 100 && Date.now() < last;) {
+      const sync = this.syncs.get(c.id);
+      if (!sync) return false;
+      // The person went on to another document meanwhile.
+      if (this.view) return true;
       const mine = (await this.store.documents()).filter((d) => d.computer === c.id);
-      const fresh = mine.find((d) => !had.has(d.id)) ?? (sync?.up && i > 10 ? mine[0] : undefined);
+      const fresh = mine.find((d) => !had.has(d.id)) ?? (sync.up && up > 10 ? mine[0] : undefined);
       if (fresh) {
         location.hash = fresh.id;
         return true;
       }
+      if (sync.up) up++;
       await new Promise((ok) => setTimeout(ok, 100));
     }
     return true;

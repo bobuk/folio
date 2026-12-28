@@ -111,6 +111,21 @@ pub fn a_code_of_the_window() {
     });
 }
 
+/// The browser is let in, and the first connection after that gets no answer. The next one does, and
+/// the document of the code opens by itself then too.
+pub fn a_code_with_a_slow_connection() {
+    let w = world();
+    w.shared("picnic.md", &example::text());
+    engines(|b, size| {
+        let p = b.person("reader", size, &w.url);
+        // The first is the pairing itself.
+        p.no_answer_to(2);
+        w.enter(&p, "picnic.md");
+        p.sees(&block("goal", ".text"));
+        assert_eq!(p.errors(), [""; 0]);
+    });
+}
+
 /// Two browsers, one of them taken out while it is away with work it did not send.
 pub fn one_browser_out() {
     let w = world();

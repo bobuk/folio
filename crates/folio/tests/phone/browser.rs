@@ -1,13 +1,12 @@
 //! A real browser with the page in it, used with its own controls.
 
-use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, ChildStdout, Stdio};
-use std::sync::{Arc, Condvar, Mutex};
-use std::time::Instant;
+use std::sync::{Arc, LazyLock, Mutex};
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
+use crate::drive::{Drive, Limits, Turns};
 use crate::relay_common::LONG;
 use crate::site;
 
@@ -41,45 +40,17 @@ impl Size {
     }
 }
 
-/// How many browsers run at once: each is several processes, and a page that gets no time looks
-/// like one that is broken. A test holds one at a time, so nobody waits for themselves.
-struct Turn;
+/// Each browser is several processes, and a page that gets no time looks like one that is broken.
+static TURNS: LazyLock<Turns> = LazyLock::new(|| {
+    let cores = std::thread::available_parallelism().map_or(2, |n| n.get());
+    Turns::new((cores / 2).clamp(2, 16))
+});
 
-static RUNNING: (Mutex<usize>, Condvar) = (Mutex::new(0), Condvar::new());
-
-impl Turn {
-    fn take() -> Turn {
-        let most = std::thread::available_parallelism()
-            .map_or(2, |n| n.get() / 2)
-            .clamp(2, 16);
-        let running = RUNNING.0.lock().unwrap();
-        *RUNNING.1.wait_while(running, |n| *n >= most).unwrap() += 1;
-        Turn
-    }
-}
-
-impl Drop for Turn {
-    fn drop(&mut self) {
-        *RUNNING.0.lock().unwrap() -= 1;
-        RUNNING.1.notify_one();
-    }
-}
-
-/// The browser's process and the way to it.
-struct Drive {
-    _turn: Turn,
-    node: Child,
-    to: ChildStdin,
-    from: BufReader<ChildStdout>,
-}
-
-impl Drop for Drive {
-    fn drop(&mut self) {
-        // The driver ends its browser when nobody talks to it.
-        let _ = self.to.write_all(b"\"end\"\n");
-        let _ = self.node.wait();
-    }
-}
+/// How long a page may take to see that its connection went. No browser has to tell it, and by its
+/// logs WebKit on GitHub's Mac does not: then blindrelay's own check finds out (`HEARTBEAT_MS` and
+/// `CHECK_MS` in its client), which goes out every 15 seconds and waits 10 for its answer. The rest
+/// is for a slow computer.
+const UNSEEN: Duration = Duration::from_secs(15 + 10 + 20);
 
 /// A browser. Each person in it has a storage and a network of their own.
 #[derive(Clone)]
@@ -91,20 +62,12 @@ pub struct Browser {
 impl Browser {
     pub fn start(engine: Engine) -> Browser {
         let how = json!({ "engine": engine.name(), "launch": site::browsers()[engine.name()] });
-        let turn = Turn::take();
+        let turn = TURNS.take();
         let mut cmd = site::node();
         cmd.arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/phone/drive.mjs"));
         cmd.arg(site::packages()).arg(how.to_string());
-        let mut node = cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
-        let to = node.stdin.take().unwrap();
-        let from = BufReader::new(node.stdout.take().unwrap());
-        let mut drive = Drive {
-            _turn: turn,
-            node,
-            to,
-            from,
-        };
-        let ready = drive.hear();
+        let started = Drive::start(engine.name(), turn, cmd, Limits::default());
+        let (drive, ready) = started.unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(ready["ready"], engine.name(), "{ready}");
         println!("browser {} {}", engine.name(), ready["version"]);
         Browser {
@@ -129,14 +92,6 @@ impl Browser {
         open.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
         p.tell("open", open);
         p
-    }
-}
-
-impl Drive {
-    fn hear(&mut self) -> Value {
-        let mut line = String::new();
-        self.from.read_line(&mut line).unwrap();
-        serde_json::from_str(&line).unwrap_or_else(|e| panic!("the browser broke off: {e}: {line:?}"))
     }
 }
 
@@ -174,8 +129,7 @@ impl Person {
         let mut line = json!({ "command": command, "who": self.who, "tab": self.tab });
         line.as_object_mut().unwrap().extend(with.as_object().unwrap().clone());
         let mut drive = self.browser.drive.lock().unwrap_or_else(|e| e.into_inner());
-        writeln!(drive.to, "{line}").unwrap();
-        let mut got = drive.hear();
+        let mut got = drive.ask(&self.who, &format!("{command} {with}"), &line)?;
         match got.get("error") {
             Some(e) => Err(e.as_str().unwrap_or_default().to_string()),
             None => Ok(got["ok"].take()),
@@ -184,12 +138,19 @@ impl Person {
 
     pub fn tell(&self, command: &str, with: Value) -> Value {
         self.try_tell(command, with.clone()).unwrap_or_else(|e| {
+            if self.browser.drive.lock().unwrap_or_else(|e| e.into_inner()).is_over() {
+                // Nobody is there to say more, and this names the engine, the person and the act.
+                panic!("{e}");
+            }
             let shot = self.shot("failed", true);
             let engine = self.browser.engine.name();
             let bar = self.try_tell("text", json!({ "at": "body" })).unwrap_or_default();
             let errors = self.try_tell("errors", json!({})).unwrap_or_default();
+            let asked = self.try_tell("asked", json!({})).unwrap_or_default();
+            let asked = asked.as_array().into_iter().flatten().filter_map(Value::as_str);
+            let lines: Vec<&str> = asked.filter(|a| a.starts_with("WS ")).collect();
             panic!(
-                "{engine} {} {command} {with}: {e}\nerrors: {errors}\n{}\non the page: {bar}",
+                "{engine} {} {command} {with}: {e}\nerrors: {errors}\nconnections: {lines:?}\n{}\non the page: {bar}",
                 self.who,
                 shot.display()
             )
@@ -308,9 +269,14 @@ impl Person {
         self.tell("reload", json!({}));
     }
 
-    /// `open`, `cut`, `hold-calls` or `hold-answers`.
+    /// `open`, `cut`, `silent`, `hold-calls` or `hold-answers`.
     pub fn route(&self, how: &str) {
         self.tell("route", json!({ "how": how }));
+    }
+
+    /// The `nth` connection from now on gets no answer; those before and after it do.
+    pub fn no_answer_to(&self, nth: usize) {
+        self.tell("unanswered", json!({ "nth": nth }));
     }
 
     /// folio gets the next act, and its answer does not come back until the route changes.
@@ -337,7 +303,8 @@ impl Person {
     }
 
     pub fn offline(&self) {
-        self.sees(&format!("{}[data-state=offline]", key("link")));
+        let at = format!("{}[data-state=offline]", key("link"));
+        self.tell("wait", json!({ "at": at, "limit": UNSEEN.as_millis() as u64 }));
     }
 
     /// Something that says how it is, shown or not.

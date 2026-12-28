@@ -128,6 +128,9 @@ const commands = {
   },
   reload: (c) => tab(c).reload().then(() => null),
   route: ({ who, how }) => people.get(who).route.set(how),
+  unanswered: ({ who, nth }) => {
+    people.get(who).route.unanswered = nth;
+  },
   /** From now on the act that leaves next is held: `answers`, folio has it and the page cannot know;
    * `calls`, folio does not get it. */
   hold_next: (c) => tab(c).evaluate((side) => {
@@ -135,7 +138,7 @@ const commands = {
     globalThis.holds = side;
   }, c.side),
   /** Until something is held at the side the test holds. */
-  held: ({ who }) => people.get(who).route.held(),
+  held: ({ who }) => people.get(who).route.held(LONG),
   press: (c) => (c.touch ? tab(c).locator(c.at).tap() : tab(c).locator(c.at).click()),
   fill: (c) => tab(c).locator(c.at).fill(c.text),
   /** Key by key, where the cursor is. */
@@ -156,7 +159,7 @@ const commands = {
   },
   wait: async (c) => {
     const found = tab(c).locator(c.at).filter(c.text === undefined ? {} : { hasText: c.text });
-    await (c.state === 'detached' ? found.first() : found.first()).waitFor({ state: c.state ?? 'visible' });
+    await (c.state === 'detached' ? found.first() : found.first()).waitFor({ state: c.state ?? 'visible', timeout: c.limit ?? LONG });
   },
   count: (c) => tab(c).locator(c.at).count(),
   text: (c) => tab(c).locator(c.at).first().innerText(),

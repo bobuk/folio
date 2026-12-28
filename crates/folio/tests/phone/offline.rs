@@ -266,6 +266,25 @@ pub fn a_browser_that_keeps_nothing() {
     });
 }
 
+/// The network goes and no browser is told, as when a phone leaves its Wi-Fi: the page finds out by
+/// itself, keeps what the person does, and goes on when the way is there again.
+pub fn a_connection_that_goes_with_no_word() {
+    let w = world();
+    engines(|b, size| {
+        let name = format!("{}.md", b.engine.name());
+        let doc = w.shared(&name, &example::text());
+        let p = w.reader(b, "reader", size, &name);
+        p.route("silent");
+        p.offline();
+        p.choose("food", 2);
+        p.waiting(1);
+        assert_eq!(names(&doc), [""; 0]);
+        p.route("open");
+        until("it came", || names(&doc) == ["pick"]);
+        p.delivered();
+    });
+}
+
 /// A computer that sleeps, or a helper that ended, says nothing about rights.
 pub fn a_computer_that_is_away() {
     let w = world();

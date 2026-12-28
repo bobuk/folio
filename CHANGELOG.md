@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The page for a phone: a document opens by itself after its code also when the first connection gets no answer. It was
+  only in the list then.
+
 ## 0.2.0
 
 In short: select and comment on anything you read; the window says what the agent changed, keeps the history of every

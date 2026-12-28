@@ -28,6 +28,8 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
+    # it takes about 20; without this a test that hangs is told after 6 hours
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - name: libraries of the window

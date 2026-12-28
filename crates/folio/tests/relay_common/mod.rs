@@ -2,6 +2,8 @@
 //! helper is a task of the test unless it is about the process.
 #![allow(dead_code)]
 
+mod cases;
+
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::Duration;
@@ -22,29 +24,13 @@ use tokio::runtime::Runtime;
 
 use crate::common::{Sandbox, sandbox};
 
+#[allow(unused_imports)]
+pub use cases::{Case, cases};
+
 /// When the tests begin.
 pub const NOW: i64 = 1_800_000_000;
 /// How long a test waits for another process or task before it fails.
 pub const LONG: Duration = Duration::from_secs(20);
-
-/// One rule with the function that breaks when folio does.
-pub type Case = (&'static str, fn());
-
-/// Runs every case at once, says which ran, and fails with the names of those that broke.
-pub fn cases(all: &[Case]) {
-    let broken: Vec<&str> = std::thread::scope(|s| {
-        let run = all.iter().map(|(name, f)| (*name, s.spawn(f))).collect::<Vec<_>>();
-        run.into_iter()
-            .filter_map(|(n, t)| t.join().is_err().then_some(n))
-            .collect()
-    });
-    for (name, _) in all {
-        let how = if broken.contains(name) { "FAILED" } else { "ok" };
-        println!("case {name}: {how}");
-    }
-    println!("{} cases", all.len());
-    assert!(!all.is_empty() && broken.is_empty(), "broken: {broken:?}");
-}
 
 /// A plan with a text, two decisions and a block that depends on one; `word` is in its title and
 /// its text and nowhere else.
