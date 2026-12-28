@@ -112,7 +112,7 @@ fn the_docs_say_what_is_written_when_and_what_is_refused() {
         &section(&file("skills/folio/SKILL.md"), "## 3. Answer each question"),
         &["A thread follows its words", "the person must choose the place by hand"],
     );
-    let log = section(&file("CHANGELOG.md"), "## Unreleased");
+    let log = section(&file("CHANGELOG.md"), "## 0.2.0");
     says(
         "CHANGELOG.md",
         &log,

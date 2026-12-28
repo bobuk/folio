@@ -301,11 +301,11 @@ fn the_way_the_skill_shows_works_for_an_undone_choice() {
 }
 
 #[test]
-fn the_changelog_has_it_under_the_next_release() {
-    let next = section("CHANGELOG.md", "## Unreleased");
+fn the_changelog_has_it_under_its_release() {
+    let log = section("CHANGELOG.md", "## 0.2.0");
     says(
         "CHANGELOG.md",
-        &next,
+        &log,
         &[
             "Every block has a history",
             "⌘Z in the window",
@@ -361,7 +361,7 @@ fn the_new_texts_and_fixtures_have_nothing_of_a_person() {
         section("docs/format.md", FORMAT),
         section("docs/commands.md", COMMANDS),
         section("skills/folio/SKILL.md", SKILL),
-        section("CHANGELOG.md", "## Unreleased"),
+        section("CHANGELOG.md", "## 0.2.0"),
         file("SPEC.md"),
         NOTES.to_owned(),
     ];

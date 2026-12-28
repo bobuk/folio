@@ -142,7 +142,7 @@ pub fn the_files() {
         }
         assert!(!too_long(name, &text), "{name} has {LINES} lines or more");
     }
-    for (name, heading) in [("SPEC.md", "### 10.1. The page"), ("CHANGELOG.md", "## Unreleased")] {
+    for (name, heading) in [("SPEC.md", "### 10.1. The page"), ("CHANGELOG.md", "## 0.2.0")] {
         assert_eq!(private(&section(&file(name), heading)), Vec::<String>::new(), "{name}");
     }
 }

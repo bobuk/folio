@@ -156,7 +156,7 @@ pub fn one_revision() {
 }
 
 pub fn the_changelog() {
-    let text = section(&file("CHANGELOG.md"), "## Unreleased");
+    let text = section(&file("CHANGELOG.md"), "## 0.2.0");
     says(
         "CHANGELOG.md",
         &text,

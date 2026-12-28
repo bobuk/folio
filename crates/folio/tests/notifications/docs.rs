@@ -27,7 +27,7 @@ fn section(name: &str, heading: &str) -> String {
 
 const SPEC: (&str, &str) = ("SPEC.md", "### 7.1. Notifications and the badge");
 const COMMANDS: (&str, &str) = ("docs/commands.md", "## Notifications");
-const CHANGELOG: (&str, &str) = ("CHANGELOG.md", "## Unreleased");
+const CHANGELOG: (&str, &str) = ("CHANGELOG.md", "## 0.2.0");
 
 fn has(place: (&str, &str), words: &[&str]) {
     let text = section(place.0, place.1);

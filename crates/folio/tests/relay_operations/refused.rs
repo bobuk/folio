@@ -154,7 +154,10 @@ pub fn a_wait_hears() {
     assert_eq!(answered["pending"], json!([]));
     let by_hand = next(&|| {
         let text = std::fs::read_to_string(&*doc).unwrap();
-        std::fs::write(&*doc, text.replace("Keep every", "Keep each")).unwrap();
+        // In one step: a plain write empties the file first, and the wait could hear of that.
+        let new = doc.with_extension("new");
+        std::fs::write(&new, text.replace("Keep every", "Keep each")).unwrap();
+        std::fs::rename(&new, &*doc).unwrap();
     });
     assert!(by_hand["document"].to_string().contains("Keep each apple"));
     let listens = next(&|| host::status::heartbeat(&doc, NOW, true).unwrap());

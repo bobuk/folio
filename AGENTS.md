@@ -51,6 +51,8 @@ you change first.
   changes no global environment and never sleeps for timing.
 - Files under 600 lines; aim for 300.
 - Name a test after the rule it checks.
+- A test that reads `CHANGELOG.md` looks in the whole file or under a released version, never under
+  `## Unreleased`: a release moves the text from there, and the test would go red with it.
 - This repository is public: no secrets, private paths or people's data in files, tests,
   descriptions or commits. CM is the author's task board and is not public.
 - Texts for agents and code are in simple English; the window talks to the person in their

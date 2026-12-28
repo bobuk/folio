@@ -138,7 +138,7 @@ fn every_flag_of_export_is_in_the_docs() {
     for (name, text) in [
         (COMMANDS, section(COMMANDS, "## A clean copy")),
         ("SPEC.md", section("SPEC.md", "### 9.1. A clean copy")),
-        ("CHANGELOG.md", section("CHANGELOG.md", "## Unreleased")),
+        ("CHANGELOG.md", section("CHANGELOG.md", "## 0.2.0")),
         (SKILL, file(SKILL)),
     ] {
         for flag in &flags {
@@ -211,7 +211,7 @@ fn the_docs_say_the_consent_the_storage_and_the_limits() {
     );
     says(
         "CHANGELOG.md",
-        &section("CHANGELOG.md", "## Unreleased"),
+        &section("CHANGELOG.md", "## 0.2.0"),
         &["take ordinary Markdown as it is", "Nothing is ever overwritten"],
     );
 }
@@ -240,7 +240,7 @@ fn nothing_of_a_person_is_in_the_new_texts_and_fixtures() {
         (COMMANDS, "## A clean copy"),
         ("docs/format.md", "## Ordinary Markdown"),
         (SKILL, "### Ordinary Markdown that is there already"),
-        ("CHANGELOG.md", "## Unreleased"),
+        ("CHANGELOG.md", "## 0.2.0"),
     ] {
         texts.push((format!("{name} {heading}"), section(name, heading)));
     }
