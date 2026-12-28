@@ -25,6 +25,7 @@ const OLD: &[&str] = &[
     "41ea4f80a9e36c3f442dfb07a6cc113366f81e59083d2b6c04f508e6406571c0",
     "55fde54fd8627f3d3ddcdd4c7916f766b133f6b5e8b1697cebeecdb743e0bb59",
     "1c4c16399dbdcb921db870f187f79eb752576dc06a42d38b11adf062f3266d23",
+    "c503e6fcf6747f7c67d20fc61d17c17f27f319f0c0817b1b02ba671a488e1389",
 ];
 
 fn hash(text: &str) -> String {
@@ -75,7 +76,7 @@ mod tests {
     fn a_changed_skill_leaves_its_old_hash_behind() {
         assert_eq!(
             hash(SKILL),
-            "c503e6fcf6747f7c67d20fc61d17c17f27f319f0c0817b1b02ba671a488e1389"
+            "3c7c40332340f37d31022e9ee8010aef80db7138d1498d1d82b5791456cc9d3e"
         );
         assert!(!OLD.contains(&hash(SKILL).as_str()));
     }

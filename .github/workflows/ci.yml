@@ -37,6 +37,8 @@ jobs:
           sudo apt-get install -y --no-install-recommends libxkbcommon-dev libwayland-dev mesa-vulkan-drivers libvulkan1
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+      # the cache keeps the folders the tests of the page made there, but not all of their files
+      - run: rm -rf target/tmp
       # the page of the relay tests runs in Node
       - uses: actions/setup-node@v6
         with:

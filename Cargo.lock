@@ -829,7 +829,7 @@ checksum = "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
 
 [[package]]
 name = "folio"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "blindrelay",
  "clap",
@@ -868,7 +868,7 @@ dependencies = [
 
 [[package]]
 name = "folio-cm"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "folio-core",
  "insta",
@@ -881,7 +881,7 @@ dependencies = [
 
 [[package]]
 name = "folio-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "insta",
  "proptest",
@@ -897,7 +897,7 @@ dependencies = [
 
 [[package]]
 name = "folio-look"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "rstest",
  "rune",
@@ -910,7 +910,7 @@ dependencies = [
 
 [[package]]
 name = "folio-ui"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "folio-core",
  "folio-look",

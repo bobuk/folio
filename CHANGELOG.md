@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.2.0
+
+In short: select and comment on anything you read; the window says what the agent changed, keeps the history of every
+block and takes back what you did; plain Markdown opens as it is; notifications; a list of your documents; code in
+colours, diagrams and images; and a document can be opened from a phone through a relay that you name. Files of 0.1.0
+move by themselves. Everything, one by one:
+
 - Everything you read in the window can be selected: messages, suggestions, the history, comparisons, errors, the state of
   the agent. Selected words have «Comment» and «Copy» beside them and on the right button; start typing to comment. A
   link has «Open» and «Copy link» («Copy path» for a place in a file).

@@ -9,7 +9,7 @@ members = [
 resolver = "3"
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.99"
 license = "MIT"
@@ -20,7 +20,7 @@ repository = "https://github.com/bobuk/folio"
 # The relay, its device keys and its encryption (docs/relay.md); the npm client of the tests is of
 # the same revision (crates/folio/tests/relay_client).
 blindrelay = { git = "https://github.com/bobuk/blindrelay", rev = "388b4d51cfd17c7e0e28437bbd7e51f2c1a15c58" }
-folio-core = { path = "crates/folio-core", version = "0.1.0" }
+folio-core = { path = "crates/folio-core", version = "0.2.0" }
 clap = { version = "4.6.10", features = ["derive"] }
 folio-cm = { path = "crates/folio-cm" }
 folio-ui = { path = "crates/folio-ui" }
