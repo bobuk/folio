@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Rune moves to 26f9694c. The window draws the same, but a tooltip has the right greys now: dark in the dark theme, and
+  its words are easier to read in the light one. Building still needs Rust 1.99.
 - Notifications on macOS and Linux when the agent answered you, a decision waits for you or an edit is finished, while
   the window is not in front of you. The bell in the bar: All, Only when needed (the default), Nothing. A press leads to
   the place, also when the window was closed on macOS. They say how many, never what
