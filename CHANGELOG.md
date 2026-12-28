@@ -4,6 +4,8 @@
 
 - The page for a phone: a document opens by itself after its code also when the first connection gets no answer. It was
   only in the list then.
+- The page for a phone: a comment on words of several blocks shows them once. The words of its first block were there
+  twice.
 
 ## 0.2.0
 

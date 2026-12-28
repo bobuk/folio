@@ -79,9 +79,11 @@ export class ThreadView {
     this.root.classList.toggle('closed', th.state === 'closed');
     const suggestions = (th.suggestions ?? []).map((s) => el('div', 'message',
       el('div', 'who', el('b', '', t('suggestion')), ` · ${t(`suggestion_${s.status}` as Key)}`), words(th, 'text', s.text)));
+    // A comment on more words than its place holds shows all of them with its first message.
+    const whole = th.messages[0]?.selected !== undefined;
     // Words selected in a message stay selected when the agent answers under it.
     renew(this.said, [
-      quote(th.anchor.quote, th.anchor.part?.kind),
+      ...(whole ? [] : [quote(th.anchor.quote, th.anchor.part?.kind)]),
       ...(th.state === 'closed' ? [el('span', 'badge sign', t('closed'))] : []),
       ...th.messages.map((m) => message(snap, th, m)),
       ...suggestions,

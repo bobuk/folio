@@ -232,6 +232,13 @@ pub fn a_selection_is_seen_and_lives_on() {
     });
 }
 
+/// How many quotes a thread shows, and the words of the first.
+fn quotes(p: &Person, thread: &str) -> (u64, String) {
+    let at = format!("[data-thread={thread}] .quote");
+    let first = p.text(&at);
+    (p.count(&at), first.split_whitespace().collect::<Vec<_>>().join(" "))
+}
+
 /// Words of several places are one comment on the first of them; words of a message are a reply.
 pub fn any_words_can_be_commented() {
     let w = world();
@@ -257,6 +264,9 @@ pub fn any_words_can_be_commented() {
             ("food", "nobody has to pay for the others.")
         );
         p.delivered();
+        // One quote with all the words: that of the place would say the first of them again.
+        let whole = "«nobody has to pay for the others. What to bring Each person brings»";
+        assert_eq!(quotes(&p, "t0004"), (1, whole.into()));
 
         // The agent answers in the same discussion: the words picked there stay picked.
         let said = "[data-thread=t0003]";
@@ -274,6 +284,8 @@ pub fn any_words_can_be_commented() {
         assert_eq!(words.text, "one for eight people");
         assert_eq!(words.of.unwrap().to_string(), "t0003.2");
         p.delivered();
+        // The words of a reply leave the quote of the place where it was.
+        assert_eq!(quotes(&p, "t0003"), (2, "«no roof» in an option".into()));
         assert_eq!(p.errors(), [""; 0]);
     });
 }
