@@ -1,13 +1,15 @@
 //! A host in memory ([`MemoryHost`]): the document and all that a test, the demo or an embedding
 //! app's preview says about it, with no files.
 
+mod history;
+
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use folio_core::{
     Action, Author, BlockChange, BlockHistory, Changes, Document, DoneHistory, Error, Kept, Kind, MessageId, Op,
-    Policy, Preview, Reaction, Revert, Stopped, apply, preview,
+    Policy, Preview, Reaction, Revert, Selected, Stopped, apply, preview,
 };
 use folio_look::Saved;
 
@@ -39,12 +41,15 @@ struct Inner {
     path: Option<PathBuf>,
     parts: bool,
     code_media: bool,
+    narrow_quotes: bool,
     images: Option<Arc<dyn ImageFiles>>,
     beside: bool,
     navigation: bool,
     instructions: bool,
     /// The unfinished input; `None`: this host keeps none.
     unfinished: Option<Vec<Unfinished>>,
+    /// The words selected for it.
+    selections: Vec<(Place, Selected)>,
     /// Why it cannot be kept now.
     broken: Option<String>,
     /// The agent's unread changes; `None`: this host does not follow them.
@@ -90,11 +95,13 @@ impl MemoryHost {
                 path: None,
                 parts: false,
                 code_media: false,
+                narrow_quotes: false,
                 images: None,
                 beside: false,
                 navigation: false,
                 instructions: false,
                 unfinished: None,
+                selections: Vec::new(),
                 broken: None,
                 changes: None,
                 calling: None,
@@ -175,6 +182,12 @@ impl MemoryHost {
     /// Questions on the parts of a decision are taken ([`Host::decision_parts`]).
     pub fn with_decision_parts(self) -> MemoryHost {
         self.lock().parts = true;
+        self
+    }
+
+    /// As a host with no [`Host::wide_quotes`].
+    pub fn with_narrow_quotes(self) -> MemoryHost {
+        self.lock().narrow_quotes = true;
         self
     }
 
@@ -263,45 +276,6 @@ impl MemoryHost {
     /// How often the person stopped the called agent.
     pub fn stops(&self) -> usize {
         self.lock().stops
-    }
-
-    /// The host has the versions the test gives, and takes actions back ([`Host::history`]).
-    pub fn with_history(self) -> MemoryHost {
-        self.lock().history = Some(History::default());
-        self
-    }
-
-    fn with<T: Default>(&self, f: impl FnOnce(&mut History) -> T) -> T {
-        self.change(|i| i.history.as_mut().map(f).unwrap_or_default())
-    }
-
-    /// The saved versions of `block`.
-    pub fn set_history(&self, block: &str, history: BlockHistory) {
-        self.with(|h| h.versions.insert(block.to_owned(), history));
-    }
-
-    /// What the agent did about every action from now on ([`Preview::reactions`]).
-    pub fn react(&self, reactions: Vec<Reaction>, kept: Vec<Kept>) {
-        self.with(|h| (h.reactions, h.kept) = (reactions, kept));
-    }
-
-    /// From now on the versions cannot be saved, for this reason.
-    pub fn break_history(&self, why: Option<&str>) {
-        self.with(|h| h.unsaved = why.map(str::to_owned));
-    }
-
-    /// The previews the window asked for, in order.
-    pub fn previews(&self) -> Vec<Revert> {
-        self.with_quiet(|h| h.previews.clone())
-    }
-
-    /// The restores and undos the person confirmed, with what they saw, in order.
-    pub fn reverts(&self) -> Vec<(Revert, Preview)> {
-        self.with_quiet(|h| h.reverts.clone())
-    }
-
-    fn with_quiet<T: Default>(&self, f: impl FnOnce(&mut History) -> T) -> T {
-        self.lock().history.as_mut().map(f).unwrap_or_default()
     }
 
     pub fn set_conflict(&self, conflict: Option<String>) {
@@ -469,6 +443,10 @@ impl Host for MemoryHost {
         self.lock().parts
     }
 
+    fn wide_quotes(&self) -> bool {
+        !self.lock().narrow_quotes
+    }
+
     fn code_media(&self) -> bool {
         self.lock().code_media
     }
@@ -518,6 +496,17 @@ impl Host for MemoryHost {
         Ok(())
     }
 
+    fn unfinished_selections(&self) -> Vec<(Place, Selected)> {
+        self.lock().selections.clone()
+    }
+
+    fn keep_selection(&self, place: &Place, selected: Option<&Selected>) -> Result<(), String> {
+        let mut i = self.lock();
+        i.selections.retain(|(p, _)| p != place);
+        i.selections.extend(selected.map(|s| (place.clone(), s.clone())));
+        Ok(())
+    }
+
     fn discard_unfinished(&self, place: &Place) -> Result<(), String> {
         let mut i = self.lock();
         if let Some(why) = &i.broken {
@@ -526,6 +515,7 @@ impl Host for MemoryHost {
         if let Some(all) = &mut i.unfinished {
             all.retain(|o| o.place != *place);
         }
+        i.selections.retain(|(p, _)| p != place);
         Ok(())
     }
 

@@ -35,6 +35,13 @@ pub(super) const EN: &[(&str, &str)] = &[
     ("you", "You"),
     ("agent", "Agent"),
     ("daemon", "CM"),
+    ("comment", "Comment"),
+    ("copy", "Copy"),
+    ("open_link", "Open"),
+    ("copy_link", "Copy link"),
+    ("copy_path", "Copy path"),
+    ("quoted_in", "from the blocks: {what}"),
+    ("quote_drop", "Remove the quote"),
     ("ask", "Ask"),
     ("ask_label", "Question"),
     ("ask_hint", "⌘Enter to send"),
@@ -186,10 +193,6 @@ pub(super) const EN: &[(&str, &str)] = &[
     (
         "one_part",
         "Select words in one part of the decision: the question, one option, the answer or the reason.",
-    ),
-    (
-        "part_unclear",
-        "This place in the text is not clear. Select the words a little differently.",
     ),
     (
         "part_moved",

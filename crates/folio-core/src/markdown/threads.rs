@@ -8,6 +8,7 @@ use std::ops::Range;
 use super::attrs::{AttrList, Tok, parse_whole};
 use super::kinds;
 use super::lines::Line;
+use super::selected;
 use super::{MsgSpan, Seg, Severity, SugSpan, ThreadSpan};
 use crate::model::{
     Anchor, Author, ContentVersion, Message, MessageId, OptionId, Part, PartKind, Suggestion, SuggestionId,
@@ -326,6 +327,7 @@ impl Threads {
                 in_reply_to,
                 kind,
                 activations,
+                selected: attrs.filter(|_| author == Author::Person).and_then(selected::read),
             });
             msg_spans.push(MsgSpan {
                 id: mid,
@@ -503,6 +505,7 @@ pub fn message_attrs(t: &Thread, m: &Message, base: Option<&AttrList>) -> AttrLi
         a
     };
     kinds::write(&mut a, m);
+    selected::write(&mut a, m);
     a
 }
 

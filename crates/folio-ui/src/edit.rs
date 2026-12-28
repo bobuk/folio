@@ -6,10 +6,11 @@
 //! what it said before, when the host keeps unfinished input), and a second save writes over them.
 
 use folio_core::{ContentVersion, Error, Kind};
-use rune::{El, Key, TextEdit, Tx, col, row, text};
+use rune::{El, Key, TextEdit, Tx, col, row};
 use rune_kit::{Button, ButtonVariant, Markdown, MarkdownStyle};
 
 use crate::look::{Look, field, main_button};
+use crate::say::text;
 use crate::texts;
 use crate::unfinished::{self, Place};
 use crate::win::Window;

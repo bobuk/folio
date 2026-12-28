@@ -156,3 +156,62 @@ fn a_rejected_suggestion_is_kept_for_the_result() {
     let out = d.outcome();
     assert_eq!(out.suggestions[0].status, SuggestionStatus::Rejected);
 }
+
+fn quoting(text: &str, blocks: &[&str], of: Option<MessageId>, say: Op) -> Op {
+    Op::person(Kind::Quoting {
+        selected: Selected {
+            text: text.into(),
+            blocks: blocks.iter().map(ToString::to_string).collect(),
+            of,
+        },
+        say: Box::new(say.kind),
+    })
+}
+
+#[test]
+fn a_question_on_words_of_two_blocks_holds_the_first_and_keeps_all_the_words() {
+    let cm = Policy::cm();
+    let d = written(None, &cm);
+    let ids: Vec<String> = d.blocks.iter().map(|b| b.id.clone()).collect();
+    let words = "Drafts\n\nand a » \"second\" block";
+    let blocks = ["goal", "nowhere", &ids[1], "goal"];
+    let d = ok(&d, quoting(words, &blocks, None, ask("goal", 5, 11, "why?")), &cm);
+    let t = &d.threads[0];
+    assert_eq!((t.block(), t.anchor.quote.as_str()), ("goal", "Drafts"));
+    let selected = t.messages[0].selected.as_ref().unwrap();
+    assert_eq!(selected.text, words);
+    assert_eq!(
+        selected.blocks,
+        ["goal", &ids[1]],
+        "a block that is gone is not in the list"
+    );
+    assert_eq!(d.outcome().open_threads[0].selected.as_ref(), Some(selected));
+}
+
+#[test]
+fn a_reply_quotes_words_of_a_message_that_is_there() {
+    let cm = Policy::cm();
+    let reply = |text: &str| {
+        Op::person(Kind::Reply {
+            thread: t(1),
+            text: text.into(),
+            kind: MessageKind::Question,
+        })
+    };
+    let d = ok(&written(None, &cm), ask("goal", 5, 11, "why?"), &cm);
+    let d = ok(&d, answer(1, None, "Because it is simple."), &cm);
+    let d = ok(&d, quoting("simple", &[], Some(q(1, 2)), reply("How simple?")), &cm);
+    let m = &d.threads[0].messages[2];
+    assert_eq!(m.selected.as_ref().unwrap().of, Some(q(1, 2)));
+    for wrong in [
+        quoting("simple", &[], Some(q(1, 9)), reply("How?")),
+        quoting(" \n", &[], None, reply("How?")),
+        quoting("simple", &[], None, Op::person(Kind::Reopen)),
+        Op {
+            by: Author::Agent,
+            ..quoting("simple", &[], None, reply("How?"))
+        },
+    ] {
+        assert!(apply(&d, wrong, &cm).is_err());
+    }
+}

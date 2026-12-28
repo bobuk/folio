@@ -90,6 +90,17 @@ the person does, and its id and text never change.
 | `state.1=withdrawn` | the person took it back (the kind is `question` then) |
 | `state.1=completed,withdrawn` | it was reported on, then taken back; the report stays (also `not_performed,withdrawn`) |
 
+A comment on words that one place cannot say (of several blocks or parts of a decision, or of a message) keeps all of
+them on its id line:
+
+| Attribute | What it says |
+|---|---|
+| `selected="…"` | all the words, as they are in the source |
+| `blocks="goal steps"` | the blocks they are in, in the order of the document |
+| `of=t0001.2` | the message they are of |
+
+The anchor of the thread is the first of these places. The attributes are optional: a file without them reads as before.
+
 - An activation is one time the message became an instruction, from 1. Given again after a withdrawal, it
   gets the next number, and the earlier ones stay: `kind=instruction state.1=withdrawn state.2=open`.
 - By hand, `kind=instruction` alone is enough: it is open.

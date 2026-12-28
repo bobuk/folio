@@ -5,10 +5,11 @@
 use std::path::PathBuf;
 
 use folio_core::ThreadId;
-use rune::{El, ScrollSpec, Tx, col, row, text};
+use rune::{El, ScrollSpec, Tx, col, row};
 use rune_kit::{Button, ButtonVariant, ControlSize};
 
 use crate::look::Look;
+use crate::say::text;
 use crate::win::Window;
 
 /// What the called agent may do, for the person to read before they allow it.

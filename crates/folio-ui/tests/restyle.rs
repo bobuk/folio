@@ -230,6 +230,7 @@ fn the_choice_and_the_main_button_have_a_colour_apart_from_what_waits(#[values(f
     assert_eq!(el(&w, "done").fill, of(FILL));
     assert_eq!(words(&w, "done", "").text_color, Some(of(INK)));
     w.press("opt-r1-1");
+    w.settle();
     assert_eq!(el(&w, "who-r1").border_color, Some(of(CHOICE).alpha(0.6)));
     let row = el(&w, "opt-r1-1").path;
     let check = w.rt.elements().into_iter();

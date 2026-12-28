@@ -4,12 +4,13 @@
 
 use folio_core::tasks::{Edit, EditError, Preview, RelatedInstruction, Task, TaskId, TaskState, TaskView};
 use folio_core::{ContentVersion, InstructionState};
-use rune::{El, Key, KeyEvent, TextEdit, Tx, col, row, text};
+use rune::{El, Key, KeyEvent, TextEdit, Tx, col, row};
 use rune_kit::{Button, ButtonVariant, Markdown, MarkdownStyle};
 
 use super::{Tasks, line, name, names, problem_words, state_words, title};
 use crate::call::small;
 use crate::look::{Look, field, main_button};
+use crate::say::text;
 use crate::win::Window;
 
 /// The title and the words of a task being written.

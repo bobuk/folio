@@ -11,7 +11,7 @@ use std::sync::Arc;
 use folio_core::ThreadId;
 use rune::{
     Color, Cursor, Cx, El, Image, ImageCache, IntersectionSpec, TextDecoration, TextHighlight, TextStyle, Tx, col, el,
-    row, text,
+    row,
 };
 use rune_kit::markdown::{CodeFrame, FenceContext, ImageFrame};
 use rune_kit::syntax::Highlighter;
@@ -22,6 +22,7 @@ use crate::blocks::WORDS;
 use crate::links::Link;
 use crate::look::Look;
 use crate::picked::Drawn;
+use crate::say::{label, text};
 use crate::search::HIT;
 use crate::win::Window;
 use crate::{beside, pieces};
@@ -130,9 +131,7 @@ fn at<'a>(items: &'a [Item], index: usize, shows: &str) -> Option<&'a Item> {
 }
 
 fn head(lang: &str, copy: El, look: Look) -> El {
-    let lang = text(lang.to_owned())
-        .font(look.page.text.note)
-        .color(look.k.c.text_faint);
+    let lang = label(lang).font(look.page.text.note).color(look.k.c.text_faint);
     row()
         .w_full()
         .gap(look.page.space.inline)
@@ -176,7 +175,6 @@ fn undrawn(item: &Item, why: Reason, frames: &Frames) -> El {
         .color(c.text_base)
         .by_line()
         .text_highlights(item.paints.clone())
-        .selectable(true)
         .selection_color(look.sel());
     let card = col()
         .role("code")
@@ -401,6 +399,7 @@ fn link(item: &Item, look: Look) -> El {
         &item.alt
     };
     let to = Link::of(&item.shows);
+    let aside = to.clone();
     let (width, color) = border(item, look);
     let words = text(words.clone())
         .font(look.page.text.body)
@@ -414,6 +413,9 @@ fn link(item: &Item, look: Look) -> El {
             .help(item.shows.clone())
             .border(width, color)
             .cursor(Cursor::Pointer)
+            .on_secondary_press(move |s: &mut Window, at: rune::PointerPress, tx: &mut Tx| {
+                crate::links::menu(s, aside.clone(), at, tx)
+            })
             .on_press(move |s: &mut Window, tx: &mut Tx| s.follow(&to, tx)),
     )
 }

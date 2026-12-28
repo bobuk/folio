@@ -3,11 +3,12 @@
 //! its decision. The states are [`crate::status`]'s.
 
 use folio_core::{Author, Block, Decision, Document};
-use rune::{El, Tx, row, text};
+use rune::{El, Tx, row};
 use rune_kit::{Button, ButtonVariant, ControlSize};
 
 use crate::call;
 use crate::look::Look;
+use crate::say::text;
 use crate::status::{self, Line, Step};
 use crate::texts;
 use crate::win::Window;

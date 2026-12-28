@@ -98,27 +98,35 @@ pub fn picked<'a>(sel: &TextSelection, doc: &Document, drawn: impl Fn(&str) -> O
         return Picked::Across;
     }
     let decision = doc.block(&at.block).and_then(|b| b.content.decision());
-    let found = decision.and_then(|d| {
-        let src = at.text(d)?;
-        let rest = |i: usize| parts[i].as_ref().map_or("", |(_, rest)| *rest);
-        let last = texts.len() - 1;
-        let place = |i: usize| source(src, rest(i), texts[i], drawn(texts[i].path())?);
-        let r = char_range(src, place(0)?.start..place(last)?.end);
-        let range = CharRange {
-            start: r.start,
-            end: r.end,
-        };
-        match at.option {
-            Some(i) => PartRange::of_option(d, at.kind, i, range),
-            None => PartRange::new(d, at.kind, range),
-        }
-    });
-    match found {
-        Some(words) if words.range.start < words.range.end => Picked::Words {
+    match decision.and_then(|d| in_part(at, d, &texts, drawn)) {
+        Some(words) => Picked::Words {
             block: at.block.clone(),
             words,
         },
-        _ => Picked::Unclear,
+        None => Picked::Unclear,
+    }
+}
+
+/// The characters of the selected `texts`, all drawn from the part `at` of `d`.
+pub(crate) fn in_part<'a>(
+    at: &Drawn,
+    d: &Decision,
+    texts: &[&SelectedText],
+    drawn: impl Fn(&str) -> Option<&'a str>,
+) -> Option<PartRange> {
+    let src = at.text(d)?;
+    let place = |t: &SelectedText| source(src, Drawn::of_path(t.path())?.1, t, drawn(t.path())?);
+    let r = char_range(src, place(texts.first()?)?.start..place(texts.last()?)?.end);
+    if r.start >= r.end {
+        return None;
+    }
+    let range = CharRange {
+        start: r.start,
+        end: r.end,
+    };
+    match at.option {
+        Some(i) => PartRange::of_option(d, at.kind, i, range),
+        None => PartRange::new(d, at.kind, range),
     }
 }
 
@@ -146,24 +154,35 @@ pub(crate) fn in_text<'a>(sel: &TextSelection, doc: &Document, drawn: impl Fn(&s
     let Some(full) = doc.block(id).map(|b| b.text()) else {
         return InText::Nothing;
     };
-    let place = |i: usize| {
-        let (_, piece, rest) = places[i].clone()?;
-        let piece = piece.unwrap_or(0..full.len());
-        let r = source(full.get(piece.clone())?, rest, texts[i], drawn(texts[i].path())?)?;
-        Some(piece.start + r.start..piece.start + r.end)
-    };
-    let bytes = || Some(place(0)?.start..place(texts.len() - 1)?.end);
-    let range = bytes().filter(|r| r.start < r.end).map(|r| {
-        let r = char_range(&full, r);
-        CharRange {
-            start: r.start,
-            end: r.end,
-        }
-    });
+    let range = in_words(&full, &texts, drawn);
     InText::Words {
         block: id.to_owned(),
         range,
     }
+}
+
+/// The characters of the selected `texts` in `full`, the text of the block they are drawn from,
+/// whole or in pieces.
+pub(crate) fn in_words<'a>(
+    full: &str,
+    texts: &[&SelectedText],
+    drawn: impl Fn(&str) -> Option<&'a str>,
+) -> Option<CharRange> {
+    let place = |t: &SelectedText| {
+        let (_, piece, rest) = pieces::of_path(t.path())?;
+        let piece = piece.unwrap_or(0..full.len());
+        let r = source(full.get(piece.clone())?, rest, t, drawn(t.path())?)?;
+        Some(piece.start + r.start..piece.start + r.end)
+    };
+    let (start, end) = (place(texts.first()?)?.start, place(texts.last()?)?.end);
+    if start >= end {
+        return None;
+    }
+    let r = char_range(full, start..end);
+    Some(CharRange {
+        start: r.start,
+        end: r.end,
+    })
 }
 
 /// What Rune draws around inline code and leaves out of [`Rendered::texts`]: thin spaces, marks
@@ -194,7 +213,7 @@ fn unpadded(drawn: &str, shown: &str, range: &Range<usize>) -> Option<Range<usiz
 }
 
 /// The source bytes of the selected words of one drawn text, without spaces around them.
-fn source(src: &str, path: &str, t: &SelectedText, drawn: &str) -> Option<Range<usize>> {
+pub(crate) fn source(src: &str, path: &str, t: &SelectedText, drawn: &str) -> Option<Range<usize>> {
     let rendered = Rendered::new(src);
     let words = t.text().trim();
     let place = |n: usize| {

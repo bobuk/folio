@@ -3,7 +3,7 @@
 //! when there is no place to go to, and the list of keys. A host that turned none of it on has
 //! none of these elements.
 
-use rune::{Cx, El, Icon, KeyEvent, Tx, col, el, row, text};
+use rune::{Cx, El, Icon, KeyEvent, Tx, col, el, row};
 use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant};
 
 use crate::changes;
@@ -13,6 +13,7 @@ use crate::look::{Look, field};
 use crate::navigation::{Can, Entry, WIDE};
 use crate::notifications;
 use crate::places::{Target, block_of, place_key};
+use crate::say::text;
 use crate::search;
 use crate::share;
 use crate::win::Window;
@@ -174,7 +175,7 @@ fn entry(s: &Window, e: &Entry, on: bool, look: Look) -> El {
         .help(e.words.clone())
         .label(label)
         .child(
-            text(&e.words)
+            crate::say::label(&e.words)
                 .font(if title { ty.small_strong } else { ty.small })
                 .color(if on || title { k.c.text_strong } else { k.c.text_muted })
                 .truncate()

@@ -285,6 +285,50 @@ pub fn a_reply_and_a_kind() {
     t.same(&w);
 }
 
+/// Words of two blocks, and words of an answer: the device gives them as the window does.
+pub fn comments_on_selected_words() {
+    let mut t = twins(|f| {
+        host::apply(f, ask(), NOW).unwrap();
+        let (thread, text) = (thread(), "All of them.".into());
+        host::apply(f, agent(Kind::Answer { thread, to: None, text }), NOW).unwrap();
+    });
+    let mut w = t.window();
+    let quoting = |text: &str, blocks: &[&str], of: Option<&str>, say: Kind| Kind::Quoting {
+        selected: folio_core::Selected {
+            text: text.into(),
+            blocks: blocks.iter().map(|b| b.to_string()).collect(),
+            of: of.map(|m| m.parse().unwrap()),
+        },
+        say: Box::new(say),
+    };
+    let both = "first words\n\nand the last";
+    let question = Kind::Ask {
+        thread: None,
+        block: "goal".into(),
+        range: None,
+        text: "together?".into(),
+        kind: folio_core::MessageKind::Question,
+    };
+    let reply = Kind::Reply {
+        thread: thread(),
+        text: "really?".into(),
+        kind: folio_core::MessageKind::Question,
+    };
+    host::apply(
+        &t.files[0],
+        person(quoting(both, &["goal", "store"], None, question)),
+        NOW,
+    )
+    .unwrap();
+    host::apply(&t.files[0], person(quoting("All", &[], Some("t0001.2"), reply)), NOW).unwrap();
+    w.rest();
+    let selected = json!({ "text": both, "blocks": ["goal", "store"] });
+    t.done(json!({ "do": "ask", "block": "goal", "text": "together?", "selected": selected }));
+    let words = json!({ "text": "All", "of": "t0001.2" });
+    t.done(json!({ "do": "reply", "thread": "t0001", "text": "really?", "selected": words }));
+    t.same(&w);
+}
+
 fn pick(t: &mut Twins, option: usize) -> Value {
     let base = t.base("store");
     t.done(json!({ "do": "pick", "block": "store", "option": option, "base": base }))

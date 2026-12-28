@@ -183,6 +183,7 @@ fn thread(c: &wire::Comment) -> Result<Thread, ConvertError> {
             // CM's comments know only questions: its JSON has no kind to read.
             kind: (a == Author::Person).then_some(MessageKind::Question),
             activations: Vec::new(),
+            selected: None,
         });
     }
     Ok(Thread {

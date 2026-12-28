@@ -85,14 +85,29 @@ impl Win {
     }
 
     /// Drags over `words` of a part.
-    pub fn pick_words(&mut self, part: &str, words: &str, n: usize) {
+    pub fn drag_words(&mut self, part: &str, words: &str, n: usize) {
         let (from, to) = self.ends(part, words, n);
         self.drag(from, to);
     }
 
+    /// Drags over `words` of a part and presses «Прокомментировать», where it is offered.
+    pub fn pick_words(&mut self, part: &str, words: &str, n: usize) {
+        self.drag_words(part, words, n);
+        if self.has("selection-comment") {
+            self.comment();
+        }
+    }
+
+    /// Presses «Прокомментировать» at the selected words.
+    pub fn comment(&mut self) {
+        self.click("selection-comment");
+    }
+
     /// Goes from the picked words into the field of their question, and types.
     pub fn write(&mut self, words: &str) {
-        self.key(rune::Key::Tab, rune::Mods::default());
+        if self.focused().is_none() {
+            self.key(rune::Key::Tab, rune::Mods::default());
+        }
         self.type_text(words);
     }
 }

@@ -3,12 +3,13 @@
 //! others can read them.
 
 use folio_core::tasks::{Destination, Edit, Payload, Preview, Relations, Unavailable, Visibility};
-use rune::{El, TextEdit, col, row, text};
+use rune::{El, TextEdit, col, row};
 use rune_kit::{Button, ButtonVariant};
 
 use super::{TaskWork, Tasks, line, problem_words, title};
 use crate::call::small;
 use crate::look::{Look, field, main_button};
+use crate::say::text;
 use crate::win::Window;
 
 /// A kind of destination.

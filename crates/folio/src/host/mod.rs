@@ -279,7 +279,7 @@ fn apply_locked(held: &store::Lock, op: Op, why: &Because, now: i64) -> Result<A
     // no id there. So is a block to remove: by hand it may have got a thread, or another block that
     // depends on it.
     let on_disk = matches!(
-        op.kind,
+        op.kind.plain(),
         Kind::AskPart { .. }
             | Kind::Reanchor { .. }
             | Kind::ReanchorPart { .. }

@@ -1,7 +1,7 @@
 //! What a file holds of a document: the canonical form both sides of a write are compared
 //! in. The file keeps no revision (a host counts it), no `seen` (the window keeps it) and not
-//! the option an own answer replaced (one `[x]`, at the answer); a kind and an instruction are
-//! only on the person's messages; threads come in file order; text has no blank lines around it
+//! the option an own answer replaced (one `[x]`, at the answer); a kind, an instruction and
+//! selected words are only on the person's messages; threads come in file order; text has no blank lines around it
 //! and no `\r`.
 
 use crate::model::{Author, Block, Content, Document};
@@ -66,6 +66,7 @@ pub fn canonical(doc: &Document) -> Document {
         for m in t.messages.iter_mut().filter(|m| m.author != Author::Person) {
             m.kind = None;
             m.activations.clear();
+            m.selected = None;
         }
         t.suggestions.sort_by(|a, b| a.id.cmp(&b.id));
     }

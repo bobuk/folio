@@ -2,7 +2,7 @@
 //! link opens, the own answer is edited by its button.
 
 use folio_core::{CharRange, Kind, PartRange};
-use folio_ui::{Host, Lang, MemoryHost, Writes};
+use folio_ui::{Host, MemoryHost, Writes};
 use rstest::rstest;
 use rune::Key;
 
@@ -147,6 +147,7 @@ fn a_double_click_selects_a_word_and_chooses_nothing() {
         w.double_click_at(w.middle(&key(kind, option), "second", 0));
         w.settle();
         nothing_chosen(&w, &before);
+        w.comment();
         assert_eq!(w.quote().as_deref(), Some("second"), "{name}");
         assert_eq!(w.rt.state.composer.as_ref().unwrap().words.as_ref().unwrap().part, kind);
     }
@@ -193,36 +194,38 @@ fn with_no_own_answer_its_row_opens_the_field() {
     assert!(w.rt.state.editor.is_some());
 }
 
-/// Between parts, options, and out of the decision; both ways of the drag.
+/// Between parts and options, both ways of the drag: the comment holds to the first part and has
+/// all the words.
 #[rstest]
-#[case::label_to_text((PartKind::OptionLabel, Some(1)), (PartKind::OptionText, Some(1)), Lang::Ru, "Выдели слова в одной")]
-#[case::text_to_label((PartKind::OptionText, Some(1)), (PartKind::OptionLabel, Some(1)), Lang::En, "Select words in one")]
-#[case::between_options((PartKind::OptionText, Some(0)), (PartKind::OptionText, Some(1)), Lang::Uk, "Виділи слова в одній")]
-#[case::question_to_reason((PartKind::Question, None), (PartKind::Reason, None), Lang::En, "Select words in one")]
-fn a_selection_over_two_parts_asks_nothing_and_says_what_to_do(
+#[case::label_to_text((PartKind::OptionLabel, Some(1)), (PartKind::OptionText, Some(1)), PartKind::OptionLabel)]
+#[case::text_to_label((PartKind::OptionText, Some(1)), (PartKind::OptionLabel, Some(1)), PartKind::OptionLabel)]
+#[case::between_options((PartKind::OptionText, Some(0)), (PartKind::OptionText, Some(1)), PartKind::OptionText)]
+#[case::question_to_reason((PartKind::Question, None), (PartKind::Reason, None), PartKind::Question)]
+fn a_selection_over_two_parts_is_one_comment_with_all_its_words(
     #[case] from: (PartKind, Option<usize>),
     #[case] to: (PartKind, Option<usize>),
-    #[case] lang: Lang,
-    #[case] says: &str,
+    #[case] first_part: PartKind,
 ) {
     let mut w = opened(store(true));
-    w.rt.update(move |s, _| s.options.lang = lang);
     let before = w.host.document();
     let first = |o: Option<usize>| if o == Some(0) { "One" } else { "second" };
     let start = w.middle(&key(from.0, from.1), first(from.1), 0);
     let end = w.middle(&key(to.0, to.1), first(to.1), 0);
     w.drag(start, end);
     nothing_chosen(&w, &before);
-    assert!(w.rt.state.composer.is_none(), "a question on an arbitrary part");
-    let hint = w.says("part-hint");
-    assert!(hint.starts_with(says), "{hint}");
-    // The next selection inside one part takes the hint away.
-    w.pick_words(&key(PartKind::Question, None), "second", 0);
-    assert!(!w.has("part-hint") && w.quote().as_deref() == Some("second"));
+    w.comment();
+    w.write("why both?");
+    w.cmd(Key::Enter);
+    let doc = w.host.document();
+    let t = doc.threads.last().unwrap();
+    assert_eq!(t.anchor.part.as_ref().map(|p| p.kind), Some(first_part));
+    let selected = t.messages[0].selected.as_ref().unwrap();
+    assert_eq!(selected.blocks, ["store"]);
+    assert!(selected.text.contains(&t.anchor.quote) && selected.text.len() > t.anchor.quote.len());
 }
 
 #[test]
-fn a_drag_from_a_part_into_another_block_only_copies() {
+fn a_drag_from_a_part_into_another_block_is_a_comment_on_both() {
     let mut doc = store(false);
     let text = Op::agent(Kind::Add {
         after: Some("store".into()),
@@ -246,12 +249,20 @@ fn a_drag_from_a_part_into_another_block_only_copies() {
     let from = w.middle(&key(PartKind::Reason, None), "second", 0);
     let to = w.middle("md-after", "words", 0);
     w.drag(from, to);
-    assert!(w.rt.state.composer.is_none() && !w.has("part-hint"));
     let copied = w.copied().expect("nothing is copied");
     assert!(
         copied.starts_with("ond notes") && copied.ends_with("Plain words"),
         "{copied}"
     );
+    w.comment();
+    w.write("one story?");
+    w.cmd(Key::Enter);
+    let doc = w.host.document();
+    let t = &doc.threads[0];
+    assert_eq!(t.anchor.part.as_ref().map(|p| p.kind), Some(PartKind::Reason));
+    let selected = t.messages[0].selected.as_ref().unwrap();
+    assert_eq!(selected.blocks, ["store", "after"]);
+    assert!(selected.text.ends_with("\n\nPlain words"), "{}", selected.text);
 }
 
 #[test]
@@ -270,5 +281,6 @@ fn words_picked_elsewhere_right_after_a_click_leave_its_choice() {
     w.settle();
     assert_eq!(now(&w).chosen, Some(1));
     assert_eq!(w.host.applied().len(), 1);
+    w.comment();
     assert_eq!(w.quote().as_deref(), Some("second"));
 }

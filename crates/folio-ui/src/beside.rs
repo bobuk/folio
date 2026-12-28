@@ -371,6 +371,7 @@ fn closed(s: &Window, b: &Block, look: Look) -> Option<El> {
     let line = row().w_full().gap(look.page.space.apart).items_center();
     let mut c = col()
         .key(format!("closed-{}", b.id))
+        .selection_group(true)
         .w_full()
         .gap(look.page.space.block)
         .child(line.child(count).children(remain));

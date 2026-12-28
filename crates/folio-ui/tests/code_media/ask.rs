@@ -38,6 +38,7 @@ fn a_part_of_a_line_is_quoted_from_the_place_it_was_picked_at() {
         let from = m.w.spot(&path, rect, i);
         let to = m.w.spot(&path, rect, i + "чай".len());
         m.w.drag(from, to);
+        m.w.comment();
         assert_eq!(m.w.quote().as_deref(), Some("чай"));
         m.w.write("Почему?");
         m.w.press("ask-send");
@@ -55,6 +56,7 @@ fn several_lines_are_quoted_with_their_breaks() {
     let (from, to) = (at("def b"), at("return 1") + "return".len());
     let (from, to) = (m.w.spot(&path, rect, from), m.w.spot(&path, rect, to));
     m.w.drag(from, to);
+    m.w.comment();
     assert_eq!(m.w.quote().as_deref(), Some("def b():\n    return"));
     m.w.write("Why?");
     m.w.press("ask-send");

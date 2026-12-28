@@ -5,7 +5,7 @@ import { quoteOf, type Seen, type Target } from './queue.ts';
 import { Gone, type Draft, type Storage } from './store.ts';
 import { quote } from './threads.ts';
 import { t } from './texts.ts';
-import type { MessageKind } from './types.ts';
+import type { MessageKind, Selected } from './types.ts';
 import { button } from './words.ts';
 
 export const TEXT = 64 * 1024;
@@ -31,6 +31,8 @@ export class Field {
   kind: MessageKind;
   target: Target | undefined;
   seen: Seen | undefined;
+  /** A reply: the words of the discussion it is about. */
+  about: Selected | undefined;
   /** It is in the store. */
   private stored: boolean;
   private dirty = false;
@@ -52,7 +54,7 @@ export class Field {
     const colon = draft.field.indexOf(':');
     this.what = draft.field.slice(0, colon) as FieldKind;
     this.at = draft.field.slice(colon + 1);
-    [this.kind, this.target, this.seen, this.stored] = [draft.kind, draft.target, draft.seen, stored];
+    [this.kind, this.target, this.seen, this.about, this.stored] = [draft.kind, draft.target, draft.seen, draft.about, stored];
     this.root.dataset['field'] = this.key;
     this.input.value = draft.text;
     this.input.dataset['key'] = 'input';
@@ -92,7 +94,14 @@ export class Field {
   }
 
   showTarget(): void {
-    this.head.replaceChildren(...(this.what === 'ask' && this.target ? [quote(quoteOf(this.target), this.target.part?.kind)] : []));
+    const { target, about } = this;
+    const whole = about && el('div', 'row about', quote(about.text), button('drop-quote', t('drop_quote'), () => {
+      this.about = undefined;
+      this.showTarget();
+      if (this.input.value) this.save();
+    }, 'quiet'));
+    this.head.replaceChildren(...(this.what === 'ask' && target
+      ? [quote(quoteOf(target), target.selected ? undefined : target.part?.kind)] : whole ? [whole] : []));
   }
 
   private ready(): void {
@@ -115,6 +124,7 @@ export class Field {
     return {
       doc: this.doc, field: this.key, text: this.input.value, kind: this.kind,
       ...(this.target ? { target: this.target } : {}), ...(this.seen ? { seen: this.seen } : {}),
+      ...(this.about ? { about: this.about } : {}),
     };
   }
 
@@ -155,8 +165,9 @@ export class Field {
     if (!draft) return !this.stored;
     this.stored = true;
     if (this.input.value !== draft.text) this.input.value = draft.text;
-    if (JSON.stringify([draft.kind, draft.target, draft.seen]) !== JSON.stringify([this.kind, this.target, this.seen])) {
-      [this.kind, this.target, this.seen] = [draft.kind, draft.target, draft.seen];
+    if (JSON.stringify([draft.kind, draft.target, draft.seen, draft.about])
+      !== JSON.stringify([this.kind, this.target, this.seen, this.about])) {
+      [this.kind, this.target, this.seen, this.about] = [draft.kind, draft.target, draft.seen, draft.about];
       this.showKind();
       this.showTarget();
     }

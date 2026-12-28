@@ -161,6 +161,7 @@ fn open_doc() -> Document {
         in_reply_to: (n == 2).then(|| MessageId::new(tid(1), 1)),
         kind: (n == 1).then_some(MessageKind::Question),
         activations: vec![],
+        selected: None,
     };
     Document {
         blocks: vec![text_block("one", ONE), text_block("two", TWO), cups()],
@@ -229,7 +230,7 @@ fn all_five(w: &mut Win) {
     w.press("own-cups");
     send(w, "Tin mugs");
     w.select("md-two/b0", 6..12);
-    w.click("ask-field");
+    w.comment();
     send(w, "Whose leaves?");
     w.click("reply-t0001");
     send(w, "From where?");

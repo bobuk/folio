@@ -8,11 +8,12 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use folio_look::Saved;
-use rune::{AppSpec, Cursor, Cx, El, KeyEvent, ScrollSpec, TextEdit, Tx, Waker, col, row, text};
+use rune::{AppSpec, Cursor, Cx, El, KeyEvent, ScrollSpec, TextEdit, Tx, Waker, col, row};
 use rune_kit::{Button, ButtonVariant, ControlSize};
 
 use crate::host::{DocumentGroup, DocumentRow, Host};
 use crate::look::{Look, field};
+use crate::say::text;
 use crate::texts::Lang;
 use crate::view;
 use crate::win::{Options, now_secs};

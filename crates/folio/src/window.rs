@@ -15,7 +15,9 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
 use folio_core::markdown::{Checklist, Include, LostChoice};
-use folio_core::{BlockChange, BlockHistory, Changes, Document, Error, MessageId, Op, Preview, Revert, Stopped};
+use folio_core::{
+    BlockChange, BlockHistory, Changes, Document, Error, MessageId, Op, Preview, Revert, Selected, Stopped,
+};
 use folio_look::Saved;
 use folio_ui::{
     AgentStatus, Applied, Host, ImageFiles, NotificationDesk, Notify, PickWork, Place, Rewriting, ShareDesk, Snapshot,
@@ -347,6 +349,10 @@ impl Host for FileHost {
         true
     }
 
+    fn wide_quotes(&self) -> bool {
+        true
+    }
+
     fn instructions(&self) -> bool {
         true
     }
@@ -357,6 +363,14 @@ impl Host for FileHost {
 
     fn keep_unfinished(&self, item: &Unfinished) -> Result<(), String> {
         self.shelf.keep(item).map_err(|e| e.to_string())
+    }
+
+    fn unfinished_selections(&self) -> Vec<(Place, Selected)> {
+        self.shelf.selections().unwrap_or_default()
+    }
+
+    fn keep_selection(&self, place: &Place, selected: Option<&Selected>) -> Result<(), String> {
+        self.shelf.select(place, selected).map_err(|e| e.to_string())
     }
 
     fn discard_unfinished(&self, place: &Place) -> Result<(), String> {

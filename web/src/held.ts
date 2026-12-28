@@ -1,6 +1,6 @@
 // What the person did and folio did not take: it says why, shows what they said, and waits.
 import { el } from './markdown.ts';
-import { quoteOf, wantsWords, type Action, type Target } from './queue.ts';
+import { wantsWords, wordsOf, type Action } from './queue.ts';
 import { quote } from './threads.ts';
 import { t, type Key } from './texts.ts';
 import { button } from './words.ts';
@@ -15,9 +15,11 @@ export interface HeldActs {
 const saidIn = ({ op, said }: Action): string => said ?? ('text' in op ? op.text : '');
 
 /** The words the question was about, as they were. */
-function about({ op, aim }: Action): Node[] {
+function about(a: Action): Node[] {
+  const { op } = a;
+  if (op.do === 'reply' && op.selected) return [quote(op.selected.text)];
   if (op.do !== 'ask' && op.do !== 'ask_part') return [];
-  return [quote(aim?.quote ?? '', op.do === 'ask_part' ? op.words.part : undefined)];
+  return [quote(wordsOf(a), op.do === 'ask_part' && !op.selected ? op.words.part : undefined)];
 }
 
 /** `lost`: its block or thread is not in the document any more. */
@@ -39,8 +41,8 @@ export function heldCard(a: Action, acts: HeldActs, lost: boolean): HTMLElement 
 }
 
 /** Input whose block or thread is gone: to read, copy and drop. */
-export function lostDraft(text: string, target: Target | undefined, drop: () => void): HTMLElement {
-  const card = el('div', 'held', el('p', '', t('lost_draft')), ...(target?.range ? [quote(quoteOf(target))] : []),
+export function lostDraft(text: string, words: string, drop: () => void): HTMLElement {
+  const card = el('div', 'held', el('p', '', t('lost_draft')), ...(words ? [quote(words)] : []),
     el('p', 'said', text), button('drop', t('delete'), drop, 'quiet'));
   card.dataset['held'] = 'draft';
   return card;

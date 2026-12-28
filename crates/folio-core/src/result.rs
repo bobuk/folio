@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::model::{
     Activation, Author, Decision, DocState, Document, InstructionState, Message, MessageId, OptionId, Part, Report,
-    Section, SuggestionId, SuggestionStatus, Thread, ThreadId, Tldr,
+    Section, Selected, SuggestionId, SuggestionStatus, Thread, ThreadId, Tldr,
 };
 use crate::ops::Changes;
 
@@ -71,6 +71,9 @@ pub struct ThreadOutcome {
     /// The part of a decision the quote is in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub part: Option<Part>,
+    /// All the words the person selected for it, when they are more than the quote.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub selected: Option<Selected>,
     /// The question that waits for an answer.
     pub question: String,
 }
@@ -94,6 +97,9 @@ pub struct InstructionOutcome {
     /// The part of a decision the quote is in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub part: Option<Part>,
+    /// All the words the person selected for it, when they are more than the quote.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub selected: Option<Selected>,
     /// The person's words.
     pub text: String,
     pub state: InstructionState,
@@ -120,6 +126,9 @@ pub struct InheritedOutcome {
     /// The part of a decision the quote is in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub part: Option<Part>,
+    /// All the words the person selected for it, when they are more than the quote.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub selected: Option<Selected>,
     pub text: String,
     /// Always true.
     pub remaining: bool,
@@ -160,6 +169,7 @@ fn instruction(t: &Thread, m: &Message) -> Option<InstructionOutcome> {
         block: t.block().to_string(),
         quote: t.anchor.quote.clone(),
         part: t.anchor.part.clone(),
+        selected: m.selected.clone(),
         text: m.text.clone(),
         state: current.state(),
         remaining: current.state() == InstructionState::Open,
@@ -206,6 +216,7 @@ impl Outcome {
                 block: t.block().to_string(),
                 quote: t.anchor.quote.clone(),
                 part: t.anchor.part.clone(),
+                selected: t.waiting_question().and_then(|m| m.selected.clone()),
                 question: t.waiting_question().map(|m| m.text.clone()).unwrap_or_default(),
             })
             .collect();
@@ -224,6 +235,7 @@ impl Outcome {
                     block: t.block().to_string(),
                     quote: t.anchor.quote.clone(),
                     part: t.anchor.part.clone(),
+                    selected: m.selected.clone(),
                     text: m.text.clone(),
                     remaining: true,
                 })

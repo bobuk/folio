@@ -6,12 +6,13 @@
 use folio_core::{
     Anchor, Block, CharRange, ContentVersion, Document, Error, Found, Kind, PartRange, Resolution, Thread, ThreadId,
 };
-use rune::{Align, El, ElementInfo, Side, TextSelection, Tx, col, row, text};
+use rune::{Align, El, ElementInfo, Side, TextSelection, Tx, col, row};
 use rune_kit::{Button, ButtonVariant, ControlSize};
 
 use crate::composer::drawn_at;
 use crate::look::{Look, main_button};
 use crate::picked::{self, InText, Picked};
+use crate::say::text;
 use crate::win::Window;
 
 /// The words the person selected for the thread.

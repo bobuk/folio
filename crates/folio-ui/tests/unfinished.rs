@@ -54,6 +54,7 @@ fn doc() -> Document {
         in_reply_to: (n == 2).then(|| MessageId::new(tid(1), 1)),
         kind: (n == 1).then_some(MessageKind::Question),
         activations: vec![],
+        selected: None,
     };
     Document {
         blocks: vec![text_block("one", ONE), text_block("two", TWO), choice()],
@@ -148,7 +149,7 @@ impl Input {
         match self {
             Input::Ask => {
                 w.select("md-one/b0", 4..15);
-                w.click("ask-field");
+                w.comment();
             }
             Input::Reply => w.click("reply-t0001"),
             Input::Own => w.press("own-cups"),
@@ -240,6 +241,7 @@ fn the_same_words_selected_again_open_their_question() {
     w.type_text("Why blue?");
     w.key(Key::Escape, Mods::default());
     w.select("md-one/b0", 0..3);
+    w.comment();
     assert_eq!(
         Input::Ask.text(&w).as_deref(),
         Some(""),
@@ -247,6 +249,7 @@ fn the_same_words_selected_again_open_their_question() {
     );
     w.key(Key::Escape, Mods::default());
     w.select("md-one/b0", 4..15);
+    w.comment();
     assert_eq!(Input::Ask.text(&w).as_deref(), Some("Why blue?"));
 }
 

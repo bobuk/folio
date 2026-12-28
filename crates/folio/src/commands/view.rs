@@ -7,7 +7,7 @@ use folio_core::markdown::{LostChoice, Severity, parse};
 use folio_core::{Author, Content, Document, InstructionState, Report, Resolution, Thread};
 use serde_json::json;
 
-use crate::host::events::part_name;
+use crate::host::events::{part_name, selected_words};
 
 use crate::commands::ops::word;
 use crate::host::{self, HostError, Result, annotations};
@@ -50,6 +50,9 @@ fn thread(t: &Thread, out: &mut Vec<String>) {
         let re = m.in_reply_to.as_ref().map(|r| format!(" re={r}")).unwrap_or_default();
         let kind = m.kind.map(|k| format!(" {}", word(k))).unwrap_or_default();
         out.push(format!("    {} {}{re}{kind}:", who(m.author), m.id));
+        if m.selected.is_some() {
+            out.push(indent(selected_words(m.selected.as_ref()).trim_start(), "      "));
+        }
         out.push(indent(&m.text, "      "));
         for (n, a) in (1u32..).zip(&m.activations) {
             out.push(format!("      {n} {}{}", word(a.state()), report(a.report.as_ref())));
@@ -230,7 +233,8 @@ pub fn result(file: &Path, json: bool) -> Result<i32> {
             t.part.as_ref().map(|p| p.kind),
             t.part.as_ref().and_then(|p| p.option.as_ref()),
         );
-        println!("open {} {}{part} «{}»: {}", t.id, t.block, t.quote, t.question);
+        let more = selected_words(t.selected.as_ref());
+        println!("open {} {}{part} «{}»{more}: {}", t.id, t.block, t.quote, t.question);
     }
     // `remaining` starts every line of work the agent still has to do.
     for i in &out.instructions {
@@ -240,12 +244,13 @@ pub fn result(file: &Path, json: bool) -> Result<i32> {
             "instruction"
         };
         println!(
-            "{label} {} {} {} {} «{}»: {}",
+            "{label} {} {} {} {} «{}»{}: {}",
             i.message,
             i.activation,
             word(i.state),
             i.block,
             i.quote,
+            selected_words(i.selected.as_ref()),
             i.text.replace('\n', "\n    ")
         );
         for h in &i.history {
@@ -262,8 +267,12 @@ pub fn result(file: &Path, json: bool) -> Result<i32> {
     }
     for i in &out.inherited {
         println!(
-            "remaining inherited {} {} «{}»: {}",
-            i.message, i.block, i.quote, i.text
+            "remaining inherited {} {} «{}»{}: {}",
+            i.message,
+            i.block,
+            i.quote,
+            selected_words(i.selected.as_ref()),
+            i.text
         );
     }
     Ok(0)
@@ -285,6 +294,7 @@ pub fn pending(file: &Path, json: bool) -> Result<i32> {
             _ => String::new(),
         };
         let part = part_name(p.part, p.option.as_ref());
+        let quote = quote + &selected_words(p.selected.as_ref());
         println!("{}{work} in {}{part}{quote}: {}", p.message, p.block, p.text);
     }
     Ok(0)

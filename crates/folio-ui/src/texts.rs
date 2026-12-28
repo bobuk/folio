@@ -102,6 +102,11 @@ pub fn t(lang: Lang, key: &str) -> &str {
     all.find(|(k, _)| *k == key).map_or(key, |(_, v)| *v)
 }
 
+/// `words` are exactly one of the window's own.
+pub(crate) fn is_word(lang: Lang, words: &str) -> bool {
+    tables(lang).into_iter().flatten().any(|(_, v)| *v == words)
+}
+
 /// The text of `key` with `{name}` places filled.
 pub fn tf(lang: Lang, key: &str, args: &[(&str, &str)]) -> String {
     args.iter().fold(t(lang, key).to_owned(), |s, (name, value)| {

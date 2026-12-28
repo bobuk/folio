@@ -3,24 +3,36 @@ import { el, markdown } from './markdown.ts';
 import type { Action } from './queue.ts';
 import { lang, t, type Key } from './texts.ts';
 import type { Message, MessageKind, Snapshot, Thread } from './types.ts';
+import { renew } from './renew.ts';
+import { saying } from './pick.ts';
 import { button } from './words.ts';
 
 function whoWrote(author: string): string {
   return t(author === 'person' ? 'you' : author === 'daemon' ? 'daemon' : 'agent');
 }
 
-function instruction(m: Message): Node[] {
+/** Words of a discussion, to be picked for a reply. */
+function words(th: Thread, className: string, text: string, of?: string): HTMLElement {
+  const e = el('div', className, ...markdown(text));
+  saying(e, { block: th.anchor.block, thread: th.id, open: th.state === 'open', text, ...(of ? { of } : {}) });
+  return e;
+}
+
+function instruction(th: Thread, m: Message): Node[] {
   const now = m.activations?.at(-1);
   if (!now) return [];
   const state = now.withdrawn ? 'withdrawn' : now.report?.outcome ?? 'open';
   const out: Node[] = [el('span', `badge sign${state === 'open' ? ' hot' : ''}`, t(`state_${state}` as Key))];
-  if (now.report) out.push(el('div', 'report', ...markdown(now.report.text)));
+  if (now.report) out.push(words(th, 'report', now.report.text, m.id));
   return out;
 }
 
-function message(snap: Snapshot, m: Message): HTMLElement {
+function message(snap: Snapshot, th: Thread, m: Message): HTMLElement {
   const kind = m.kind ? ` · ${t(`kind_${m.kind}`)}` : '';
-  const e = el('div', 'message', el('div', 'who', el('b', '', whoWrote(m.author)), kind), ...markdown(m.text), ...instruction(m));
+  // The words of several blocks, or of a message: the quote of the thread does not say them.
+  const about = m.selected ? [quote(m.selected.text)] : [];
+  const e = el('div', 'message', el('div', 'who', el('b', '', whoWrote(m.author)), kind), ...about,
+    words(th, 'text', m.text, m.id), ...instruction(th, m));
   e.dataset['key'] = m.id;
   const work = snap.agent.working.find((w) => w.message === m.id);
   if (work) e.append(el('div', 'soft small', work.note ?? t('working')));
@@ -30,7 +42,8 @@ function message(snap: Snapshot, m: Message): HTMLElement {
 
 /** What the person wrote and folio has not confirmed. */
 export function unsent(a: Action, text: string, kind: MessageKind): HTMLElement {
-  const e = el('div', 'message unsent', el('div', 'who', el('b', '', t('you')), ` · ${t(`kind_${kind}`)}`), ...markdown(text));
+  const about = a.op.do === 'reply' && a.op.selected ? [quote(a.op.selected.text)] : [];
+  const e = el('div', 'message unsent', el('div', 'who', el('b', '', t('you')), ` · ${t(`kind_${kind}`)}`), ...about, ...markdown(text));
   if (a.state !== 'applied') e.append(el('span', 'badge hot sign', t('not_sent')));
   e.dataset['key'] = 'unsent';
   return e;
@@ -65,13 +78,14 @@ export class ThreadView {
     this.drawn = key;
     this.root.classList.toggle('closed', th.state === 'closed');
     const suggestions = (th.suggestions ?? []).map((s) => el('div', 'message',
-      el('div', 'who', el('b', '', t('suggestion')), ` · ${t(`suggestion_${s.status}` as Key)}`), ...markdown(s.text)));
-    this.said.replaceChildren(
+      el('div', 'who', el('b', '', t('suggestion')), ` · ${t(`suggestion_${s.status}` as Key)}`), words(th, 'text', s.text)));
+    // Words selected in a message stay selected when the agent answers under it.
+    renew(this.said, [
       quote(th.anchor.quote, th.anchor.part?.kind),
       ...(th.state === 'closed' ? [el('span', 'badge sign', t('closed'))] : []),
-      ...th.messages.map((m) => message(snap, m)),
+      ...th.messages.map((m) => message(snap, th, m)),
       ...suggestions,
-      ...mine.map((a) => (a.op.do === 'reply' ? unsent(a, a.op.text, a.op.kind) : el('div'))));
+      ...mine.map((a) => (a.op.do === 'reply' ? unsent(a, a.op.text, a.op.kind) : el('div')))]);
     this.foot.replaceChildren(...(reply ? [button('reply', t('reply'), reply, 'quiet')] : []));
   }
 }

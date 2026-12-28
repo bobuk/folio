@@ -5,19 +5,20 @@
 use folio_core::{
     Author, Kind, Message, MessageId, PartKind, Resolution, Suggestion, SuggestionStatus, Thread, ThreadId,
 };
-use rune::{El, Key, Span, col, row, text};
+use rune::{El, Key, Span, col, row};
 use rune_kit::{Button, ButtonVariant, ControlSize, Markdown, MarkdownStyle};
 
 use crate::instructions;
 use crate::look::{Look, field};
 use crate::navigation::place;
+use crate::say::text;
 use crate::search::{self, Field};
 use crate::status::{self, Live};
 use crate::suggest::{self, Gate, Piece};
 use crate::texts::{self, Lang};
 use crate::unfinished::{self, Place};
 use crate::win::Window;
-use crate::{beside, call, reattach};
+use crate::{beside, call, reattach, selection};
 
 pub fn thread(s: &Window, t: &Thread, look: Look) -> El {
     let k = look.k;
@@ -33,13 +34,17 @@ pub fn thread(s: &Window, t: &Thread, look: Look) -> El {
     if s.beside.lit(&t.id) {
         surface.fill = look.accent.alpha(0.12);
     }
-    let mut c = surface.on(col().key(format!("thread-{}", t.id)).w_full().gap(space.lines));
-    let quote = if t.anchor.is_whole_block() {
-        look.tr("whole_block")
-    } else {
-        format!("«{}»", t.anchor.quote)
-    };
-    c = c.child(text(quote).font(ty.note).color(k.c.text_muted).wrap());
+    let c = col().key(format!("thread-{}", t.id)).w_full().gap(space.lines);
+    let mut c = surface.on(c).selection_group(true);
+    // A comment on more words than its place holds shows all of them above its first message.
+    if t.messages.first().is_none_or(|m| m.selected.is_none()) {
+        let quote = if t.anchor.is_whole_block() {
+            look.tr("whole_block")
+        } else {
+            format!("«{}»", t.anchor.quote)
+        };
+        c = c.child(text(quote).font(ty.note).color(k.c.text_muted).wrap());
+    }
     c = match reattach::offer(s, t, look) {
         Some(offer) => c.child(offer),
         None => c.children(part(s, t, look)),
@@ -48,6 +53,9 @@ pub fn thread(s: &Window, t: &Thread, look: Look) -> El {
     for m in &t.messages {
         let marks = search::marks(s, &Field::Message(m.id.clone()));
         let words = message(format!("msg-{}", m.id), who(m, look.lang), &m.text, marks, look);
+        if let Some(quoted) = &m.selected {
+            c = c.child(selection::quoted(s, quoted, format!("quoted-{}", m.id), look));
+        }
         c = c.child(if s.instructions() && m.author == Author::Person {
             instructions::sent(s, m, inherited.contains(&&m.id), words, look)
         } else {
@@ -148,8 +156,12 @@ pub fn message(key: String, who: &str, words: &str, marks: search::Marks, look: 
         .body_font(look.page.text.small)
         .text(k.c.text_base);
     let (words, name) = drawn(who, words);
-    let md = Markdown::new(words).style(style).highlights(marks);
-    let md = crate::links::wire(md, look.accent).build(k).w_full();
+    let md = Markdown::new(words).selectable(true).style(style).highlights(marks);
+    // Its words are in the one selection of its thread.
+    let md = crate::links::wire(md, look.accent)
+        .build(k)
+        .w_full()
+        .selection_group(false);
     if name > 0 {
         return md.key(key);
     }
@@ -176,6 +188,7 @@ fn folded(s: &Window, t: &Thread, look: Look) -> El {
             .key(format!("thread-{}", t.id))
             .w_full()
             .gap(look.page.space.apart))
+        .selection_group(true)
         .cursor(rune::Cursor::Pointer)
         .child(
             text(look.tf("closed", &[("n", &t.messages.len().to_string())]))
@@ -294,6 +307,9 @@ fn reply(s: &Window, t: &Thread, look: Look) -> El {
                     send_on_cmd_enter(s, &c, key) || s.field_shortcut(Some(&d), key)
                 }),
         );
+    }
+    if !t.closed() {
+        r = r.children(selection::reply_words(s, &t.id, look));
     }
     let mut buttons = row().gap(look.page.space.inline);
     if !t.closed() {

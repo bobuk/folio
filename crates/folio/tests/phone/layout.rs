@@ -229,11 +229,52 @@ pub fn a_selection_is_seen_and_lives_on() {
         assert_eq!(t.anchor.quote, "the talk about the book");
         p.sees_text(&block("afternoon", ".thread .quote"), "the talk about the book");
         p.delivered();
-        // Words of two places are no question; it says so and offers none.
-        p.select("[data-block=food]", "Everybody brings", "One order");
-        p.sees_text(".bar", "Select words in one place");
-        assert!(!p.has(&key("ask")));
-        p.press_key("clear");
+    });
+}
+
+/// Words of several places are one comment on the first of them; words of a message are a reply.
+pub fn any_words_can_be_commented() {
+    let w = world();
+    everywhere(|b, size| {
+        let name = format!("{}-{}.md", b.engine.name(), size.name());
+        let doc = w.shared(&name, &example::text());
+        let p = w.reader(b, "reader", size, &name);
+        p.select(".reading", "nobody has to pay", "Each person brings");
+        p.press_key("ask");
+        p.sees_text(&field("ask:food", &key("quote")), "Each person");
+        p.send("ask:food", "Who counts?");
+        until("the question is there", || document(&doc).threads.len() == 4);
+        let now = document(&doc);
+        let t = now.threads.iter().find(|t| t.id.to_string() == "t0004").unwrap();
+        let all = t.messages[0].selected.clone().expect("all the words");
+        assert_eq!(all.blocks, ["food", "bring"]);
+        assert_eq!(
+            all.text,
+            "nobody has to pay for the others.\n\nWhat to bring\nEach person brings"
+        );
+        assert_eq!(
+            (t.block(), t.anchor.quote.as_str()),
+            ("food", "nobody has to pay for the others.")
+        );
+        p.delivered();
+
+        // The agent answers in the same discussion: the words picked there stay picked.
+        let said = "[data-thread=t0003]";
+        p.select(said, "one for", "people");
+        p.sees(&key("reply-words"));
+        agent(&doc, answer(3, "There is a larger one too."));
+        p.sees_text(said, "a larger one");
+        assert_eq!(p.tell("selected", json!({})), "one for eight people");
+        p.press_key("reply-words");
+        p.sees_text(&field("reply:t0003", &key("quote")), "one for eight people");
+        p.send("reply:t0003", "Is it dry?");
+        let last = || document(&doc).threads[2].messages.last().unwrap().clone();
+        until("the reply is there", || last().text == "Is it dry?");
+        let words = last().selected.expect("the words");
+        assert_eq!(words.text, "one for eight people");
+        assert_eq!(words.of.unwrap().to_string(), "t0003.2");
+        p.delivered();
+        assert_eq!(p.errors(), [""; 0]);
     });
 }
 

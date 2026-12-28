@@ -130,6 +130,8 @@ which is not erased like that. A private window forgets everything when it close
 - **Ask about words**: select them in a text, or in the question, a name, a text, an own answer or the
   reason of a decision, and press «Ask» or «Instruct» at the bottom. «Ask or instruct» under a block is about all of it.
   An instruction is work for the agent and is in the result of the document.
+- **Words of several blocks** are one question: it is on the first of them, and the agent gets all the words. **Words of
+  a message** give «Reply»: your reply quotes them. «Copy» at the bottom copies what is selected.
 - **Next decision** goes to the next one that waits, in the order of the document and around. It chooses nothing.
 - **Done** is ready when folio says that nothing holds the document; until then the reasons stand above it.
 

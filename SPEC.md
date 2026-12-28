@@ -98,6 +98,11 @@ temp folder, no sleeps for timing, files under 600 lines (aim for 300).
   the person's also have a `kind` (`question`, `instruction`, or none) and `activations` (below).
   **Suggestion** (inside a thread): id (`s` + 4 chars), base content_version, the new text, status
   (`proposed`, `accepted`, `rejected`, `stale`), kept after it is decided so the result can list it.
+- **Selected words.** A comment holds to one place. When the person selected more than that place says, the message has
+  them too (`Message.selected`, optional): the whole `text` as it is in the source, the `blocks` it is in, and for
+  words of a message its id, `of`. Words over several blocks or parts of a decision hold to the first of them; words of
+  a message are a reply in its thread, and a new question on the block when that thread is closed. They come by the op
+  `Quoting { selected, say }` around an `Ask`, `AskPart` or `Reply`; blocks that are not there are left out.
 - **Kind and instructions.** A question wants an answer, an instruction wants work. A new message is a
   question unless the person says otherwise, and its kind is always stored. An **activation** is one time
   the message became an instruction, numbered from 1; it is `open`, `completed`, `not_performed` (each of
@@ -244,6 +249,8 @@ a> Потому что так им можно пользоваться и вне
   activation N `state.N=open|completed|not_performed|withdrawn` and `report.N="…"`. A withdrawal after a
   report is `state.N=completed,withdrawn` (or `not_performed,withdrawn`). `kind=instruction` alone, typed
   by hand, is open. The prefixes stay `q>` and `a>`. No kind stays no kind until the person gives one.
+- **Selected words**: on the id line of a person's message `selected="…"`, `blocks="goal steps"` and `of=t0001.2`. They
+  say all the words of a comment that its anchor does not. A folio that does not know them reads the thread as before.
 - **Suggestions**: `s>` lines inside a thread, the first is `s> {#s1a2 base=<version> status=proposed}`.
 - **Decisions**: a block with class `.decision`. Options are the task list items; the label is the text
   before the first `)` when that is at most 3 characters, else the item's number; `{rec}` marks the
@@ -654,19 +661,26 @@ and Linux; `docs/commands.md` has the commands, the call protocol, the limits of
   and to reopen. A thread with no certain place stays at its block with its quote and the reason. «Указать место» lets
   the person select words in any block or part of a decision; «Перенести» moves the thread, «Отмена» or Esc changes
   nothing; when the text changed after the selection, the thread stays and they select again.
-- Select words → a small composer at the selection with the quote → ⌘Enter sends. The quote stays painted.
-  The composer takes neither the selection nor the focus, so ⌘C copies the words; a click into its field
-  or Tab starts the question, and a click elsewhere or Esc closes one nobody typed in. A selection over
-  several blocks is one selection: ⌘C copies all of it, and no question opens, since a question is about
-  one block. «Спросить» on a block opens a question on all of it, with the focus in its field.
+- **Everything that is read can be selected**: the title, the blocks, options and answers, tables, code, words of images,
+  messages, suggestions, the history and the comparison, errors, the state of the agent. Names of buttons cannot.
+  `say.rs` draws every word; `tests/readable.rs` fails on a text with no selection that is not in its list with a reason.
+  ⌘C copies in the order of reading, over blocks too. A thread, a history and a comparison have a selection of their own.
+- Select words → a bar under them with «Прокомментировать» and «Копировать»; the right button gives the same two. The bar
+  takes neither the selection nor the focus. The first typed letter, Tab or «Прокомментировать» opens the composer at the
+  words, with the quote; ⌘Enter sends, and the quote stays painted. A click elsewhere or Esc closes one nobody typed in;
+  typed words stay when other words are selected.
+- A selection over several blocks or parts is commented too, as is one in a message (§2, selected words). A host that
+  says nothing for `Host::wide_quotes` (CM) gets the words as a Markdown quote before the text of the message.
+- The right button on a link: «Открыть» and «Скопировать ссылку»; on a place in a file «Скопировать путь».
+- What the agent writes meanwhile neither clears the selection nor moves the selected words on the screen.
+- «Спросить» on a block opens a question on all of it, with the focus in its field.
 - **Decisions as Markdown** (`Host::decision_parts`, off by default, on in the file host): the question, the
   labels and texts of the options, the own answer and the reason are Markdown in the page's body text, and
   words of each can be asked about.
   - One click on an option chooses it, when the time of a double click is over (its row is lit meanwhile);
     a drag or a double click selects words and chooses nothing. A link opens and chooses nothing. The saved
     own answer opens by its button «Изменить»; its words only select.
-  - A selection over two parts of a decision makes no question: the window says to select inside one part.
-    One that goes on into another block only copies, as between any two blocks.
+  - A selection over two parts of a decision holds to the first part and has the words of all.
   - The question, or the instruction, goes as `AskPart`. Refused (the words changed meanwhile), its text
     stays in the field with the reason, and other words selected then take it over.
   - The quote is painted in its own part. The thread names the part, or says that the words are gone or

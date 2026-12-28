@@ -42,9 +42,9 @@ fn a_selection_inside_bold_asks_on_its_source_characters() {
     w.rt.update(move |_, tx| tx.select_text("md-goal/b0", at..at + "инструментом".len()));
     w.settle();
     w.settle();
+    w.comment();
     let c = w.rt.state.composer.as_ref().expect("no composer");
     assert_eq!((c.block.as_str(), c.anchor.quote.as_str()), ("goal", "инструментом"));
-    w.click("ask-field");
     w.type_text("Каким именно?");
     w.cmd(Key::Enter);
     let start = sample::INTRO[..sample::INTRO.find("инструментом").unwrap()]
@@ -70,6 +70,7 @@ fn a_click_on_an_option_picks_it_on_its_version() {
     let mut w = window();
     let base = w.host.document().block("r1").unwrap().content_version();
     w.press("opt-r1-1");
+    w.settle();
     let want = Op::person(Kind::Pick {
         block: "r1".into(),
         option: 1,
@@ -92,6 +93,7 @@ fn done_is_disabled_while_something_holds_it() {
     w.cmd(Key::Command('d'));
     assert!(!w.host.document().done(), "Done went through a waiting decision");
     w.press("opt-r1-0");
+    w.settle();
     assert!(!w.has("hold-0"), "the list of holds stayed");
     assert!(!w.disabled("done"));
     w.cmd(Key::Command('d'));
@@ -114,6 +116,8 @@ fn the_composer_stays_inside_the_window(#[case] rect: [f32; 4]) {
     w.rt.update(|_, tx| tx.select_text("md-goal/b0", 0..5));
     w.settle();
     w.settle();
+    w.rt.update(|_, tx| tx.focus("none", false));
+    w.key(Key::Tab, Default::default());
     w.rt.update(move |s, _| s.composer.as_mut().expect("no composer").rect = Some(rect));
     w.settle();
     for key in ["ask-pop", "ask-field", "ask-send", "ask-cancel"] {
@@ -161,7 +165,7 @@ fn a_reload_keeps_the_composer_text_and_finds_its_words_again() {
     w.rt.update(move |_, tx| tx.select_text("md-store/b0", at..at + "рядом".len()));
     w.settle();
     w.settle();
-    w.click("ask-field");
+    w.comment();
     w.type_text("пишу вопрос");
     // The agent answers a question and rewrites the block above the selected words.
     let q = MessageId::new(tid(3), 1);

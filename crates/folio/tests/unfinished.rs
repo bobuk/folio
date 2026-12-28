@@ -169,6 +169,7 @@ impl Win {
         let path = words.expect("the words are drawn").path.clone();
         self.rt.update(move |_, tx| tx.select_text(path, 4..15));
         self.settle();
+        self.press("selection-comment", 1);
         for (n, (key, times)) in [("ask-field", 1), ("reply-t0001", 1), ("own-cups", 1), ("md-leaves", 2)]
             .into_iter()
             .enumerate()

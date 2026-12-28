@@ -230,9 +230,9 @@ person's: there is no field for an author, and an unknown field or an unknown `d
 
 | `do` | Fields | In the window |
 |---|---|---|
-| `ask` | `block`, `text`, `kind`?, `range`? with `base` | A question or an instruction about a block or some words of it |
-| `ask_part` | `block`, `words`, `text`, `kind`? | The same about words of one part of a decision |
-| `reply` | `thread`, `text`, `kind`? | Goes on in a thread |
+| `ask` | `block`, `text`, `kind`?, `range`? with `base`, `selected`? | A question or an instruction about a block or some words of it |
+| `ask_part` | `block`, `words`, `text`, `kind`?, `selected`? | The same about words of one part of a decision |
+| `reply` | `thread`, `text`, `kind`?, `selected`? | Goes on in a thread |
 | `set_kind` | `message`, `kind` | Makes a question an instruction, or back |
 | `pick` | `block`, `option`, `base` | Chooses an option, counted from 0 |
 | `own` | `block`, `text`, `base` | An own answer to a decision |
@@ -252,6 +252,11 @@ asks for the readiness only.
 `kind` is `question` (when it is not given) or `instruction`. `base` is the version the person saw. A
 range is `{"start", "end"}` in characters. `words` of `ask_part` are `{"part", "option"?, "seen", "range"}`:
 the part, its option and its text as the person saw them, and the characters of that text.
+
+`selected` is `{"text", "blocks"?, "of"?}`: all the words the person selected, when the place of the action cannot say
+them. For words of several blocks or parts, `ask` or `ask_part` is on the first of them and `blocks` names all; for
+words of a message, `reply` goes to its thread and `of` is the message. `text` is 64 KB at most. A folio older than this
+field refuses the call (`400`).
 
 ```json
 {"action": "0f3c9a52-ask-1", "op": {"do": "ask", "block": "goal", "text": "Why one file?"}}

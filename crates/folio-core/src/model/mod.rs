@@ -25,7 +25,7 @@ pub use history::{ActionKind, BlockHistory, Cause, Kept, Preview, Reaction, Turn
 pub use ids::{ID_SPACE, MessageId, OptionId, SuggestionId, ThreadId};
 pub use instruction::{Activation, InstructionState, MessageKind, Report, ReportOutcome};
 pub use part::{Part, PartKind, PartText};
-pub use thread::{Message, Suggestion, SuggestionStatus, Thread, ThreadState};
+pub use thread::{Message, Selected, Suggestion, SuggestionStatus, Thread, ThreadState};
 pub use version::ContentVersion;
 
 /// Who wrote a block, a message or an op. CM calls its agent the Analyst.

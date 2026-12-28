@@ -52,14 +52,16 @@ fn the_same_place_asked_again_has_the_kind_it_had() {
     let host = host();
     let mut w = window(&host);
     w.select("md-goal/b0", 0..5);
-    w.click("ask-field");
+    w.comment();
     w.type_text("Say pages.");
     w.press("ask-kind");
     w.key(Key::Escape, Mods::default());
     w.select("md-goal/b0", 6..10);
+    w.comment();
     assert!(w.says("ask-kind").starts_with("Вопрос"), "other words took the kind");
     w.key(Key::Escape, Mods::default());
     w.select("md-goal/b0", 0..5);
+    w.comment();
     assert!(w.says("ask-kind").starts_with("Инструкция"));
 }
 
@@ -101,21 +103,19 @@ fn the_kind_of_a_field_with_no_words_is_not_kept() {
     assert!(matches!(k[0].place, Place::Ask(_)));
 }
 
-/// The question of a selection leaves the selection and the keyboard alone, and is still the one
-/// being written.
+/// ⌘⇧I at selected words opens their comment as an instruction; its button does it there.
 #[rstest]
-fn the_question_at_a_selection_changes_its_kind_before_a_click(#[values(true, false)] button: bool) {
+fn a_comment_on_a_selection_becomes_an_instruction_by_key_or_button(#[values(true, false)] button: bool) {
     let mut w = with(plan());
     w.select("md-goal/b0", 0..5);
     assert_eq!(w.focused(), None);
     if button {
+        w.comment();
         w.click("ask-kind");
     } else {
         w.shortcut();
     }
     assert!(w.says("ask-kind").starts_with("Инструкция"));
-    assert_eq!(w.copied().as_deref(), Some("Notes"), "the selection went");
-    w.click("ask-field");
     w.type_text("Say pages.");
     w.cmd(Key::Enter);
     assert_eq!(w.state(&mid(1, 1)), Some(InstructionState::Open));

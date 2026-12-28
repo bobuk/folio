@@ -2,7 +2,7 @@
 //! and the comparison under it. The comparison is only words: an old option in it is not a control.
 
 use folio_core::{ChangeKind, Choice, Reason};
-use rune::{Color, El, Icon, Span, TextHighlight, TextStyle, Tx, col, row, text};
+use rune::{Color, El, Icon, Span, TextHighlight, TextStyle, Tx, col, row};
 use rune_kit::{Badge, BadgeVariant, Button, ButtonVariant, ControlSize};
 
 use super::compare::{Chunk, Comparison, OptionPair, Part, Table, Words};
@@ -11,6 +11,7 @@ use crate::look::Look;
 use crate::navigation::place;
 use crate::panels::control;
 use crate::places::{Target, place_key};
+use crate::say::text;
 use crate::suggest::Piece;
 use crate::win::Window;
 use crate::{agent, icons};
@@ -125,6 +126,7 @@ pub(crate) fn gone(s: &Window, g: &Gone, look: Look) -> El {
     let id = g.block.clone();
     let line = row()
         .key(format!("gone-line-{}", g.block))
+        .selection_group(true)
         .w_full()
         .gap(space.inline)
         .items_center()
@@ -190,6 +192,7 @@ pub(crate) fn panel(s: &Window, block: &str, look: Look) -> Option<El> {
         .page
         .suggestion
         .on(col().key(format!("compare-{block}")).w_full().gap(space.block))
+        .selection_group(true)
         .child(head);
     if !change.reasons.is_empty() {
         let rows = change.reasons.iter().enumerate();

@@ -9,7 +9,7 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
-use folio_core::{Anchor, ContentVersion, MessageKind, PartRange, ThreadId};
+use folio_core::{Anchor, ContentVersion, MessageKind, PartRange, Selected, ThreadId};
 use folio_ui::{Place, Unfinished};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -28,7 +28,7 @@ struct Notes {
 }
 
 /// [`Unfinished`] as the file has it.
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 struct Item {
     place: At,
     text: String,
@@ -39,9 +39,12 @@ struct Item {
     /// Only of an instruction: a record with no kind is a question, as before the kinds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     kind: Option<MessageKind>,
+    /// The words it is about, where the place does not say them all.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    selected: Option<Selected>,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 enum At {
     Ask(Anchor),
@@ -51,22 +54,41 @@ enum At {
     Edit(String),
 }
 
+impl From<&Place> for At {
+    fn from(p: &Place) -> At {
+        match p.clone() {
+            Place::Ask(a) => At::Ask(a),
+            Place::AskPart { block, words } => At::AskPart { block, words },
+            Place::Reply(t) => At::Reply(t),
+            Place::Own(b) => At::Own(b),
+            Place::Edit(b) => At::Edit(b),
+        }
+    }
+}
+
+impl From<At> for Place {
+    fn from(p: At) -> Place {
+        match p {
+            At::Ask(a) => Place::Ask(a),
+            At::AskPart { block, words } => Place::AskPart { block, words },
+            At::Reply(t) => Place::Reply(t),
+            At::Own(b) => Place::Own(b),
+            At::Edit(b) => Place::Edit(b),
+        }
+    }
+}
+
 impl From<&Unfinished> for Item {
     fn from(u: &Unfinished) -> Item {
         Item {
-            place: match u.place.clone() {
-                Place::Ask(a) => At::Ask(a),
-                Place::AskPart { block, words } => At::AskPart { block, words },
-                Place::Reply(t) => At::Reply(t),
-                Place::Own(b) => At::Own(b),
-                Place::Edit(b) => At::Edit(b),
-            },
+            place: At::from(&u.place),
             text: u.text.clone(),
             base: u.base,
             name: u.name.clone(),
             source: u.source.clone(),
             start: u.start.clone(),
             kind: (u.kind != MessageKind::Question).then_some(u.kind),
+            selected: None,
         }
     }
 }
@@ -74,13 +96,7 @@ impl From<&Unfinished> for Item {
 impl From<Item> for Unfinished {
     fn from(i: Item) -> Unfinished {
         Unfinished {
-            place: match i.place {
-                At::Ask(a) => Place::Ask(a),
-                At::AskPart { block, words } => Place::AskPart { block, words },
-                At::Reply(t) => Place::Reply(t),
-                At::Own(b) => Place::Own(b),
-                At::Edit(b) => Place::Edit(b),
-            },
+            place: i.place.into(),
             text: i.text,
             base: i.base,
             name: i.name,
@@ -113,10 +129,20 @@ impl Shelf {
 
     /// Everything kept, in the order it was begun; nothing when there is no file.
     pub fn read(&self) -> Result<Vec<Unfinished>> {
+        Ok(self.items()?.into_iter().map(Unfinished::from).collect())
+    }
+
+    /// The words selected for the kept input, by its place.
+    pub fn selections(&self) -> Result<Vec<(Place, Selected)>> {
+        let all = self.items()?.into_iter();
+        Ok(all.filter_map(|i| Some((i.place.into(), i.selected?))).collect())
+    }
+
+    fn items(&self) -> Result<Vec<Item>> {
         steady(&self.doc, |p| Shelf::read_at(&p.place(Service::Unfinished)))
     }
 
-    fn read_at(path: &Path) -> Result<Vec<Unfinished>> {
+    fn read_at(path: &Path) -> Result<Vec<Item>> {
         let text = match fs::read_to_string(path) {
             Ok(t) => t,
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
@@ -133,23 +159,38 @@ impl Shelf {
         if serde_json::to_value(&notes).ok() != Some(value) {
             return Err(unknown(path, "it has parts this folio does not know"));
         }
-        Ok(notes.items.into_iter().map(Unfinished::from).collect())
+        Ok(notes.items)
     }
 
-    /// Keeps `item` in place of the one at the same place.
+    /// Keeps `item` in place of the one at the same place; its selected words stay.
     pub fn keep(&self, item: &Unfinished) -> Result<()> {
+        let mut item = Item::from(item);
         self.change(|all| match all.iter_mut().find(|i| i.place == item.place) {
-            Some(old) => *old = item.clone(),
-            None => all.push(item.clone()),
+            Some(old) => {
+                item.selected = old.selected.take();
+                *old = item;
+            }
+            None => all.push(item),
+        })
+    }
+
+    /// Keeps the words selected for the input of one place.
+    pub fn select(&self, place: &Place, selected: Option<&Selected>) -> Result<()> {
+        let place = At::from(place);
+        self.change(|all| {
+            if let Some(i) = all.iter_mut().find(|i| i.place == place) {
+                i.selected = selected.cloned();
+            }
         })
     }
 
     /// Takes away the input of one place.
     pub fn discard(&self, place: &Place) -> Result<()> {
-        self.change(|all| all.retain(|i| i.place != *place))
+        let place = At::from(place);
+        self.change(|all| all.retain(|i| i.place != place))
     }
 
-    fn change(&self, f: impl FnOnce(&mut Vec<Unfinished>)) -> Result<()> {
+    fn change(&self, f: impl FnOnce(&mut Vec<Item>)) -> Result<()> {
         let held = lock_as_it_is(&self.doc, now())?;
         let path = held.paths().place(Service::Unfinished);
         let mut all = Shelf::read_at(&path)?;
@@ -160,7 +201,7 @@ impl Shelf {
         }
         let notes = Notes {
             folio_unfinished: VERSION,
-            items: all.iter().map(Item::from).collect(),
+            items: all,
         };
         let text = serde_json::to_string_pretty(&notes).map_err(io::Error::other)?;
         let go_on = |s| self.fault.as_ref().map_or(Ok(()), |f| f(s));

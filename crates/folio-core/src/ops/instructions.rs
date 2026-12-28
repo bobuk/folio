@@ -19,6 +19,7 @@ impl Message {
             in_reply_to: None,
             kind: Some(kind),
             activations,
+            selected: None,
         }
     }
 }

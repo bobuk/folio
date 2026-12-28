@@ -187,6 +187,9 @@ folio answer <file> --to t0001.1 "Short answer, in the person's language."
 - A question or an instruction on a decision may name its `part` (`question`, `option_label`,
   `option_text`, `own`, `reason`), the `option` (an id) and `part_text`: answer about those words, also
   when nobody chose that option; `block_text` has only the current answer.
+- When it has `selected`, the person selected more than `quote` says: `selected.text` is all of the words and
+  `selected.blocks` the blocks they are in; with `selected.of` they are words of that message. Answer about
+  all of them, and change every one of those blocks that needs it.
 - When the text of the plan should change, change it, do not only explain:
   - `folio suggest <file> --to t0001.1 --base <version> "new words for the quote"`: the
     person accepts or rejects it;

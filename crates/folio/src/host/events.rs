@@ -10,7 +10,7 @@ use std::path::Path;
 use folio_core::markdown::locate;
 use folio_core::{
     ActionKind, Author, ContentVersion, Decision, Document, InstructionState, Message, MessageId, MessageKind,
-    OptionId, Outcome, PartKind, Resolution, SuggestionId, SuggestionStatus, Thread, ThreadId,
+    OptionId, Outcome, PartKind, Resolution, Selected, SuggestionId, SuggestionStatus, Thread, ThreadId,
 };
 use serde::{Deserialize, Serialize};
 
@@ -71,6 +71,10 @@ pub struct Event {
     /// The text of that part, also of an option nobody chose; `block_text` is the answer's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub part_text: Option<String>,
+    /// All the words the person selected for the message, with the blocks or the message they are
+    /// in, when they are more than the quote.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub selected: Option<Selected>,
     /// The message's text, or the chosen option's text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
@@ -126,6 +130,7 @@ impl Event {
             part: None,
             option: None,
             part_text: None,
+            selected: None,
             text: None,
             kind: None,
             activation: None,
@@ -222,6 +227,7 @@ pub fn message(doc: &Document, id: &MessageId, kind: EventKind, at: i64) -> Opti
         e.option = p.option.clone();
         e.part_text = doc.block(t.block()).and_then(|b| b.anchored_text(&t.anchor));
     }
+    e.selected = m.selected.clone();
     e.text = Some(m.text.clone());
     e.kind = m.kind;
     e.activation = m.activation();
@@ -395,6 +401,9 @@ pub struct Pending {
     pub part_text: Option<String>,
     /// Where the quote is now, in its part.
     pub anchor: Resolution,
+    /// All the words the person selected for it, when they are more than the quote.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub selected: Option<Selected>,
     pub text: String,
     pub block_text: String,
     pub version: Option<ContentVersion>,
@@ -421,6 +430,7 @@ fn waits(doc: &Document, t: &Thread, m: &Message) -> Pending {
             _ if t.anchor.is_whole_block() => Resolution::WholeBlock,
             _ => doc.find(&t.anchor).resolution(),
         },
+        selected: m.selected.clone(),
         text: m.text.clone(),
         version: b.map(|b| b.content_version()),
         block_text: text,
@@ -447,6 +457,17 @@ pub fn pending(doc: &Document) -> Vec<Pending> {
 pub fn part_name(part: Option<PartKind>, option: Option<&OptionId>) -> String {
     let option = option.map(|o| format!(" {o}")).unwrap_or_default();
     part.map(|p| format!(" {p}{option}")).unwrap_or_default()
+}
+
+/// The words selected for a message in such a line: ` selected in goal, p1 «…»`; none, nothing.
+pub fn selected_words(s: Option<&Selected>) -> String {
+    let Some(s) = s else { return String::new() };
+    let place = match &s.of {
+        Some(m) => format!(" of {m}"),
+        None if s.blocks.is_empty() => String::new(),
+        None => format!(" in {}", s.blocks.join(", ")),
+    };
+    format!(" selected{place} «{}»", s.text)
 }
 
 /// Where words are in a block, for `folio ask --quote`.

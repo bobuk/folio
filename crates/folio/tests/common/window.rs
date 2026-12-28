@@ -123,12 +123,30 @@ impl Win {
 
     /// Drags from the start of `from` to the end of `to` in the text under `key` that has both.
     pub fn select(&mut self, key: &str, from: &str, to: &str) {
+        let a = self.ends(key, &[from, to]).0;
+        let b = self.ends(key, &[to, from]).1;
+        self.drag(a, b);
+    }
+
+    /// Drags from the start of the first words to the end of the last ones, each under its key.
+    pub fn select_over(&mut self, from: (&str, &str), to: (&str, &str)) {
+        let a = self.ends(from.0, &[from.1]).0;
+        let b = self.ends(to.0, &[to.1]).1;
+        self.drag(a, b);
+    }
+
+    /// Where the first of `words` begins and its last place ends in the text under `key` that has
+    /// all of them.
+    fn ends(&self, key: &str, words: &[&str]) -> ((f32, f32), (f32, f32)) {
         let els = self.rt.elements();
         let has = |e: &&ElementInfo| {
             let drawn = e.text.as_deref().unwrap_or("");
-            e.path.split('/').any(|p| p == key) && drawn.contains(from) && drawn.contains(to)
+            e.path.split('/').any(|p| p == key) && words.iter().all(|w| drawn.contains(w))
         };
-        let e = els.iter().find(has).unwrap_or_else(|| panic!("no «{from}» in {key}"));
+        let e = els
+            .iter()
+            .find(has)
+            .unwrap_or_else(|| panic!("no «{words:?}» in {key}"));
         let drawn = e.text.as_deref().unwrap();
         let find = |at: usize| {
             let [_, y, _, h] = e.rect;
@@ -136,8 +154,12 @@ impl Win {
             let found = lines.find_map(|y| self.spot(&e.path, e.rect, y, at));
             found.unwrap_or_else(|| panic!("byte {at} of {key} is not on the page"))
         };
-        let a = find(drawn.find(from).unwrap());
-        let b = find(drawn.rfind(to).unwrap() + to.len());
+        let from = drawn.find(words[0]).unwrap();
+        let to = drawn.rfind(words[0]).unwrap() + words[0].len();
+        (find(from), find(to))
+    }
+
+    fn drag(&mut self, a: (f32, f32), b: (f32, f32)) {
         self.rt.pointer_move(a.0, a.1);
         self.rt.pointer_down(a.0, a.1);
         for i in 1..=4 {

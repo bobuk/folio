@@ -3,7 +3,7 @@
 // about a document goes at once when the right to it is gone, and nothing is written for a
 // document that is not there any more, whichever tab asks.
 import type { Action, Change, Target } from './queue.ts';
-import type { MessageKind, Snapshot } from './types.ts';
+import type { MessageKind, Selected, Snapshot } from './types.ts';
 
 /** A computer this browser was let in to. Its key is for this computer alone. */
 export interface Computer {
@@ -31,6 +31,8 @@ export interface Draft {
   text: string;
   kind: MessageKind;
   target?: Target;
+  /** A reply: the words of the discussion it is about. */
+  about?: Selected;
   /** An own answer: the decision when the person began, as `see` has it. */
   seen?: { block: string; words: string; answer: string };
 }

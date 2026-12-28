@@ -413,6 +413,8 @@ pub(crate) fn paint(s: &Window, e: El, field: &Field, k: &Kit) -> El {
 
 /// [`paint`] with the bytes given.
 pub(crate) fn paint_at(e: El, hits: Vec<(Vec<Range<usize>>, bool)>, k: &Kit) -> El {
+    // One selection goes over these words and over Markdown, so it has one colour.
+    let e = e.selection_color(k.selection());
     if hits.is_empty() {
         return e;
     }

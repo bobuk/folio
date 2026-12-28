@@ -164,6 +164,24 @@ folio ask plan.md store --part reason --range 0..5 "Why?"
 
 - The answer goes to the message, as always: `folio answer plan.md --to t0002.1 "..."`.
 
+## Comments on any words
+
+In the window the person can comment on words of several blocks, of several parts of a decision, or of a message. The
+thread is on the first of these places, `quote` is what they selected there, and `selected` has all of it:
+
+```json
+{"id": 3, "event": "question", "block": "goal", "thread": "t0002", "message": "t0002.1", "quote": "in one place.",
+ "selected": {"text": "in one place.\n\nSteps\nMake a table", "blocks": ["goal", "steps"]}, "text": "Is one enough?"}
+{"id": 4, "event": "question", "block": "goal", "thread": "t0001", "message": "t0001.3",
+ "selected": {"text": "a row for each note", "of": "t0001.2"}, "text": "And for a tag?"}
+```
+
+- `selected` is in the events of `wait` and `review`, in `pending --json`, in the messages of `show --json` and in
+  `result --json`; it is there only when `quote` does not say it all. `text` is Markdown as in the source, `blocks` are
+  the blocks it is in, `of` is the message the words are of.
+- Without `--json` the line has `selected in goal, steps «…»`.
+- Answer about all these words, to the message as always.
+
 ## Threads whose words moved
 
 - `show`, `pending` and the events name the block where the words of a thread are now, also when the file still
@@ -185,6 +203,8 @@ folio ask plan.md store --part reason --range 0..5 "Why?"
 | Enter, ⇧Enter | In the search: the next or the previous match |
 | ⇧⌘J | Goes to the next thing that waits for you: a decision, a new answer, a suggestion |
 | ⌘Enter | Sends a question or a reply, saves your own text |
+| ⌘C | Copies the selected words |
+| A letter, Tab | With words selected: opens the comment on them |
 | ⌘⇧I | Makes the message being written, or the selected one, an instruction and back |
 | ⌘Z | Takes back the last thing you did in this window ([below](#versions-restore-and-undo)); in a text field, your typing |
 | ⌘D | Done; while something holds it, goes to the first thing that does |

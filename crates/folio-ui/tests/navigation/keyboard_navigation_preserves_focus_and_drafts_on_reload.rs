@@ -87,9 +87,11 @@ fn escape_closes_a_question_at_a_selection_before_the_search_under_it() {
     let mut w = navigated(sample::document(), Policy::standalone(), WIDE);
     w.cmd(Key::Command('f'));
     w.drag_over("md-goal", "md-goal");
-    assert!(w.has("ask-pop") && w.has("search"));
-    assert_eq!(w.focused(), None, "the question took the keyboard");
+    assert!(w.has("selection-bar") && w.has("search"));
+    assert_eq!(w.focused(), None, "the selection took the keyboard");
     assert!(w.copied().is_some_and(|t| !t.is_empty()));
+    w.comment();
+    assert!(w.has("ask-pop") && w.has("search"));
     w.key(Key::Escape, Mods::default());
     assert!(!w.has("ask-pop") && w.has("search"));
     w.key(Key::Escape, Mods::default());

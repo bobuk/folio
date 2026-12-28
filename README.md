@@ -77,7 +77,8 @@ To look around without an agent, open the example from this repository:
 folio open docs/example.md
 ```
 
-In the window: select words to ask about them, or press **Ask** on a block. ⌘Enter sends,
+In the window: select any words, also over several blocks or in an answer, and type to comment on them; or press
+**Ask** on a block. ⌘Enter sends,
 ⌘D is Done, ⌘W closes. Double-click a paragraph to edit it. ⌘⇧I turns a question into an
 instruction: it stays open until the agent reports what it did, also after Done.
 

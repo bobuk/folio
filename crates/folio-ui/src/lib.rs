@@ -7,7 +7,8 @@
 //! run(MemoryHost::new(doc, folio_core::Policy::standalone()), Options::default());
 //! ```
 //!
-//! Keys: ⌘Enter sends a question or a reply, ⌘W closes, ⌘D is «Готово»; where the host takes
+//! With words selected, a letter or Tab opens the comment on them; every word that is read can be
+//! selected. Keys: ⌘Enter sends a question or a reply, ⌘W closes, ⌘D is «Готово»; where the host takes
 //! instructions ([`Host::instructions`]), ⌘⇧I makes a message an instruction and back. A host may
 //! turn on more ([`Host::outline`], [`Host::search`], [`Host::attention`]): ⇧⌘O the outline, ⌘F
 //! the search, ⇧⌘J the next thing that waits for the person, ⌘/ the list of all keys. Where it keeps
@@ -46,9 +47,13 @@ mod pick;
 mod picked;
 mod pieces;
 mod places;
+mod quotation;
 mod reattach;
 pub mod sample;
+mod say;
 mod search;
+mod selection;
+mod send;
 pub mod share;
 mod signs;
 pub mod status;

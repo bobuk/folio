@@ -7,7 +7,7 @@
 
 use std::ops::Range;
 
-use rune::Tx;
+use rune::{PointerPress, Tx};
 use rune_kit::{Markdown, TextLink};
 
 use crate::win::Window;
@@ -153,6 +153,20 @@ pub fn code_place(code: &str) -> Option<FileRef> {
     })
 }
 
+/// The menu of the right button on `link`: Open and Copy.
+pub(crate) fn menu(s: &Window, link: Link, at: PointerPress, tx: &mut Tx) {
+    let menu = crate::selection::link_menu(s, &link);
+    tx.popup_menu(menu, at, move |s: &mut Window, picked, tx| match picked {
+        Some("link-open") => s.follow(&link, tx),
+        Some("link-copy") => tx.copy(match &link {
+            Link::File(f) => f.written(),
+            Link::Url(url) => url.clone(),
+        }),
+        Some(id) => crate::selection::picked(s, id, tx),
+        None => {}
+    });
+}
+
 /// `md` with its places in files as links, and a press on any link through
 /// [`Window::follow`] (the host's parts first, then folio's default).
 pub fn wire(md: Markdown, color: rune::Color) -> Markdown {
@@ -164,6 +178,7 @@ pub fn wire(md: Markdown, color: rune::Color) -> Markdown {
     })
     .code_link(color, |code| code_place(code).map(|f| f.target()))
     .on_link_tx(|s: &mut Window, url: &str, tx: &mut Tx| s.follow(&Link::of(url), tx))
+    .on_link_secondary(|s: &mut Window, url: &str, at: PointerPress, tx: &mut Tx| menu(s, Link::of(url), at, tx))
 }
 
 #[cfg(test)]

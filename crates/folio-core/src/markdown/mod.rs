@@ -28,6 +28,7 @@ mod plain;
 mod print;
 mod render;
 mod sections;
+mod selected;
 mod threads;
 
 use std::ops::Range;

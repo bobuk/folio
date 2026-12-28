@@ -4,7 +4,7 @@ import { slice } from './anchor.ts';
 import { heldCard, type HeldActs } from './held.ts';
 import { el } from './markdown.ts';
 import { place, seenIn, showsAs } from './pick.ts';
-import { isChoice, type Action } from './queue.ts';
+import { isChoice, wordsOf, type Action } from './queue.ts';
 import { quote, ThreadView, unsent } from './threads.ts';
 import { t } from './texts.ts';
 import type { Block, Snapshot, Thread } from './types.ts';
@@ -71,8 +71,8 @@ export class BlockView {
     if (keyMine !== this.drawnMine) {
       this.drawnMine = keyMine;
       this.mine.replaceChildren(...asked.map((a) => {
-        const op = a.op as { text: string; kind: 'question' | 'instruction'; words?: { part: string } };
-        return el('div', 'thread', quote(a.aim?.quote ?? '', op.words?.part), unsent(a, op.text, op.kind));
+        const op = a.op as { text: string; kind: 'question' | 'instruction'; words?: { part: string }; selected?: object };
+        return el('div', 'thread', quote(wordsOf(a), op.selected ? undefined : op.words?.part), unsent(a, op.text, op.kind));
       }));
     }
   }

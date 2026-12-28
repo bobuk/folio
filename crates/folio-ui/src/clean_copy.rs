@@ -5,13 +5,14 @@
 use std::path::PathBuf;
 
 use folio_core::markdown::Include;
-use rune::{El, FileDialogOptions, Key, KeyEvent, Tx, col, row, text};
+use rune::{El, FileDialogOptions, Key, KeyEvent, Tx, col, row};
 use rune_kit::Checkbox;
 
 use crate::call::small;
 use crate::icons;
 use crate::look::{Look, main_button};
 use crate::panels::{control, sign};
+use crate::say::text;
 use crate::win::Window;
 
 /// The open panel.

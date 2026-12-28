@@ -1,10 +1,10 @@
 //! Ops on threads: ask, reply, answer, suggest, accept, reject, close, reanchor.
 
-use super::{Changes, CharRange};
+use super::{Changes, CharRange, Kind};
 use crate::error::{Error, Result, Thing};
 use crate::lookup::Found;
 use crate::model::{
-    Anchor, Author, Content, ContentVersion, Message, MessageId, MessageKind, Suggestion, SuggestionId,
+    Anchor, Author, Content, ContentVersion, Message, MessageId, MessageKind, Selected, Suggestion, SuggestionId,
     SuggestionStatus, Thread, ThreadId, ThreadState,
 };
 
@@ -68,6 +68,67 @@ impl Changes {
         Ok(())
     }
 
+    /// The words the person selected for the message `say` writes. A block that is gone by now is
+    /// left out of the list; its words stay in the text.
+    pub(super) fn quoting(&mut self, mut selected: Selected, say: Kind) -> Result<()> {
+        if selected.text.trim().is_empty() {
+            return Err(Error::refused("quoting.text", "the selected words are empty"));
+        }
+        if let Some(of) = &selected.of
+            && self.document.thread(&of.thread).and_then(|t| t.message(of)).is_none()
+        {
+            return Err(Error::not_found(Thing::Message, of));
+        }
+        let mut blocks: Vec<String> = Vec::new();
+        for id in selected.blocks {
+            if self.document.block(&id).is_some() && !blocks.contains(&id) {
+                blocks.push(id);
+            }
+        }
+        selected.blocks = blocks;
+        let thread = match &say {
+            Kind::Reply { thread, .. } => Some(thread.clone()),
+            _ => None,
+        };
+        self.say(say)?;
+        let said = match thread {
+            Some(id) => Some(self.thread_mut(&id)?),
+            None => self.document.threads.last_mut(),
+        };
+        if let Some(m) = said.and_then(|t| t.messages.last_mut()) {
+            m.selected = Some(selected);
+        }
+        Ok(())
+    }
+
+    /// The person's question, on words of a block or of a part of a decision, or their reply.
+    pub(super) fn say(&mut self, kind: Kind) -> Result<()> {
+        match kind {
+            Kind::Ask {
+                thread,
+                block,
+                range,
+                text,
+                kind,
+            } => {
+                let anchor = self.anchor(&block, range)?;
+                self.ask(thread, anchor, text, kind)
+            }
+            Kind::AskPart {
+                thread,
+                block,
+                words,
+                text,
+                kind,
+            } => {
+                let anchor = self.part_anchor(&block, &words)?;
+                self.ask(thread, anchor, text, kind)
+            }
+            Kind::Reply { thread, text, kind } => self.reply(&thread, text, kind),
+            _ => Err(Error::refused("quoting.say", "only a question or a reply quotes words")),
+        }
+    }
+
     /// The agent's answer to `to`, or to the person's latest message; an answer to `to` with
     /// the same words as one already there is a no-op.
     pub(super) fn answer(&mut self, id: &ThreadId, to: Option<MessageId>, text: String) -> Result<()> {
@@ -97,6 +158,7 @@ impl Changes {
             in_reply_to,
             kind: None,
             activations: Vec::new(),
+            selected: None,
         });
         Ok(())
     }

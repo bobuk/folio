@@ -6,7 +6,7 @@
 
 use folio_core::markdown::{Checklist, LostChoice};
 use folio_core::{Block, Thread};
-use rune::{El, Key, KeyEvent, Tx, col, row, text};
+use rune::{El, Key, KeyEvent, Tx, col, row};
 
 use crate::call::small;
 use crate::clean_copy::Saving;
@@ -14,6 +14,7 @@ use crate::host::Host;
 use crate::look::{Look, main_button};
 use crate::panels::control;
 use crate::pick::{check, row_box};
+use crate::say::text;
 use crate::win::{Shown, Window};
 use crate::{agent, texts, threads};
 
@@ -181,6 +182,7 @@ fn consent(c: &Consent, look: Look) -> El {
         .page
         .decision
         .on(col().key("decide-panel").w_full().gap(space.lines))
+        .selection_group(true)
         .on_key(|s: &mut Window, ev: &KeyEvent, _: &mut Tx| {
             let close = ev.key == Key::Escape;
             if close {

@@ -12,6 +12,20 @@ pub enum ThreadState {
     Closed,
 }
 
+/// What the person selected for a message, when the anchor of its thread cannot say it: words of
+/// several blocks or parts of a decision, words between blocks, or words of another message.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Selected {
+    /// All the words, in the order they are read; never blank.
+    pub text: String,
+    /// The blocks they are in, in the order of the document. Empty for words of a message.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub blocks: Vec<String>,
+    /// The message they are in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub of: Option<MessageId>,
+}
+
 /// One message. The person's are questions or instructions, the agent's are answers.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Message {
@@ -29,6 +43,9 @@ pub struct Message {
     /// earlier one is withdrawn, and so is the last one of a question.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub activations: Vec<Activation>,
+    /// The words the person selected for it ([`Selected`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub selected: Option<Selected>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

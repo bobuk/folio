@@ -4,7 +4,7 @@
 //! until a second click can no longer come. The saved own answer opens by its own button.
 
 use folio_core::{Block, ContentVersion, Decision, Kind, PartKind, byte_range};
-use rune::{El, TextSelection, Tx, col, el, row, text};
+use rune::{El, TextSelection, Tx, col, el, row};
 use rune_kit::{Button, ButtonVariant, ControlSize, Markdown, MarkdownStyle};
 
 use crate::beside;
@@ -14,6 +14,7 @@ use crate::media::{self, Spot, Words};
 use crate::navigation::place;
 use crate::pick::{CHECK, check, row_box, standing};
 use crate::picked::Drawn;
+use crate::say::{label, text};
 use crate::search::{self, Field, nth};
 use crate::signs::{Sign, Signs};
 use crate::win::Window;
@@ -34,7 +35,7 @@ impl Window {
     /// after the time of a double click from the pointer. A second click adds nothing: with
     /// words selected it takes the choice back ([`Window::forget_pick`]), with none (beside the
     /// text) the first one stands.
-    fn press_option(&mut self, block: &str, i: usize, base: ContentVersion, tx: &mut Tx) {
+    pub(crate) fn press_option(&mut self, block: &str, i: usize, base: ContentVersion, tx: &mut Tx) {
         let clicks = tx.press_clicks();
         if clicks > 1 {
             return;
@@ -58,8 +59,8 @@ impl Window {
     /// Words picked elsewhere right after a click leave its choice.
     pub(crate) fn forget_pick(&mut self, sel: &TextSelection) {
         let here = |w: &Waiting| {
-            let mut texts = sel.texts().iter().filter_map(|t| Drawn::of_path(t.path()));
-            texts.any(|(at, _)| at.block == w.block && at.option == Some(w.option))
+            let row = format!("opt-{}-{}", w.block, w.option);
+            sel.texts().iter().any(|t| t.path().split('/').any(|p| p == row))
         };
         self.waiting.take_if(|w| here(w));
     }
@@ -85,7 +86,7 @@ impl Window {
         true
     }
 
-    fn waits_on(&self, block: &str, i: usize) -> bool {
+    pub(crate) fn waits_on(&self, block: &str, i: usize) -> bool {
         self.waiting.as_ref().is_some_and(|w| w.block == block && w.option == i)
     }
 }
@@ -156,7 +157,7 @@ fn option(s: &Window, b: &Block, dec: &Decision, i: usize, chosen: bool, look: L
         );
     if dec.recommended == Some(i) {
         head = head.child(
-            text(look.tr("recommended"))
+            label(look.tr("recommended"))
                 .font(look.page.text.note)
                 .color(look.page.choice)
                 .key(format!("rec-{}-{i}", b.id)),

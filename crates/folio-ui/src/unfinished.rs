@@ -10,7 +10,9 @@ mod view;
 
 use std::collections::BTreeMap;
 
-use folio_core::{Anchor, Block, Content, ContentVersion, MessageKind, PartRange, Resolution, Thread, ThreadId};
+use folio_core::{
+    Anchor, Block, Content, ContentVersion, MessageKind, PartRange, Resolution, Selected, Thread, ThreadId,
+};
 use rune::{TextEdit, TextMark, Tx};
 
 use crate::edit::Writes;
@@ -38,6 +40,15 @@ pub enum Place {
 }
 
 impl Place {
+    /// The block of a question, an own answer or an edit.
+    pub(crate) fn block(&self) -> Option<&str> {
+        match self {
+            Place::Ask(a) => Some(&a.block),
+            Place::AskPart { block, .. } | Place::Own(block) | Place::Edit(block) => Some(block),
+            Place::Reply(_) => None,
+        }
+    }
+
     /// The question's block, its words and, in a decision, the part they are in, as they were
     /// when the field opened.
     fn question(&self) -> Option<(String, Anchor, Option<PartRange>)> {
@@ -81,6 +92,8 @@ pub(crate) struct Kept {
     pub ask: Option<Unfinished>,
     pub field: Option<Unfinished>,
     replies: BTreeMap<ThreadId, Unfinished>,
+    /// All the words selected for the input of a place, when the place does not say them.
+    selections: Vec<(Place, Selected)>,
     /// Changes the host did not take; they are tried again.
     unsaved: Vec<Place>,
     undropped: Vec<Place>,
@@ -121,6 +134,10 @@ impl Kept {
     /// The record of an open field, once the person changed it.
     pub fn typed(&self, open: &Option<Unfinished>) -> Option<&Unfinished> {
         open.as_ref().and_then(|r| self.find(&r.place))
+    }
+
+    pub fn selected(&self, place: &Place) -> Option<&Selected> {
+        self.selections.iter().find(|(p, _)| p == place).map(|(_, s)| s)
     }
 
     pub fn find(&self, place: &Place) -> Option<&Unfinished> {
@@ -209,6 +226,8 @@ impl Window {
         self.composer = self
             .composer_at(&place, text, kind)
             .map(|c| Composer { mark, rect, ..c });
+        let selected = kept.as_ref().and_then(|k| self.kept.selected(&k.place));
+        self.about = selected.cloned();
         self.kept.ask = kept.filter(|_| self.kept.on);
     }
 
@@ -244,6 +263,7 @@ impl Window {
     pub fn close_ask(&mut self) {
         self.keep_typed();
         self.composer = None;
+        self.about = None;
         self.kept.ask = None;
         self.in_ask = false;
     }
@@ -258,6 +278,7 @@ impl Window {
                     return;
                 };
                 self.composer = self.composer_at(place, &kept.text, kept.kind);
+                self.about = self.kept.selected(place).cloned();
                 self.kept.ask = Some(kept);
                 tx.focus("ask-field", false);
                 tx.scroll_into_view("ask-inline");
@@ -275,6 +296,9 @@ impl Window {
     /// Hands every field the person changed to the host. True when something was handed over:
     /// the view shows it.
     pub(crate) fn keep_typed(&mut self) -> bool {
+        if self.composer.is_none() {
+            self.about = None;
+        }
         if !self.kept.on {
             return false;
         }
@@ -319,7 +343,28 @@ impl Window {
         for rec in changed {
             self.keep(rec);
         }
-        any
+        any | self.keep_selections()
+    }
+
+    /// Hands over the words selected for the open fields, where they are other ones now.
+    fn keep_selections(&mut self) -> bool {
+        let k = &self.kept;
+        let ask = k.ask.as_ref().map(|r| (&r.place, self.about.as_ref()));
+        let replies = k.replies.iter().map(|(t, r)| (&r.place, self.reply_about.get(t)));
+        let open = ask.into_iter().chain(replies);
+        let new: Vec<(Place, Option<Selected>)> = open
+            .filter(|(p, now)| k.find(p).is_some() && k.selected(p) != *now)
+            .map(|(p, now)| (p.clone(), now.cloned()))
+            .collect();
+        for (place, now) in &new {
+            if let Err(e) = self.host.keep_selection(place, now.as_ref()) {
+                self.kept.error = Some(e);
+                continue;
+            }
+            self.kept.selections.retain(|(p, _)| p != place);
+            self.kept.selections.extend(now.clone().map(|s| (place.clone(), s)));
+        }
+        !new.is_empty()
     }
 
     fn keep(&mut self, rec: Unfinished) {
@@ -377,6 +422,7 @@ impl Window {
         self.kept.items.retain(|i| i.place != *place);
         self.kept.unsaved.retain(|p| p != place);
         self.kept.undropped.retain(|p| p != place);
+        self.kept.selections.retain(|(p, _)| p != place);
         if let Place::Reply(t) = place {
             self.kept.replies.remove(t);
         }
@@ -388,6 +434,7 @@ impl Window {
     pub(crate) fn drop_typed(&mut self, place: &Place) {
         if self.kept.ask.as_ref().is_some_and(|r| r.place == *place) {
             self.composer = None;
+            self.about = None;
             self.kept.ask = None;
         }
         if self.kept.field.as_ref().is_some_and(|r| r.place == *place) {
@@ -397,6 +444,7 @@ impl Window {
         if let Place::Reply(t) = place {
             self.replies.remove(t);
             self.reply_kinds.remove(t);
+            self.reply_about.remove(t);
         }
         self.forget(place);
     }
@@ -420,6 +468,7 @@ impl Window {
         items.retain(|i| !k.undropped.contains(&i.place) && !k.unsaved.contains(&i.place));
         items.extend(k.items.iter().filter(|i| k.unsaved.contains(&i.place)).cloned());
         k.items = items;
+        k.selections = self.host.unfinished_selections();
         for i in &k.items {
             if let Place::Reply(t) = &i.place
                 && self.replies.get(t).is_none_or(|e| e.text.is_empty())
@@ -430,6 +479,9 @@ impl Window {
                     self.reply_kinds.insert(t.clone(), i.kind);
                 }
                 k.replies.insert(t.clone(), i.clone());
+                if let Some((_, words)) = k.selections.iter().find(|(p, _)| *p == i.place) {
+                    self.reply_about.insert(t.clone(), words.clone());
+                }
             }
         }
     }

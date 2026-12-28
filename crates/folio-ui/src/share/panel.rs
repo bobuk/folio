@@ -1,12 +1,13 @@
 //! How the sharing looks.
 
-use rune::{El, Key, ScrollSpec, Tx, col, el, row, text};
+use rune::{El, Key, ScrollSpec, Tx, col, el, row};
 
 use super::{Device, Helper, Invitation, Invited, Share, ShareAct, ShareError, Sharing};
 use crate::call::small;
 use crate::icons;
 use crate::look::{Look, field};
 use crate::panels::{control, sign};
+use crate::say::text;
 use crate::win::Window;
 
 /// The button in the window's bar; a dot on it says that devices may open the document.

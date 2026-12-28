@@ -420,3 +420,39 @@ proptest! {
         }
     }
 }
+
+/// Words of several blocks stand on the id line of their message; a file without them, and
+/// attributes folio does not know, stay as they are.
+#[test]
+fn selected_words_are_written_with_their_message() {
+    let words = "отдельным » \"инструментом\"\n\n- [x] а) folio\r\n\ttab \\n";
+    let p = parse(SPEC_EXAMPLE);
+    let reply = Kind::Reply {
+        thread: p.doc.threads[0].id.clone(),
+        text: "why both?".into(),
+        kind: MessageKind::Question,
+    };
+    let op = Op::person(Kind::Quoting {
+        selected: Selected {
+            text: words.into(),
+            blocks: vec!["goal".into(), "r1".into()],
+            of: Some("t7f2a.2".parse().unwrap()),
+        },
+        say: Box::new(reply),
+    });
+    let next = apply(&p.doc, op, &Policy::standalone()).unwrap().document;
+    let out = p.print(&next);
+    let lines = out.lines().find(|l| l.contains("#t7f2a.3")).unwrap().to_string();
+    assert_eq!(
+        lines,
+        "q> {#t7f2a.3 kind=question selected=\"отдельным » \\\"инструментом\\\"\\n\\n- [x] а) folio\\r\\n\\ttab \\\\n\" \
+         blocks=\"goal r1\" of=t7f2a.2}"
+    );
+    assert_eq!(out.replace(&format!("{lines}\nq> why both?\n"), ""), SPEC_EXAMPLE);
+    let back = parse(&out);
+    assert_eq!(back.diagnostics, vec![]);
+    assert_eq!(back.doc.threads[0].messages[2], next.threads[0].messages[2]);
+    let odd = SPEC_EXAMPLE.replace("re=t7f2a.1}", "re=t7f2a.1 selected=\"x\" of=3 mine=1}");
+    assert_eq!(parse(&odd).doc.threads[0].messages[1].selected, None);
+    assert_eq!(parse(&odd).print(&parse(&odd).doc), odd);
+}

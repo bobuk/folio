@@ -11,7 +11,7 @@ use std::sync::Arc;
 use folio_core::markdown::{Checklist, Include, LostChoice};
 use folio_core::{
     Action, BlockChange, BlockHistory, Changes, Document, DoneHistory, Error, MessageId, Op, Preview, Readiness,
-    Revert, Stopped,
+    Revert, Selected, Stopped,
 };
 use folio_look::Saved;
 
@@ -191,6 +191,12 @@ pub trait Host: 'static {
     fn decision_parts(&self) -> bool {
         false
     }
+    /// The host keeps the words selected for a message apart from its text (`Kind::Quoting`): a
+    /// selection over several blocks, or of a message. `false`: the window writes them before the
+    /// text as a Markdown quote.
+    fn wide_quotes(&self) -> bool {
+        false
+    }
     /// The window colours code, draws Mermaid diagrams, and gives code its Copy. `false`: code and
     /// diagrams are plain code. Asked once, when the window opens.
     fn code_media(&self) -> bool {
@@ -264,6 +270,17 @@ pub trait Host: 'static {
     /// error shows in the window, and what was kept before stays whole.
     fn keep_unfinished(&self, item: &Unfinished) -> Result<(), String> {
         let _ = item;
+        Ok(())
+    }
+    /// The words selected for the kept input of each place, where its [`Place`] does not say them
+    /// all. Only of a host that keeps input.
+    fn unfinished_selections(&self) -> Vec<(Place, Selected)> {
+        Vec::new()
+    }
+    /// Keeps the words selected for the input of `place`, which [`Host::keep_unfinished`] took
+    /// before; `None`: it has none now. They go away with the input.
+    fn keep_selection(&self, place: &Place, selected: Option<&Selected>) -> Result<(), String> {
+        let _ = (place, selected);
         Ok(())
     }
     /// Takes away the input of `place` alone: it was sent, or the person dropped it.

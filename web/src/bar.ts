@@ -2,6 +2,7 @@
 // are selected, what can be done with them. On a wide window the same stands beside the text.
 import { el } from './markdown.ts';
 import { finishing, mayFinish, quoteOf, undelivered, unresolved, type Action, type Target } from './queue.ts';
+import { isReply, type Picked, type ReplyTarget } from './pick.ts';
 import { t } from './texts.ts';
 import type { MessageKind, Snapshot } from './types.ts';
 import { button, nameOf } from './words.ts';
@@ -10,7 +11,10 @@ export interface BarActs {
   next: () => void;
   done: () => void;
   ask: (t: Target, kind: MessageKind) => void;
+  /** A reply about words of its discussion. */
+  reply: (t: ReplyTarget) => void;
   put: (t: Target) => void;
+  copy: () => void;
   clear: () => void;
   dropDone: (a: Action) => void;
 }
@@ -19,7 +23,7 @@ export interface BarState {
   snap: Snapshot | null;
   queue: Action[];
   up: boolean;
-  selection: Target | 'across' | 'unclear' | null;
+  selection: Picked;
   /** A question waits for other words. */
   waitsForWords: boolean;
 }
@@ -79,18 +83,20 @@ export class Bar {
     return [e];
   }
 
-  private forWords(at: Target | 'across' | 'unclear', put: boolean): Node[] {
-    const { ask, put: move, clear } = this.acts;
+  private forWords(at: Target | ReplyTarget, put: boolean): Node[] {
+    const { ask, reply, put: move, copy, clear } = this.acts;
     const buttons = el('div', 'buttons');
-    const drop = button('clear', t('clear'), clear, 'quiet full');
-    if (typeof at === 'string') return [el('p', 'why', t(at)), buttons, drop];
-    if (put) buttons.append(button('put', t('put_here'), () => move(at), 'main full'));
-    buttons.append(button('ask', t('ask'), () => ask(at, 'question'), put ? '' : 'main'),
-      button('instruct', t('instruct'), () => ask(at, 'instruction')));
-    const words = quoteOf(at);
+    const rest = el('div', 'buttons', button('copy', t('copy'), copy, 'quiet'), button('clear', t('clear'), clear, 'quiet'));
+    if (isReply(at)) buttons.append(button('reply-words', t('reply'), () => reply(at), 'main full'));
+    else {
+      if (put) buttons.append(button('put', t('put_here'), () => move(at), 'main full'));
+      buttons.append(button('ask', t('ask'), () => ask(at, 'question'), put ? '' : 'main'),
+        button('instruct', t('instruct'), () => ask(at, 'instruction')));
+    }
+    const words = isReply(at) ? at.selected.text : quoteOf(at);
     const chosen = el('p', 'why', t('chosen_words', { quote: words.length > 80 ? `${words.slice(0, 77)}…` : words }));
     chosen.dataset['key'] = 'chosen';
-    return [chosen, buttons, drop];
+    return [chosen, buttons, rest];
   }
 
   private forDocument(snap: Snapshot, queue: Action[], up: boolean): Node[] {

@@ -5,7 +5,7 @@
 use std::cell::Cell;
 
 use folio_core::{CharRange, ContentVersion, Document, Error, Kind, MessageId, MessageKind, Op, PartRange};
-use folio_core::{SuggestionId, Thing, ThreadId};
+use folio_core::{Selected, SuggestionId, Thing, ThreadId};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -134,6 +134,9 @@ pub enum Act {
         text: String,
         #[serde(default)]
         kind: MessageKind,
+        /// All the words selected, when the place above cannot hold them.
+        #[serde(default)]
+        selected: Option<Selected>,
     },
     /// The same about words of one part of a decision, as they were seen.
     AskPart {
@@ -142,12 +145,18 @@ pub enum Act {
         text: String,
         #[serde(default)]
         kind: MessageKind,
+        /// All the words selected, when the place above cannot hold them.
+        #[serde(default)]
+        selected: Option<Selected>,
     },
     Reply {
         thread: ThreadId,
         text: String,
         #[serde(default)]
         kind: MessageKind,
+        /// All the words selected, when the place above cannot hold them.
+        #[serde(default)]
+        selected: Option<Selected>,
     },
     SetKind {
         message: MessageId,
@@ -202,6 +211,15 @@ impl Act {
         }
     }
 
+    fn selected(&self) -> Option<&Selected> {
+        match self {
+            Act::Ask { selected, .. } | Act::AskPart { selected, .. } | Act::Reply { selected, .. } => {
+                selected.as_ref()
+            }
+            _ => None,
+        }
+    }
+
     /// Why the call is refused before anything looks at the document.
     fn wrong(&self) -> Option<Reply> {
         let ranged = matches!(
@@ -219,8 +237,9 @@ impl Act {
         if text.trim().is_empty() {
             return Some(Reply::malformed("the text is empty"));
         }
+        let quoted = self.selected().map_or(0, |s| s.text.len());
         let long = || Reply::refused(413, "too_long", "the text is too long");
-        (text.len() > TEXT).then(long)
+        (text.len().max(quoted) > TEXT).then(long)
     }
 
     /// The person's op in the window for it, on `doc` at `now`. `None`: the window would do
@@ -234,6 +253,7 @@ impl Act {
                 base,
                 text,
                 kind,
+                selected,
             } => {
                 if let (Some(base), Some(b)) = (base, doc.block(&block))
                     && b.content_version() != base
@@ -244,31 +264,44 @@ impl Act {
                         current: b.content_version().to_string(),
                     }));
                 }
-                Kind::Ask {
+                let ask = Kind::Ask {
                     thread: None,
                     block,
                     range,
                     text: words(&text),
                     kind,
-                }
+                };
+                quoting(selected, ask)
             }
             Act::AskPart {
                 block,
                 words: seen,
                 text,
                 kind,
-            } => Kind::AskPart {
-                thread: None,
-                block,
-                words: seen,
-                text: words(&text),
-                kind,
-            },
-            Act::Reply { thread, text, kind } => Kind::Reply {
+                selected,
+            } => {
+                let ask = Kind::AskPart {
+                    thread: None,
+                    block,
+                    words: seen,
+                    text: words(&text),
+                    kind,
+                };
+                quoting(selected, ask)
+            }
+            Act::Reply {
                 thread,
-                text: words(&text),
+                text,
                 kind,
-            },
+                selected,
+            } => {
+                let reply = Kind::Reply {
+                    thread,
+                    text: words(&text),
+                    kind,
+                };
+                quoting(selected, reply)
+            }
             Act::SetKind { message, kind } => Kind::SetKind { message, kind },
             Act::Pick { block, option, base } => {
                 let d = doc.block(&block).filter(|b| b.content_version() == base);
@@ -307,6 +340,17 @@ impl Act {
             Act::Reopen {} => Kind::Reopen,
         };
         Ok(Some(Op::person(kind)))
+    }
+}
+
+/// `say` with the words selected for it.
+fn quoting(selected: Option<Selected>, say: Kind) -> Kind {
+    match selected {
+        Some(selected) => Kind::Quoting {
+            selected,
+            say: Box::new(say),
+        },
+        None => say,
     }
 }
 

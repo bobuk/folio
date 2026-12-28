@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Everything you read in the window can be selected: messages, suggestions, the history, comparisons, errors, the state of
+  the agent. Selected words have «Comment» and «Copy» beside them and on the right button; start typing to comment. A
+  link has «Open» and «Copy link» («Copy path» for a place in a file).
+- A comment can be on words of several blocks or parts of a decision: it holds to the first, and the agent gets all the
+  words and the blocks. Words of a message are quoted in your reply. In the file, `wait`, `review`, `pending`,
+  `show` and `result` this is the optional `selected` ([docs/commands.md](docs/commands.md#comments-on-any-words)); the page for a phone has it too.
+- An answer of the agent does not move the words you selected. An option of a decision is chosen by a click when the time
+  of a double click is over; a drag and a double click only select, in every host.
+- folio-ui: `Host::wide_quotes`, `unfinished_selections` and `keep_selection`, all with defaults. A host that does not
+  have them gets the words as a Markdown quote in the text. folio-core: `Message::selected`, `Kind::Quoting`.
 - Rune moves to 26f9694c. The window draws the same, but a tooltip has the right greys now: dark in the dark theme, and
   its words are easier to read in the light one. Building still needs Rust 1.99.
 - Notifications on macOS and Linux when the agent answered you, a decision waits for you or an edit is finished, while

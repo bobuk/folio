@@ -81,6 +81,7 @@ fn browser_layout_selection_and_updates_preserve_reading_and_input() {
             "a selection is seen and lives on",
             layout::a_selection_is_seen_and_lives_on,
         ),
+        ("any words can be commented", layout::any_words_can_be_commented),
         ("the language stays on the page", layout::the_language_stays_on_the_page),
     ]);
 }

@@ -7,10 +7,11 @@ use std::collections::btree_map::Entry;
 
 use folio_core::{Activation, Author, Document, InstructionState, Kind, Message, MessageId, MessageKind, Thread};
 use folio_core::{ReportOutcome, ThreadId};
-use rune::{El, KeyEvent, col, row, text};
+use rune::{El, KeyEvent, col, row};
 use rune_kit::{Button, ButtonVariant, ControlSize};
 
 use crate::look::Look;
+use crate::say::text;
 use crate::search::{self, Field};
 use crate::status;
 use crate::texts::{self, Lang};

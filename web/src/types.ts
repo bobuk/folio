@@ -46,12 +46,22 @@ export interface Report {
   text: string;
 }
 
+/** The words a message is about, when its place does not say them all. */
+export interface Selected {
+  text: string;
+  /** The blocks they are in, in the order of the document. */
+  blocks?: string[];
+  /** The message they are of. */
+  of?: string;
+}
+
 export interface Message {
   id: string;
   author: string;
   text: string;
   kind?: MessageKind;
   activations?: { report?: Report; withdrawn?: boolean }[];
+  selected?: Selected;
 }
 
 export interface Thread {
@@ -104,9 +114,9 @@ export interface PartRange {
 }
 
 export type Op =
-  | { do: 'ask'; block: string; text: string; kind: MessageKind; range?: CharRange; base?: string }
-  | { do: 'ask_part'; block: string; words: PartRange; text: string; kind: MessageKind }
-  | { do: 'reply'; thread: string; text: string; kind: MessageKind }
+  | { do: 'ask'; block: string; text: string; kind: MessageKind; range?: CharRange; base?: string; selected?: Selected }
+  | { do: 'ask_part'; block: string; words: PartRange; text: string; kind: MessageKind; selected?: Selected }
+  | { do: 'reply'; thread: string; text: string; kind: MessageKind; selected?: Selected }
   | { do: 'pick'; block: string; option: number; base: string }
   | { do: 'own'; block: string; text: string; base: string }
   | { do: 'done'; decisions: Record<string, string> };

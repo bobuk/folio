@@ -66,11 +66,9 @@ fn a_host_with_no_new_methods_draws_as_the_one_before() {
 fn a_host_with_no_new_methods_keeps_its_ops() {
     let mut w = legacy(store(false));
     let base = block(&w).content_version();
-    // The choice comes with the press, with no wait for a second click.
-    let (x, y) = w.rt.find("opt-store-1").unwrap();
-    w.rt.pointer_down(x, y);
-    w.rt.pointer_up(x, y);
-    w.rt.frame(0.01);
+    // The choice comes when no second click can: that one selects a word.
+    w.press("opt-store-1");
+    w.settle();
     let pick = Op::person(Kind::Pick {
         block: "store".into(),
         option: 1,

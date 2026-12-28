@@ -145,11 +145,17 @@ fn move_new_threads(base: &Document, disk: &Document, ours: &mut Document) {
         let clash = base.thread(&t.id).is_none() && disk.thread(&t.id).is_some_and(|d| d != t);
         if let (true, Some(id)) = (clash, ThreadId::from_number(next)) {
             next += 1;
-            t.id = id.clone();
+            let was = std::mem::replace(&mut t.id, id.clone());
             for m in &mut t.messages {
                 m.id = MessageId::new(id.clone(), m.id.n);
                 if let Some(r) = &mut m.in_reply_to {
                     *r = MessageId::new(id.clone(), r.n);
+                }
+                // Words of a message of this very thread go with it.
+                if let Some(of) = m.selected.as_mut().and_then(|s| s.of.as_mut())
+                    && of.thread == was
+                {
+                    of.thread = id.clone();
                 }
             }
             for s in &mut t.suggestions {
@@ -263,6 +269,22 @@ mod tests {
         assert!(m.clashes.is_empty() && m.lost.is_empty());
         assert_eq!(m.doc.block("b").unwrap().text(), "Beta, edited.");
         assert_eq!(m.doc.threads[0].messages.len(), 2);
+    }
+
+    #[test]
+    fn a_thread_that_gets_another_number_keeps_the_words_its_reply_is_about() {
+        let more = |text: &str| doc(&BASE.replace("## B", &format!("{text}\n## B")));
+        let disk = more("q> {#t0002.1}\nq> by hand\n");
+        let ours = more(
+            "q> {#t0002.1}\nq> and\na> {#t0002.2 re=t0002.1}\na> so\nq> {#t0002.3 selected=\"so\" of=t0002.2}\nq> how?\n",
+        );
+        assert!(ours.threads[1].messages[2].selected.is_some(), "{:?}", ours.threads);
+        let m = merge3(&doc(BASE), &disk, &ours);
+        assert_eq!(m.doc.threads.len(), 3);
+        let t = m.doc.threads.iter().find(|t| t.messages.len() == 3).unwrap();
+        let words = t.messages[2].selected.as_ref().unwrap();
+        assert_ne!(t.id.to_string(), "t0002");
+        assert_eq!(words.of.as_ref(), Some(&t.messages[1].id));
     }
 
     #[test]

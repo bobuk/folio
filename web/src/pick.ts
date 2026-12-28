@@ -1,8 +1,9 @@
 // The words a person selected, as folio wants them: characters of the text of one block, or of
-// one part of one decision.
+// one part of one decision; for words of several, or of a message, all of them too.
 import { charRange } from './anchor.ts';
 import { sources } from './markdown.ts';
 import type { Target } from './queue.ts';
+import type { Selected } from './types.ts';
 
 /** What an element with words shows. The text is the whole one, in Markdown. */
 export type Shown = Required<Pick<Target, 'block' | 'seen' | 'base'>> & Pick<Target, 'part'>;
@@ -24,10 +25,38 @@ export function showsAs(old: Element, fresh: Element): void {
 /** The whole text an element shows, in Markdown. */
 export const seenIn = (element: Element): string => shown.get(element)?.seen ?? '';
 
-export type Picked = Target | 'nothing' | 'across' | 'unclear';
+/** Where a message is, and what it says in Markdown. */
+export interface Said {
+  block: string;
+  thread: string;
+  open: boolean;
+  /** The message; a suggestion is none. */
+  of?: string;
+  text: string;
+}
+
+const said = new WeakMap<Element, Said>();
+const SAID = '[data-said]';
+
+export function saying(element: HTMLElement, what: Said): void {
+  // In the attribute, so that a message that says something else is another element.
+  element.dataset['said'] = `${what.of ?? ''}${what.open ? '' : ' closed'}`;
+  said.set(element, what);
+}
+
+/** Words of a message of an open discussion: a reply in it is about them. */
+export interface ReplyTarget {
+  thread: string;
+  selected: Selected;
+}
+
+export type Picked = Target | ReplyTarget | null;
+export const isReply = (at: Target | ReplyTarget): at is ReplyTarget => 'thread' in at;
+
+type Part = [Text, number, number];
 
 /** The texts of `range` with the part of each that is in it, blank ones left out. */
-function* texts(range: Range): Generator<[Text, number, number]> {
+function* texts(range: Range): Generator<Part> {
   const root = range.commonAncestorContainer;
   const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   let node = root.nodeType === Node.TEXT_NODE ? (root as Text) : (walk.nextNode() as Text | null);
@@ -41,24 +70,91 @@ function* texts(range: Range): Generator<[Text, number, number]> {
   }
 }
 
-/** What the person selected on the page. */
-export function picked(selection: Selection | null, page: HTMLElement): Picked {
-  if (!selection || selection.isCollapsed || selection.rangeCount === 0) return 'nothing';
-  const range = selection.getRangeAt(0);
-  if (!page.contains(range.commonAncestorContainer)) return 'nothing';
-  // Signs and buttons between the words are not words.
-  const all = [...texts(range)].filter(([t]) => t.parentElement?.closest(WORDS) || !t.parentElement?.closest('button, .sign'));
-  const [first, last] = [all[0], all.at(-1)];
-  if (!first || !last) return 'nothing';
-  const homes = new Set(all.map(([t]) => t.parentElement?.closest(WORDS) ?? null));
-  const home = first[0].parentElement?.closest(WORDS);
-  if (!home) return homes.size > 1 ? 'across' : 'nothing';
-  if (homes.size > 1) return 'across';
-  const what = shown.get(home)!;
+/** From where to where the words of `parts` stand in the Markdown of the element they are in. */
+function placeOf(parts: Part[]): { start: number; end: number } | null {
+  const [first, last] = [parts[0]!, parts.at(-1)!];
   const start = sources.get(first[0])?.start[first[1]];
   const end = sources.get(last[0])?.end[last[2] - 1];
-  if (start === undefined || end === undefined || start >= end) return 'unclear';
-  return { ...what, range: charRange(what.seen, start, end) };
+  return start === undefined || end === undefined || start >= end ? null : { start, end };
+}
+
+/** The words of `parts`: from their Markdown, or as they are shown when their place is not clear. */
+function wordsIn(parts: Part[], source: string): string {
+  const at = placeOf(parts);
+  if (at) return source.slice(at.start, at.end);
+  const block = ([t]: Part) => t.parentElement?.closest('p, li, td, th, pre, h1, h2, h3, h4, h5, h6');
+  return parts.map((p, i) => (i > 0 && block(p) !== block(parts[i - 1]!) ? '\n' : '') + p[0].data.slice(p[1], p[2])).join('');
+}
+
+/** `parts` next to each other in the same element. */
+function byHome(parts: Part[], homeOf: (t: Text) => Element | null | undefined): [Element, Part[]][] {
+  const out: [Element, Part[]][] = [];
+  for (const p of parts) {
+    const home = homeOf(p[0]);
+    if (!home) continue;
+    if (out.at(-1)?.[0] === home) out.at(-1)![1].push(p);
+    else out.push([home, [p]]);
+  }
+  return out;
+}
+
+const blockOf = (e: Element) => e.closest<HTMLElement>('.block')?.dataset['block'];
+
+/** How two pieces stand together: blocks apart, a label before its text, parts on lines. */
+function between(a: Element, b: Element): string {
+  if (blockOf(a) === undefined || blockOf(a) !== blockOf(b)) return '\n\n';
+  const label = shown.get(a)?.part?.kind === 'option_label' && shown.get(b)?.part?.kind === 'option_text';
+  return label ? ' ' : '\n';
+}
+
+const OUTSIDE = '.threads, .thread, .field, .held, .notice';
+
+/** What the person selected on the page: a comment can be about any of the words they read. */
+export function picked(selection: Selection | null, page: HTMLElement): Picked {
+  if (!selection || selection.isCollapsed || selection.rangeCount === 0) return null;
+  const range = selection.getRangeAt(0);
+  if (!page.contains(range.commonAncestorContainer)) return null;
+  // Signs and buttons between the words are not words.
+  const all = [...texts(range)].filter(([t]) => t.parentElement?.closest(WORDS) || !t.parentElement?.closest('button, .sign'));
+  const inside = all[0]?.[0].parentElement?.closest('.thread');
+  return inside ? ofThread(all, inside) : ofText(all, page);
+}
+
+/** Words of a discussion: of its messages, with nothing around it. */
+function ofThread(all: Part[], thread: Element): Picked {
+  const pieces = byHome(all.filter(([t]) => thread.contains(t)), (t) => t.parentElement?.closest(SAID));
+  if (pieces.length === 0) return null;
+  const what = said.get(pieces[0]![0])!;
+  const text = pieces.map(([home, parts]) => wordsIn(parts, said.get(home)!.text)).join('\n\n');
+  const selected = { text, ...(what.of ? { of: what.of } : {}) };
+  if (what.open) return { thread: what.thread, selected };
+  return { block: what.block, selected: { ...selected, blocks: [what.block] } };
+}
+
+/** Words of the document. Those of one block or part have a place; those of several hold to the
+ * first one, and all of them go with the question. */
+function ofText(all: Part[], page: HTMLElement): Picked {
+  const mine = all.filter(([t]) => !t.parentElement?.closest(OUTSIDE));
+  const pieces = byHome(mine, (t) => t.parentElement?.closest(WORDS) ?? t.parentElement?.closest('h1, h2, p, li, pre, td'));
+  if (pieces.length === 0) return null;
+  const blocks = [...new Set(pieces.flatMap(([home]) => blockOf(home) ?? []))];
+  // The title and the words before the blocks hold to the first block.
+  const block = blocks[0] ?? page.querySelector<HTMLElement>('.block')?.dataset['block'];
+  if (!block) return null;
+  const targets = pieces.map(([home, parts]): Target | null => {
+    const what = shown.get(home);
+    const at = what && placeOf(parts);
+    return at ? { ...what, range: charRange(what.seen, at.start, at.end) } : null;
+  });
+  if (pieces.length === 1 && targets[0]) return targets[0];
+  let text = '';
+  pieces.forEach(([home, parts], i) => {
+    const before = pieces[i - 1]?.[0];
+    if (before) text += between(before, home);
+    text += wordsIn(parts, seenIn(home));
+  });
+  const first = targets.find((x) => x?.block === block);
+  return { ...(first ?? { block }), selected: { text, blocks } };
 }
 
 /** The place on the page of characters `range` of what `home` shows. */

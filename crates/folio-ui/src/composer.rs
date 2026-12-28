@@ -1,24 +1,17 @@
-//! A question on a selection (SPEC §7, ported from CM.app's `draft/comments.rs`): select words
-//! of a block and a small composer opens at the selection with the quote. The selection stays, so
-//! ⌘C copies it; the field takes the keyboard on a click or Tab. The quote stays painted while the
-//! question is written; ⌘Enter sends an Ask on the block's source characters
-//! ([`crate::anchor`]). A selection over several blocks only copies: a question is about one. Where
-//! the host takes instructions, ⌘⇧I or a button makes it one.
+//! A question on a selection (SPEC §7, ported from CM.app's `draft/comments.rs`): select words, and
+//! their comment opens with «Прокомментировать», the first typed letter or Tab ([`crate::selection`]).
+//! The quote stays painted while the question is written; ⌘Enter sends an Ask on the block's source
+//! characters, with all the selected words when they are more than one place holds
+//! ([`crate::quotation`]). Where the host takes instructions, ⌘⇧I or a button makes it one.
 
-use folio_core::{Anchor, Document, MessageKind, PartRange};
-use rune::{
-    Align, Cx, El, ElementInfo, Key, KeyEvent, SelectionChange, Side, TextEdit, TextMark, TextSelection, Tx, col, row,
-    text,
-};
+use folio_core::{Anchor, MessageKind, PartRange};
+use rune::{Align, Cx, El, ElementInfo, Key, KeyEvent, Side, TextEdit, TextMark, Tx, col, row};
 use rune_kit::{Button, ButtonVariant};
 
-use crate::blocks::WORDS;
 use crate::look::{Look, field, main_button};
-use crate::picked::{InText, Picked, in_parts, in_text, picked};
-use crate::texts;
-use crate::unfinished::{self, Place};
+use crate::say::text;
 use crate::win::Window;
-use crate::{instructions, reattach};
+use crate::{instructions, selection, unfinished};
 
 /// A question being written: on some words of a block, or on the whole block.
 pub struct Composer {
@@ -50,23 +43,14 @@ impl Composer {
 /// Before the view: keep the last selection box; with no selection, paint the quote being asked
 /// about in its place.
 pub fn track_selection(s: &Window, cx: &mut Cx<Window>) {
+    let height = cx.window_size().1;
+    let in_sight = |r: &[f32; 4]| r[1] + r[3] > 0.0 && r[1] < height;
+    s.selection_in_sight.set(cx.selection_rects().iter().any(in_sight));
     if let Some(r) = cx.selection_rects().last().copied() {
         s.last_rect.set(Some(r));
     } else if let Some(mark) = s.composer.as_ref().and_then(|c| c.mark.clone()) {
         cx.mark_texts([mark]);
     }
-}
-
-/// The block a selected text is in, and the number of the drawn text when its key names it:
-/// the path is `md-<block>/b<n>/…`.
-fn block_of(path: &str, d: &Document) -> Option<(String, Option<usize>)> {
-    let mut parts = path.split('/');
-    let block = parts.find_map(|p| p.strip_prefix(WORDS).filter(|id| d.block(id).is_some()))?;
-    let hint = parts
-        .next()
-        .and_then(|p| p.strip_prefix('b'))
-        .and_then(|n| n.parse().ok());
-    Some((block.to_owned(), hint))
 }
 
 /// Closes a question a selection opened and nobody typed in.
@@ -76,142 +60,9 @@ pub fn close_untouched(s: &mut Window) {
     }
 }
 
-/// A finished selection in one block opens the composer on its source characters. It takes
-/// neither the selection nor the focus: the person may only want to copy.
-pub fn take_selection(s: &mut Window, c: &SelectionChange, tx: &mut Tx) {
-    if let Some(sel) = c.selection() {
-        s.forget_pick(sel);
-    }
-    if c.dragging() {
-        return;
-    }
-    s.hint = None;
-    if s.beside.moving.is_some() {
-        return c.selection().into_iter().for_each(|sel| reattach::take(sel, tx));
-    }
-    let Some(sel) = c.selection() else {
-        // A press elsewhere; one into the question itself takes the selection too.
-        if !s.in_ask {
-            close_untouched(s);
-        }
-        return;
-    };
-    // Typed words stay in their field, unless their block is gone and the host has them.
-    let gone = |c: &Composer| s.kept.on && s.snap.document.block(&c.block).is_none();
-    if s.composer.as_ref().is_some_and(gone) {
-        s.close_ask();
-    }
-    if s.holds_words() {
-        return;
-    }
-    let d = &s.snap.document;
-    if s.decision_parts() && in_parts(sel) {
-        let sel = sel.clone();
-        // The whole of the drawn texts says where in them the words are.
-        tx.read_elements(move |s: &mut Window, els, _| take_part(s, &sel, els));
-        return;
-    }
-    if s.beside.between() || s.media.on {
-        // The paragraphs stand apart between the cards: each one says where it is in the block. In
-        // code one line stands many times: the whole of the drawn text says which one it is.
-        let sel = sel.clone();
-        tx.read_elements(move |s: &mut Window, els, _| take_text(s, &sel, els));
-        return;
-    }
-    let picked: Vec<_> = sel.texts().iter().filter(|t| t.is_selected()).collect();
-    let Some(first) = picked.first() else { return };
-    let Some((block, hint)) = block_of(first.path(), d) else {
-        return;
-    };
-    // The word a double click selects, when the click opened the block's editor.
-    if s.editor.as_ref().is_some_and(|e| e.block == block) {
-        return;
-    }
-    // Over several blocks it only copies: a question on the first one would be about other words
-    // than the person selected.
-    if picked
-        .iter()
-        .any(|t| block_of(t.path(), d).is_none_or(|(b, _)| b != block))
-    {
-        close_untouched(s);
-        return;
-    }
-    let quote = picked
-        .iter()
-        .map(|t| t.text())
-        .collect::<Vec<_>>()
-        .join("\n")
-        .trim()
-        .to_owned();
-    if quote.is_empty() {
-        return;
-    }
-    let Some(full) = d.block(&block).map(|b| b.text()) else {
-        return;
-    };
-    let at = if picked.len() == 1 {
-        crate::anchor::source(&full, hint, first.text(), first.range(), &quote)
-    } else {
-        crate::anchor::source(&full, None, "", 0..0, &quote)
-    };
-    let anchor = at
-        .and_then(|r| Anchor::capture(&block, &full, r.start, r.end))
-        .unwrap_or_else(|| Anchor::whole(&block));
-    s.ask_at(Place::Ask(anchor), Some(first.mark()), s.last_rect.get());
-}
-
 /// The whole of the text drawn at `path`.
 pub(crate) fn drawn_at<'a>(els: &'a [ElementInfo], path: &str) -> Option<&'a str> {
     els.iter().find(|e| e.path == path).and_then(|e| e.text.as_deref())
-}
-
-/// A selection in the words of a block that may be drawn in pieces.
-fn take_text(s: &mut Window, sel: &TextSelection, els: &[ElementInfo]) {
-    let (block, range) = match in_text(sel, &s.snap.document, |path| drawn_at(els, path)) {
-        InText::Nothing => return,
-        InText::Blocks => return close_untouched(s),
-        InText::Words { block, range } => (block, range),
-    };
-    if s.editor.as_ref().is_some_and(|e| e.block == block) {
-        return;
-    }
-    let Some(full) = s.snap.document.block(&block).map(|b| b.text()) else {
-        return;
-    };
-    let anchor = range
-        .and_then(|r| Anchor::capture(&block, &full, r.start, r.end))
-        .unwrap_or_else(|| Anchor::whole(&block));
-    let mark = sel.texts().iter().find(|t| t.is_selected()).map(|t| t.mark());
-    s.ask_at(Place::Ask(anchor), mark, s.last_rect.get());
-}
-
-/// A selection with words of a decision's parts: a question when they are of one part, else what
-/// to do instead.
-fn take_part(s: &mut Window, sel: &TextSelection, els: &[ElementInfo]) {
-    let key = match picked(sel, &s.snap.document, |path| drawn_at(els, path)) {
-        Picked::NoPart => return,
-        Picked::Blocks => return close_untouched(s),
-        Picked::Across => "one_part",
-        Picked::Unclear => "part_unclear",
-        Picked::Words { block, words } => return ask_words(s, block, words, sel),
-    };
-    let why = texts::t(s.lang(), key).to_owned();
-    close_untouched(s);
-    match &mut s.composer {
-        // A refused question waits for other words: it says why these are none.
-        Some(c) => c.refused = Some(why),
-        None => s.hint = Some((why, s.last_rect.get())),
-    }
-}
-
-/// Opens the composer on words of one part of a decision.
-fn ask_words(s: &mut Window, block: String, words: PartRange, sel: &TextSelection) {
-    // The word a double click selects, when the field of the own answer is open.
-    if s.editor.as_ref().is_some_and(|e| e.block == block) {
-        return;
-    }
-    let mark = sel.texts().iter().find(|t| t.is_selected()).map(|t| t.mark());
-    s.ask_at(Place::AskPart { block, words }, mark, s.last_rect.get());
 }
 
 /// Why the last selection made no question, where the composer would be.
@@ -235,10 +86,13 @@ fn hint(s: &Window, look: Look) -> Option<El> {
     Some(card.anchored_rect((*rect)?, Side::Bottom, Align::Start, 6.0))
 }
 
-/// While a selection has its question open and the field has no focus yet, Tab goes to the field,
+/// Words are selected: see [`selection::on_key`]. While their question is open and the field has no focus yet, Tab goes to the field,
 /// ⌘⇧I changes its kind and Esc closes it.
 pub fn on_key(s: &mut Window, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if ev.key == Key::Escape && tx.focused().is_none() && s.stop_moving() {
+        return true;
+    }
+    if selection::on_key(s, ev, tx) {
         return true;
     }
     if tx.focused().is_some() || s.composer.as_ref().is_none_or(|c| c.mark.is_none()) {
@@ -280,10 +134,17 @@ pub fn floating(s: &Window, look: Look) -> Option<El> {
 /// the button that drops the words.
 pub fn card(s: &Window, c: &Composer, look: Look) -> El {
     let k = look.k;
-    let quote = if c.anchor.is_whole_block() {
-        look.tr("whole_block")
-    } else {
-        format!("«{}»", c.anchor.quote)
+    let quote = match &s.about {
+        Some(more) => selection::quoted(s, more, "ask-quote".into(), look),
+        None => {
+            let quote = if c.anchor.is_whole_block() {
+                look.tr("whole_block")
+            } else {
+                format!("«{}»", c.anchor.quote)
+            };
+            let quote = text(quote).font(look.page.text.note).color(k.c.text_muted);
+            quote.wrap().max_lines(3)
+        }
     };
     let mut card = col()
         .w(340.0)
@@ -292,13 +153,7 @@ pub fn card(s: &Window, c: &Composer, look: Look) -> El {
         .radius(10.0)
         .fill(k.c.surface_raised_base)
         .border(1.0, k.c.border_weak)
-        .child(
-            text(quote)
-                .font(look.page.text.note)
-                .color(k.c.text_muted)
-                .wrap()
-                .max_lines(3),
-        );
+        .child(quote);
     if let Some(why) = &c.refused {
         card = card.child(
             text(why)

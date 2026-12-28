@@ -13,12 +13,13 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use folio_core::tasks::{Approval, Destination, Edit, EditError, Preview, Problem, Refusal, TaskId, TaskState};
-use rune::{El, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, row, text};
+use rune::{El, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, row};
 use rune_kit::{Button, ButtonVariant};
 
 use crate::call::small;
 use crate::host::Notify;
 use crate::look::Look;
+use crate::say::text;
 use crate::texts;
 use crate::win::Window;
 use destination::Kind;

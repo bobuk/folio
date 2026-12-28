@@ -218,6 +218,7 @@ mod tests {
             in_reply_to: None,
             kind: Some(MessageKind::Question),
             activations: vec![],
+            selected: None,
         }];
         if answered {
             messages.push(Message {
@@ -227,6 +228,7 @@ mod tests {
                 in_reply_to: Some(MessageId::new(id.clone(), 1)),
                 kind: None,
                 activations: vec![],
+                selected: None,
             });
         }
         Thread {
@@ -273,6 +275,7 @@ mod tests {
             id: MessageId::new(t.id.clone(), 2),
             kind: Some(MessageKind::Instruction),
             activations: vec![Activation::default()],
+            selected: None,
             ..t.messages[0].clone()
         };
         t.messages.push(instruction);

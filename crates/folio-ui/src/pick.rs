@@ -5,13 +5,14 @@
 
 use folio_core::{Author, Block, Decision, DecisionOption, WaitReason};
 use folio_look::Surface;
-use rune::{El, Tx, col, el, row, text};
+use rune::{El, Tx, col, el, row};
 
 use crate::agent;
 use crate::edit::{self, Writes};
 use crate::icons;
 use crate::look::Look;
 use crate::navigation::place;
+use crate::say::text;
 use crate::search::{self, Field, nth};
 use crate::win::Window;
 
@@ -46,7 +47,7 @@ pub(crate) fn standing(s: &Window, b: &Block, dec: &Decision, look: Look) -> Opt
     } else {
         Who::Agent
     };
-    let mut r = row().w_full().child(pill(b, dec, who, look));
+    let mut r = row().w_full().selection_group(true).child(pill(b, dec, who, look));
     if let Some(step) = agent::step(s, b, dec, look) {
         r = r.gap(look.page.space.inline).items_center().child(step);
     }
@@ -151,6 +152,7 @@ fn pill(b: &Block, dec: &Decision, who: Who, look: Look) -> El {
     r.child(
         text(words)
             .font(look.page.text.small_strong)
+            .selection_color(look.k.selection())
             .color(ink)
             .truncate()
             .shrink(),
@@ -177,14 +179,14 @@ fn option(s: &Window, b: &Block, dec: &Decision, i: usize, o: &DecisionOption, c
         ));
     if dec.recommended == Some(i) {
         head = head.child(
-            text(look.tr("recommended"))
+            crate::say::label(look.tr("recommended"))
                 .font(ty.note)
                 .color(look.page.choice)
                 .key(format!("rec-{}-{i}", b.id)),
         );
     }
-    let id = b.id.clone();
-    row_box(chosen, look)
+    let (id, base) = (b.id.clone(), b.content_version());
+    row_box(chosen || s.waits_on(&b.id, i), look)
         .on(col().key(format!("opt-{}-{i}", b.id)).w_full().gap(space.tight))
         .cursor(rune::Cursor::Pointer)
         .label(format!("{label}: {words}"))
@@ -199,7 +201,8 @@ fn option(s: &Window, b: &Block, dec: &Decision, i: usize, o: &DecisionOption, c
             &field(Field::Words),
             k,
         ))
-        .on_press(move |s: &mut Window| s.pick(&id, i))
+        // After the time of a double click: that one selects a word, as a drag does.
+        .on_press(move |s: &mut Window, tx: &mut Tx| s.press_option(&id, i, base, tx))
 }
 
 /// The box of an option's row: the look's for the chosen one, the same room for the rest.
@@ -213,8 +216,8 @@ pub(crate) fn row_box(chosen: bool, look: Look) -> Surface {
 pub(crate) fn own(s: &Window, b: &Block, dec: &Decision, look: Look) -> El {
     let k = look.k;
     let (words, color) = match &dec.own {
-        Some(own) => (own.clone(), k.c.text_base),
-        None => (look.tr("own_more"), k.c.text_muted),
+        Some(own) => (text(own), k.c.text_base),
+        None => (crate::say::label(look.tr("own_more")), k.c.text_muted),
     };
     let r = row()
         .key(format!("own-{}", b.id))
@@ -232,7 +235,7 @@ pub(crate) fn own(s: &Window, b: &Block, dec: &Decision, look: Look) -> El {
     let id = b.id.clone();
     r.child(search::paint(
         s,
-        text(words)
+        words
             .font(look.page.text.small)
             .color(color)
             .wrap()

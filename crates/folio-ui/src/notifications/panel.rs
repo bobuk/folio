@@ -1,6 +1,6 @@
 //! The button in the window's bar and the panel with the modes.
 
-use rune::{El, Key, KeyEvent, Tx, col, row, text};
+use rune::{El, Key, KeyEvent, Tx, col, row};
 use rune_kit::{RadioGroup, RadioItem};
 
 use super::{NotificationMode, NotificationTrouble};
@@ -8,6 +8,7 @@ use crate::call::small;
 use crate::icons;
 use crate::look::Look;
 use crate::panels::{control, sign};
+use crate::say::text;
 use crate::win::Window;
 
 /// The words of a mode: its name, and what comes in it.

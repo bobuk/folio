@@ -16,7 +16,9 @@ you change first.
   saved look and where its prefs are), moved from CM.app so both draw the same; a CM rule of the
   look changes in both.
 - `crates/folio-ui`: the Rune window; it talks to a `Host` and reads no files. It draws with
-  `folio-look` and follows the look its host gives. `media/`: code, diagrams and images, made on other
+  `folio-look` and follows the look its host gives. `say.rs` draws
+  every word (a readable one can be selected), `selection.rs` and `quotation.rs`: what a comment on selected words
+  is about. `media/`: code, diagrams and images, made on other
   threads; the host opens the image files (`crates/folio/src/window/media.rs`). `notifications/`: what is news
   between two snapshots, the two-second batch and the panel (SPEC §7.1); the host's `NotificationDesk` sends it.
 - `crates/folio`: the binary. `host/` is the file host as plain functions (load, apply,

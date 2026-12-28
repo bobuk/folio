@@ -4,7 +4,7 @@
 //! window's list is its own: another window, or this one opened again, has none of it.
 
 use folio_core::{Action, ActionKind, Over, Passage, Preview, Reaction, Revert, Stopped};
-use rune::{El, Key, KeyEvent, ScrollSpec, Tx, col, row, text};
+use rune::{El, Key, KeyEvent, ScrollSpec, Tx, col, row};
 use rune_kit::{Button, ButtonVariant, ControlSize};
 
 use crate::agent;
@@ -15,6 +15,7 @@ use crate::host::Applied;
 use crate::look::Look;
 use crate::panels::control;
 use crate::parts::scroll_to;
+use crate::say::text;
 use crate::win::Window;
 
 #[derive(Default)]

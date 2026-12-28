@@ -7,7 +7,7 @@ use folio_core::{
     BlockHistory, Cause, Error, MessageKind, Passage, Preview, Reason, Revert, Stopped, SuggestionStatus, Version,
     Writer,
 };
-use rune::{Cursor, El, ScrollSpec, Tx, col, row, text};
+use rune::{Cursor, El, ScrollSpec, Tx, col, row};
 use rune_kit::{Button, ButtonVariant, ControlSize};
 
 use crate::changes::compare::Comparison;
@@ -15,6 +15,7 @@ use crate::changes::{label, parts, reason};
 use crate::look::Look;
 use crate::panels::control;
 use crate::places::Target;
+use crate::say::text;
 use crate::win::Window;
 use crate::{agent, undo};
 
@@ -213,6 +214,7 @@ pub(crate) fn panel(s: &Window, block: &str, look: Look) -> Option<El> {
         .page
         .suggestion
         .on(col().key("history-panel").w_full().gap(space.block))
+        .selection_group(true)
         .child(head);
     if let Some(what) = &h.list.unsaved {
         c = c.child(note(look.tf("history_unsaved", &[("what", what)]), "history-trouble"));

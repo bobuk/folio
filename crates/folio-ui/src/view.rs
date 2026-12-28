@@ -2,18 +2,19 @@
 //! bottom with what holds it. The question being written floats over the text.
 
 use folio_core::{Document, Readiness, Section};
-use rune::{Cx, El, ScrollSpec, Tx, col, el, row, text};
+use rune::{Cx, El, ScrollSpec, Tx, col, el, row};
 use rune_kit::{Button, ButtonVariant, Markdown, MarkdownStyle};
 
 use crate::look::{Look, main_button};
 use crate::media::{self, Spot, Words};
 use crate::navigation::place;
 use crate::places::{self, section_key};
+use crate::say::text;
 use crate::search::{self, Field};
 use crate::win::Window;
 use crate::{
     agent, beside, blocks, call, changes, clean_copy, composer, instructions, notifications, ordinary, panels,
-    reattach, share, status, tasks, undo, unfinished,
+    reattach, selection, share, status, tasks, undo, unfinished,
 };
 
 pub fn root(s: &Window, cx: &mut Cx<Window>) -> El {
@@ -41,7 +42,14 @@ pub fn root(s: &Window, cx: &mut Cx<Window>) -> El {
     }
     // CM's Draft window: the text on the left, up to the look's width.
     let space = &look.page.space;
-    let mut column = col().key("column").grow(1.0).min_w(0.0).gap(space.parts);
+    // One selection goes over the title, the TL;DR and the blocks; what is said about them (a
+    // thread, the history of a block) has one of its own.
+    let mut column = col()
+        .key("column")
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(space.parts)
+        .selection_group(true);
     let text = [Some(head(s, look)), parts.after_tldr(s, look), Some(document(s, look))];
     for part in text.into_iter().flatten() {
         // The column of a page with cards may be wider than its text.
@@ -63,11 +71,12 @@ pub fn root(s: &Window, cx: &mut Cx<Window>) -> El {
         .min_h(0.0)
         .fill(k.c.bg_base)
         .scroll(ScrollSpec::default())
+        // What comes above the text the person reads (an answer, a picture) does not move it.
+        .scroll_anchor()
         .child(text_row);
     if s.media.on {
         s.media.ask();
-        // A picture above the text the person reads comes or changes its height: the text stays.
-        page = page.scroll_anchor().on_scroll_offset_state(Window::page_moved);
+        page = page.on_scroll_offset_state(Window::page_moved);
     } else if s.nav.can.any() || s.changes.on {
         page = page.on_scroll_offset_state(Window::scrolled);
     }
@@ -94,12 +103,17 @@ pub fn root(s: &Window, cx: &mut Cx<Window>) -> El {
         .children(notifications::panel(s, look))
         .children(clean_copy::panel(s, look))
         .children(agent::line(s, look))
-        .child(footer(s, look));
+        .child(footer(s, look))
+        .on_selection_change(selection::changed)
+        .selection_menu(selection::menu, |s: &mut Window, id, _, tx: &mut Tx| {
+            selection::picked(s, id, tx)
+        });
     let mut layer: Vec<El> = match s.beside.moving {
         Some(_) => reattach::floating(s, look),
         None => composer::floating(s, look),
     }
     .into_iter()
+    .chain(selection::bar(s, look))
     .collect();
     layer.extend(panels::over(s, &entries, look, cx.window_size()));
     let over = [parts.overlay(s, look), media::overlay(s, cx, look)];
@@ -182,7 +196,7 @@ fn head(s: &Window, look: Look) -> El {
         let style = MarkdownStyle::from_kit(k)
             .body_font(look.page.text.body)
             .text(k.c.text_base);
-        let md = Markdown::new(d.preamble.clone()).style(style);
+        let md = Markdown::new(d.preamble.clone()).selectable(true).style(style);
         let words = Words {
             spot: Spot::Preamble,
             src: &d.preamble,
@@ -193,7 +207,7 @@ fn head(s: &Window, look: Look) -> El {
         };
         h = h.child(media::draw(s, md, words, look, |md| {
             let md = crate::links::wire(md, look.accent);
-            md.build(k).key("preamble").w_full()
+            md.build(k).key("preamble").w_full().selection_group(false)
         }));
     }
     let n = s.unlooked();
@@ -262,12 +276,7 @@ pub(crate) fn section_words(s: Section) -> &'static str {
 /// The blocks, a section's under its title (CM's Draft); blocks with no section stand on their own.
 fn document(s: &Window, look: Look) -> El {
     let k = look.k;
-    let mut doc = col()
-        .key("doc")
-        .w_full()
-        .gap(look.page.space.blocks)
-        .selection_group(true)
-        .on_selection_change(composer::take_selection);
+    let mut doc = col().key("doc").w_full().gap(look.page.space.blocks);
     let d = &s.snap.document;
     let gone = |all: Vec<&changes::Gone>| all.into_iter().map(|g| changes::gone(s, g, look)).collect::<Vec<_>>();
     doc = doc.children(gone(s.gone_alone()));
@@ -286,6 +295,7 @@ fn document(s: &Window, look: Look) -> El {
         let key = section_key(d, sec, &d.blocks[first].id);
         let mut title = text(look.tr(section_words(sec)))
             .font(look.page.text.section)
+            .selection_color(k.selection())
             .color(k.c.text_strong);
         if s.nav.can.any() || s.changes.on {
             title = place(s, title.key(format!("{key}-title")), look);

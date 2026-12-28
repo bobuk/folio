@@ -3,7 +3,7 @@
 // decide again; it is never aimed anew for them. An action that was sent once keeps its id and
 // its words for good.
 import { capture, follow, slice, type Words } from './anchor.ts';
-import { decisionOf, type Block, type Op, type Option, type Readiness, type Reply, type Snapshot } from './types.ts';
+import { decisionOf, type Block, type Op, type Option, type Readiness, type Reply, type Selected, type Snapshot } from './types.ts';
 
 /** Why an action waits for the person. */
 export type Why =
@@ -244,18 +244,25 @@ export interface Target {
   seen?: string;
   range?: { start: number; end: number };
   base?: string;
+  /** All the words, when they are not in one place: of several blocks or parts, or of a message. */
+  selected?: Selected;
 }
 
-export const quoteOf = (t: Target): string => (t.range ? slice(t.seen!, t.range) : '');
+export const quoteOf = (t: Target): string => t.selected?.text ?? (t.range ? slice(t.seen!, t.range) : '');
+
+/** The words an action is about, as they were. */
+export const wordsOf = ({ op, aim }: Action): string =>
+  ('selected' in op && op.selected?.text) || (aim?.quote ?? '');
 
 /** A question or an instruction about the words of `t`. */
 export function ask(t: Target, text: string, kind: 'question' | 'instruction', doc: string): Action {
   const fresh = { doc, id: newId(), state: 'new' as const };
-  if (!t.range) return { ...fresh, op: { do: 'ask', block: t.block, text, kind } };
+  const all = t.selected ? { selected: t.selected } : {};
+  if (!t.range) return { ...fresh, op: { do: 'ask', block: t.block, text, kind, ...all } };
   const aim = capture(t.seen!, t.range);
-  if (!t.part) return { ...fresh, aim, op: { do: 'ask', block: t.block, range: t.range, base: t.base!, text, kind } };
+  if (!t.part) return { ...fresh, aim, op: { do: 'ask', block: t.block, range: t.range, base: t.base!, text, kind, ...all } };
   const words = { part: t.part.kind, ...(t.part.option ? { option: t.part.option } : {}), seen: t.seen!, range: t.range };
-  return { ...fresh, aim, op: { do: 'ask_part', block: t.block, words, text, kind } };
+  return { ...fresh, aim, op: { do: 'ask_part', block: t.block, words, text, kind, ...all } };
 }
 
 /** The held question `a` about other words, as a new action in its place. */

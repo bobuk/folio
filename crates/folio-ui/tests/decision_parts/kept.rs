@@ -122,15 +122,20 @@ fn a_refused_question_stays_kept_and_moves_whole_to_other_words() {
     w.cmd(Key::Enter);
     assert!(w.has("ask-refused") && host.document().threads.is_empty());
     assert_eq!(on(&kept(&host)[0]).part, PartKind::Reason);
-    // Over two parts there is no other place for it either.
-    let from = w.middle(&key(PartKind::OptionText, Some(0)), "notes", 0);
+    // Words over two parts take it: it holds to the first, and has all of them.
+    let from = w.middle(&key(PartKind::OptionText, Some(0)), "Two", 0);
     let to = w.middle(&key(PartKind::Reason, None), "files", 0);
     w.drag(from, to);
-    assert_eq!(w.words("ask-refused"), text_of("one_part"));
-    w.pick_words(&key(PartKind::Question, None), "Where", 0);
     let all = kept(&host);
     assert_eq!(all.len(), 1, "{all:?}");
-    assert_eq!((on(&all[0]).part, all[0].text.as_str()), (PartKind::Question, "why?"));
+    assert_eq!((on(&all[0]).part, all[0].text.as_str()), (PartKind::OptionText, "why?"));
+    let selected = host.unfinished_selections();
+    assert_eq!((selected.len(), &selected[0].0), (1, &all[0].place));
+    assert!(
+        selected[0].1.text.contains("Two notes\nBoth keep fi"),
+        "{:?}",
+        selected[0].1
+    );
     assert!(!w.has("ask-refused"));
 }
 
@@ -191,7 +196,7 @@ fn a_refused_question_takes_the_words_of_a_text_too() {
             (typed(&w).as_deref(), w.quote().as_deref()),
             (Some("why?"), Some("Plain"))
         );
-        w.key(Key::Tab, Mods::default());
+        w.write("");
         w.cmd(Key::Enter);
         let doc = host.document();
         assert_eq!((doc.threads[0].block(), &doc.threads[0].anchor.part), ("after", &None));

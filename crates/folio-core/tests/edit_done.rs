@@ -324,3 +324,27 @@ fn an_old_markdown_file_is_changed_and_stays_done_over_a_reload() {
         .collect();
     assert_eq!(both, [("Serve tea.", "Serve green tea."), ("Glass", "Clay")]);
 }
+
+#[test]
+fn a_comment_that_quotes_words_is_after_done_what_it_is_without_them() {
+    let quoting = |say: Op| {
+        let selected = Selected {
+            text: "All the words".into(),
+            blocks: vec!["goal".into(), "p1".into()],
+            of: None,
+        };
+        let say = Box::new(say.kind);
+        Op::person(Kind::Quoting { selected, say })
+    };
+    let was = done();
+    for say in [ask("p1", 0, 7, "one table?"), reply("the old ones too?")] {
+        let plain = apply(&was, say.clone(), &LETS).unwrap();
+        let quoted = apply(&was, quoting(say.clone()), &LETS).unwrap();
+        assert!(plain.done_edit.is_some());
+        assert_eq!(quoted.done_edit, plain.done_edit);
+        let e = apply(&was, quoting(say), &Policy::standalone()).unwrap_err();
+        assert_eq!(e.rule(), "done");
+    }
+    // It is no way round the rules for anything else.
+    assert!(apply(&was, quoting(edit("goal", "Other words.")), &LETS).is_err());
+}

@@ -86,14 +86,15 @@ fn a_selection_of_live_words_stays_when_the_change_is_read() {
     let now = doc(vec![text_block("a", "Some new words to pick.")]);
     let mut w = opened(&was, &now);
     pick(&mut w, "md-a", "new words");
-    let quote = |w: &Win| w.rt.state.composer.as_ref().map(|c| c.anchor.quote.clone());
-    assert_eq!(quote(&w).as_deref(), Some("new words"));
+    assert_eq!(w.rt.selected_text().as_deref(), Some("new words"));
     assert_eq!(unread(&w), ["a"]);
     pass(&mut w, 1.5);
     assert_eq!(unread(&w), [""; 0]);
     assert!(!w.has("mark-a"));
-    assert_eq!(quote(&w).as_deref(), Some("new words"));
     assert_eq!(w.copied().as_deref(), Some("new words"));
+    w.comment();
+    let c = w.rt.state.composer.as_ref();
+    assert_eq!(c.map(|c| c.anchor.quote.as_str()), Some("new words"));
 }
 
 #[test]

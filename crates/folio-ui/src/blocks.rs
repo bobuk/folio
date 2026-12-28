@@ -7,7 +7,7 @@
 use std::ops::Range;
 
 use folio_core::{Author, Block, Content, Resolution, Thread, byte_range};
-use rune::{Color, El, Tx, col, el, row, text};
+use rune::{Color, El, Tx, col, el, row};
 use rune_kit::{Badge, BadgeVariant, Button, ButtonVariant, ControlSize, Markdown, MarkdownStyle};
 
 use crate::edit::{self, Writes};
@@ -15,10 +15,13 @@ use crate::look::Look;
 use crate::media::{self, Spot, Words};
 use crate::navigation::place;
 use crate::pieces::Piece;
+use crate::say::text;
 use crate::search::{self, Field};
 use crate::signs::Sign;
 use crate::win::Window;
-use crate::{agent, beside, changes, composer, decision, history, ordinary, pick, pieces, threads, unfinished};
+use crate::{
+    agent, beside, changes, composer, decision, history, ordinary, pick, pieces, selection, threads, unfinished,
+};
 
 /// The key of a block's words; a selection's path starts with it.
 pub const WORDS: &str = "md-";
@@ -85,7 +88,8 @@ pub fn block(s: &Window, b: &Block, look: Look) -> El {
     };
     // Keyed, so a press on the words keeps its path when the mark above it goes: the first
     // click of a double click marks the block looked at, the second still opens the editor.
-    let head = head.key(format!("top-{}", b.id));
+    let key = format!("top-{}", b.id);
+    let head = selection::steady(s, head.key(key.clone()), &key);
     // A changed block, or one with a new answer, has an accent edge on its left (CM decision
     // 45); the rest keep the same room.
     let changed = if s.changes.on { false } else { !b.seen };
@@ -119,7 +123,8 @@ pub fn block(s: &Window, b: &Block, look: Look) -> El {
         c = c.children(beside::under(s, b, look));
     } else {
         for t in mine {
-            c = c.child(threads::thread(s, t, look));
+            let key = format!("thread-{}", t.id);
+            c = c.child(selection::steady(s, threads::thread(s, t, look), &key));
         }
     }
     if let Some(cm) = s.composer.as_ref().filter(|c| c.block == b.id && c.under_block()) {
@@ -129,6 +134,7 @@ pub fn block(s: &Window, b: &Block, look: Look) -> El {
         let id = b.id.clone();
         c = c.on_press(move |s: &mut Window| s.look_block(&id));
     }
+    let c = selection::steady(s, c, &format!("block-{}", b.id));
     place(s, c, look)
 }
 

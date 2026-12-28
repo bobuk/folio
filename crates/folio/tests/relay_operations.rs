@@ -19,6 +19,10 @@ fn device_actions_match_file_host_results_and_events() {
         ("an instruction on words of a block", twins::an_instruction_on_words),
         ("a question on a part of a decision", twins::a_question_on_a_part),
         ("a reply and another kind of a message", twins::a_reply_and_a_kind),
+        (
+            "comments on words of two blocks and of an answer",
+            twins::comments_on_selected_words,
+        ),
         ("a choice", twins::a_choice),
         ("the same choice again", twins::the_same_choice_again),
         ("the agent's choice confirmed", twins::a_choice_confirmed),

@@ -62,7 +62,14 @@ fn message(m: &Message) -> Vec<Vec<String>> {
         None => who.to_string(),
     };
     let reports = m.activations.iter().filter_map(|a| a.report.as_ref()).map(report);
-    std::iter::once(said(&who, &m.text)).chain(reports).collect()
+    let selected = m
+        .selected
+        .iter()
+        .map(|s| quoted(&[s.text.split('\n').map(str::to_string).collect()]));
+    selected
+        .chain(std::iter::once(said(&who, &m.text)))
+        .chain(reports)
+        .collect()
 }
 
 /// `paragraphs` inside one quote.
@@ -100,7 +107,9 @@ pub fn thread(t: &Thread, found: &Found) -> Vec<String> {
         false => format!("**Discussion** ({})", notes.join(", ")),
     };
     let mut all = vec![vec![head]];
-    if !t.anchor.quote.is_empty() {
+    // Words of several blocks are said whole with the message.
+    let whole = t.messages.first().is_some_and(|m| m.selected.is_some());
+    if !t.anchor.quote.is_empty() && !whole {
         all.push(quoted(&[t.anchor.quote.split('\n').map(str::to_string).collect()]));
     }
     all.extend(t.messages.iter().flat_map(message));

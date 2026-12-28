@@ -17,8 +17,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, Result};
 use crate::model::{
-    Attrs, Author, Content, ContentVersion, Document, MessageId, MessageKind, Passage, Report, Section, SuggestionId,
-    ThreadId, Tldr,
+    Attrs, Author, Content, ContentVersion, Document, MessageId, MessageKind, Passage, Report, Section, Selected,
+    SuggestionId, ThreadId, Tldr,
 };
 use crate::policy::Policy;
 use crate::result::DoneEdit;
@@ -144,6 +144,13 @@ pub enum Kind {
         #[serde(default)]
         kind: MessageKind,
     },
+    /// The person says `say`, an `Ask`, an `AskPart` or a `Reply`, about the words `selected`,
+    /// which the anchor alone cannot hold. The anchor stays what `say` makes it: for words of
+    /// several blocks, the ones in the first block.
+    Quoting {
+        selected: Selected,
+        say: Box<Kind>,
+    },
     /// The agent answers; with `to`, that question, and a repeat is a no-op.
     Answer {
         thread: ThreadId,
@@ -248,6 +255,16 @@ pub enum Kind {
     },
 }
 
+impl Kind {
+    /// The op itself: what a [`Kind::Quoting`] says, else this one.
+    pub fn plain(&self) -> &Kind {
+        match self {
+            Kind::Quoting { say, .. } => say.plain(),
+            other => other,
+        }
+    }
+}
+
 /// An op with its author.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Op {
@@ -330,27 +347,8 @@ pub fn apply(doc: &Document, op: Op, policy: &Policy) -> Result<Changes> {
             c.text_changed = true;
         }
         Kind::Seen { blocks } => c.seen(&blocks),
-        Kind::Ask {
-            thread,
-            block,
-            range,
-            text,
-            kind,
-        } => {
-            let anchor = c.anchor(&block, range)?;
-            c.ask(thread, anchor, text, kind)?;
-        }
-        Kind::AskPart {
-            thread,
-            block,
-            words,
-            text,
-            kind,
-        } => {
-            let anchor = c.part_anchor(&block, &words)?;
-            c.ask(thread, anchor, text, kind)?;
-        }
-        Kind::Reply { thread, text, kind } => c.reply(&thread, text, kind)?,
+        say @ (Kind::Ask { .. } | Kind::AskPart { .. } | Kind::Reply { .. }) => c.say(say)?,
+        Kind::Quoting { selected, say } => c.quoting(selected, *say)?,
         Kind::Answer { thread, to, text } => c.answer(&thread, to, text)?,
         Kind::SetKind { message, kind } => c.set_kind(&message, kind)?,
         Kind::Report {

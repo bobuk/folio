@@ -126,6 +126,7 @@ fn a_row_says_what_waits_and_what_is_new_as_the_page_does() {
     assert!(w.has("mark-goal") && w.has("mark-store") && w.has("outline-block-goal-new"));
     assert!(w.host.applied().is_empty());
     w.press("opt-r1-0");
+    w.settle();
     assert!(!w.has("outline-block-r1-waits"));
     w.wheel(20_000.0);
     w.press("seen-all");

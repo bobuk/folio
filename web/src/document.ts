@@ -5,7 +5,7 @@ import { BlockView, isHeld, type BlockActs } from './block.ts';
 import { Field, fieldKey, type FieldActs, type FieldKind } from './field.ts';
 import { heldCard, lostDraft } from './held.ts';
 import { el, markdown } from './markdown.ts';
-import { picked } from './pick.ts';
+import { isReply, picked, type Picked, type ReplyTarget } from './pick.ts';
 import * as q from './queue.ts';
 import type { All, Draft, Storage } from './store.ts';
 import type { Sync } from './sync.ts';
@@ -34,7 +34,7 @@ export class DocumentView {
   private all: All | null = null;
   /** What this browser could not keep. */
   private unkept: Snapshot | null = null;
-  private selection: q.Target | 'across' | 'unclear' | null = null;
+  private selection: Picked = null;
   /** The decision the person was taken to last. */
   private at: string | null = null;
   private restored = false;
@@ -49,6 +49,8 @@ export class DocumentView {
       done: () => this.change((queue, snap) => q.finish(snap, queue, doc)),
       ask: (target, kind) => this.askAbout(target, kind),
       put: (target) => void this.put(target),
+      reply: (target) => this.replyAbout(target),
+      copy: () => void this.copy(),
       clear: () => this.clear(),
       dropDone: (a) => this.drop(a),
     });
@@ -259,7 +261,7 @@ export class DocumentView {
     const loose = [...threads].filter(([block]) => !this.blocks.has(block)).flatMap(([, all]) => all);
     const cards = [
       ...held.map((a) => heldCard(a, this.acts, true)),
-      ...input.map((d) => lostDraft(d.text, d.target, () => void this.guard(async () => {
+      ...input.map((d) => lostDraft(d.text, d.about?.text ?? (d.target ? q.quoteOf(d.target) : ''), () => void this.guard(async () => {
         await this.store.dropDraft(this.doc, d.field);
         this.fields.delete(d.field);
       }))),
@@ -341,13 +343,29 @@ export class DocumentView {
     f?.hold(null);
   }
 
+  /** What is typed in the reply goes on about the words picked now. */
+  private replyAbout({ thread, selected }: ReplyTarget): void {
+    this.clear();
+    const f = this.open('reply', thread, 'question');
+    if (!f) return;
+    f.about = selected;
+    f.showTarget();
+    if (f.input.value) f.save();
+  }
+
+  private async copy(): Promise<void> {
+    const words = document.getSelection()?.toString();
+    if (words) await navigator.clipboard?.writeText(words).catch(() => {});
+  }
+
   private async send(f: Field): Promise<void> {
     const text = f.input.value.trim();
     const snap = this.snap!;
     await this.act((queue) => {
       if (f.what === 'own') return q.choose(snap, queue, { do: 'own', block: f.at, text, base: snap.versions[f.at]! }, this.doc);
       if (f.what === 'ask') return { drop: [], put: q.ask(f.target!, text, f.kind, this.doc) };
-      return { drop: [], put: { doc: this.doc, id: crypto.randomUUID(), op: { do: 'reply', thread: f.at, text, kind: f.kind }, state: 'new' } };
+      const about = f.about ? { selected: f.about } : {};
+      return { drop: [], put: { doc: this.doc, id: crypto.randomUUID(), op: { do: 'reply', thread: f.at, text, kind: f.kind, ...about }, state: 'new' } };
     }, f.key);
   }
 
@@ -385,8 +403,7 @@ export class DocumentView {
 
   private selected(): void {
     const sel = document.getSelection();
-    const now = picked(sel, this.page);
-    const next = now === 'nothing' ? null : now;
+    const next = picked(sel, this.page);
     if (JSON.stringify(next) === JSON.stringify(this.selection)) return;
     this.selection = next;
     this.drawBar();
@@ -400,13 +417,18 @@ export class DocumentView {
 
   /** The words changed under the selection: only a certain place of them is still picked. */
   private reselect(snap: Snapshot): void {
-    if (!this.selection || typeof this.selection === 'string') return;
     const { selection } = this;
-    this.selection = q.retarget(selection, snap);
+    if (!selection) return;
+    if (isReply(selection) || selection.selected) {
+      if (document.getSelection()?.isCollapsed !== false) this.selection = null;
+      return;
+    }
+    const now = q.retarget(selection, snap);
+    this.selection = now;
     // Words drawn anew took the selection with them.
     const sel = document.getSelection();
-    if (!this.selection?.range || !sel?.isCollapsed) return;
-    const [range] = this.blocks.get(selection.block)?.picked(this.selection.part, this.selection.range) ?? [];
+    if (!now?.range || !sel?.isCollapsed) return;
+    const [range] = this.blocks.get(selection.block)?.picked(now.part, now.range) ?? [];
     if (range) sel.addRange(range);
     else this.selection = null;
   }

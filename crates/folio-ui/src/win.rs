@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use folio_core::{
-    Anchor, CharRange, Content, Error, Kind, MessageId, MessageKind, Op, Resolution, SuggestionId, ThreadId,
+    Anchor, Content, Error, Kind, MessageId, MessageKind, Op, Resolution, Selected, SuggestionId, ThreadId,
 };
 use rune::{TextEdit, Tx, Waker};
 
@@ -32,6 +32,7 @@ use crate::navigation::{Can, Nav};
 use crate::notifications::Notifications;
 use crate::ordinary::Ordinary;
 use crate::parts::{NoParts, Parts};
+use crate::selection::Selection;
 use crate::share::Share;
 use crate::status::{self, Line};
 use crate::tasks::Tasks;
@@ -87,9 +88,15 @@ pub struct Window {
     /// The clock; tests set their own.
     pub clock: fn() -> i64,
     pub composer: Option<Composer>,
-    /// The last selection made no question (it went over two parts of a decision): why, and
-    /// the box it stands under.
+    /// Words a host shows under the last selection, and the box they stand under; the next
+    /// selection takes them away.
     pub hint: Option<(String, Option<[f32; 4]>)>,
+    /// The words selected now.
+    pub(crate) selection: Option<Selection>,
+    /// All the words the open question is on, when its anchor does not hold them.
+    pub(crate) about: Option<Selected>,
+    /// The words of a thread that the reply being written there quotes.
+    pub(crate) reply_about: BTreeMap<ThreadId, Selected>,
     /// A click on an option that may still be the first of a double click.
     pub(crate) waiting: Option<Waiting>,
     /// The person's own words being written on a block: its text, or a decision's own answer.
@@ -107,6 +114,7 @@ pub struct Window {
     pub copied: bool,
     /// The last selection box the view saw; the selection handler reads it.
     pub last_rect: Cell<Option<[f32; 4]>>,
+    pub(crate) selection_in_sight: Cell<bool>,
     /// The outline, the search and the way to what waits, as far as the host has them.
     pub(crate) nav: Nav,
     /// The pointer is over the question at the selection, or Tab goes into it: when the
@@ -200,6 +208,9 @@ impl Window {
             clock,
             composer: None,
             hint: None,
+            selection: None,
+            about: None,
+            reply_about: BTreeMap::new(),
             waiting: None,
             editor: None,
             replies: BTreeMap::new(),
@@ -209,6 +220,7 @@ impl Window {
             error: None,
             copied: false,
             last_rect: Cell::new(None),
+            selection_in_sight: Cell::new(false),
             in_ask: false,
             changes: Changes::default(),
             scratch: TextEdit::new(""),
@@ -428,99 +440,6 @@ impl Window {
         self.composer.as_ref().is_some_and(|c| !c.edit.text.trim().is_empty())
     }
 
-    /// Sends the question being written: an Ask on its words where they are now.
-    pub fn send_ask(&mut self) {
-        self.keep_typed();
-        let Some(c) = self.composer.take() else { return };
-        let text = c.edit.text.trim().to_owned();
-        if c.words.is_some() {
-            return self.send_part(c, text);
-        }
-        let range = match self.snap.document.block(&c.block) {
-            Some(b) => match c.anchor.resolve(&b.text()) {
-                Resolution::WholeBlock => Ok(None),
-                Resolution::Resolved { start, end } => Ok(Some(CharRange { start, end })),
-                Resolution::Ambiguous { count } => {
-                    Err(texts::tf(self.lang(), "why_ambiguous", &[("n", &count.to_string())]))
-                }
-                Resolution::Orphaned => Err(texts::t(self.lang(), "why_orphaned").to_owned()),
-            },
-            None => Err(texts::t(self.lang(), "why_orphaned").to_owned()),
-        };
-        let range = match range {
-            Ok(r) if !text.is_empty() => r,
-            Ok(_) => {
-                self.composer = Some(c);
-                return;
-            }
-            Err(why) => {
-                self.error = Some(Shown { at: None, text: why });
-                self.composer = Some(c);
-                return;
-            }
-        };
-        let kind = Kind::Ask {
-            thread: None,
-            block: c.block.clone(),
-            range,
-            text,
-            kind: c.kind,
-        };
-        if !self.op(kind, None) {
-            self.composer = Some(c);
-        } else if let Some(rec) = self.kept.ask.take() {
-            self.forget(&rec.place);
-        }
-    }
-
-    /// Sends a question on words of one part as they were picked. The host looks for them in the
-    /// document it has now; refused, the question stays in its field with the reason.
-    fn send_part(&mut self, mut c: Composer, text: String) {
-        let Some(words) = c.words.clone().filter(|_| !text.is_empty()) else {
-            self.composer = Some(c);
-            return;
-        };
-        let kind = Kind::AskPart {
-            thread: None,
-            block: c.block.clone(),
-            words,
-            text,
-            kind: c.kind,
-        };
-        if let Err(e) = self.op_result(kind, None) {
-            self.error = None;
-            c.refused = Some(match e.rule().starts_with("part.") {
-                true => texts::t(self.lang(), "part_moved").to_owned(),
-                false => refusal(self.lang(), &e),
-            });
-            self.composer = Some(c);
-        } else if let Some(rec) = self.kept.ask.take() {
-            self.forget(&rec.place);
-        }
-    }
-
-    pub fn send_reply(&mut self, thread: &ThreadId) {
-        self.keep_typed();
-        let Some(edit) = self.replies.get(thread) else { return };
-        let text = edit.text.trim().to_owned();
-        if text.is_empty() {
-            return;
-        }
-        if self.op(
-            Kind::Reply {
-                thread: thread.clone(),
-                text,
-                kind: self.kind_of_field(Some(thread)),
-            },
-            None,
-        ) {
-            self.replies.remove(thread);
-            self.reply_kinds.remove(thread);
-            self.forget(&Place::Reply(thread.clone()));
-            self.look_thread(thread);
-        }
-    }
-
     /// Picks option `i` of a decision, made on its current version. The person's own current
     /// choice again changes nothing. The option the agent chose is confirmed where the agent
     /// follows the choices; a host that watches its agent itself (CM) takes that only from a
@@ -584,7 +503,7 @@ pub(crate) fn snapshot(host: &dyn Host) -> Snapshot {
 }
 
 /// A refusal in the person's words; the rule's own words for the rest.
-fn refusal(lang: Lang, e: &Error) -> String {
+pub(crate) fn refusal(lang: Lang, e: &Error) -> String {
     let what = match e {
         Error::Stale { .. } => texts::t(lang, "why_stale").to_owned(),
         other => other.to_string(),

@@ -36,7 +36,7 @@ pub(super) enum Target {
 
 impl Target {
     pub(super) fn of(kind: &Kind) -> Option<Target> {
-        Some(match kind {
+        Some(match kind.plain() {
             Kind::Edit { block, .. } => Target::Block(DoneOp::Edit, block.clone()),
             Kind::Pick { block, .. } => Target::Block(DoneOp::Pick, block.clone()),
             Kind::Own { block, .. } => Target::Block(DoneOp::Own, block.clone()),

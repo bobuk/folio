@@ -73,6 +73,7 @@ fn line(e: &Event) -> String {
         .unwrap_or_default();
     let part = host::events::part_name(e.part, e.option.as_ref());
     let quote = e.quote.as_ref().map(|q| format!(" «{q}»")).unwrap_or_default();
+    let quote = quote + &host::events::selected_words(e.selected.as_ref());
     let text = e.text.as_ref().map(|t| format!(": {t}")).unwrap_or_default();
     let work = match (e.activation, e.state) {
         (Some(n), Some(state)) => format!(" {n} {}", word(state)),
