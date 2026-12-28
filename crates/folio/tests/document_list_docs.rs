@@ -79,7 +79,7 @@ fn the_json_in_the_docs_is_the_json_of_the_command() {
 #[test]
 fn the_skills_first_steps_work_with_the_printed_path() {
     let d = sandbox();
-    std::fs::create_dir_all(d.path().join(".git")).unwrap();
+    common::git(&d.path());
     let first = &code(folio::agent::SKILL, "sh")[0];
     let (line, rest) = first.split_once(" <<'EOF'\n").unwrap();
     let body = rest.split("\nEOF").next().unwrap();

@@ -6,6 +6,8 @@
   only in the list then.
 - The page for a phone: a comment on words of several blocks shows them once. The words of its first block were there
   twice.
+- A `.git` folder with no `HEAD` is not a repository, as for git. With such a folder in the home (some keep parts of their
+  git configuration there) `open`, `new`, `list` and every command that writes refused to work.
 
 ## 0.2.0
 

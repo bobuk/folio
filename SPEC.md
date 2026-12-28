@@ -319,7 +319,7 @@ its errors and is never read as ordinary text. `check` still says that ordinary 
 ## 4. Writes and conflicts
 
 - **Where a document goes.** Exactly where FILE says; `folio new` with no FILE makes it in `.folio/` at the
-  root of the project (the nearest folder up with `.git`, a folder or a worktree's file, or `.jj`), outside of
+  root of the project (the nearest folder up with `.git`, a folder with a `HEAD` or a worktree's file, or `.jj`), outside of
   a project in `~/folio/`, and prints the path. The name comes from the title: letters and digits of any
   language in lower case, the rest as `-`; `plan.md` with no title; the first free number when it is taken
   (`plan-2.md`). Nothing is overwritten without `--force`.

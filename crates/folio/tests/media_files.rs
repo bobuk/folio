@@ -22,8 +22,11 @@ pub fn nested(mark: Option<&str>) -> Sandbox {
     let d = sandbox();
     let docs = d.path().join("outer/project/docs/deep");
     std::fs::create_dir_all(&docs).unwrap();
-    if let Some(mark) = mark {
-        std::fs::create_dir(d.path().join("outer/project").join(mark)).unwrap();
+    let project = d.path().join("outer/project");
+    match mark {
+        Some(".git") => common::git(&project),
+        Some(mark) => std::fs::create_dir(project.join(mark)).unwrap(),
+        None => {}
     }
     put(&d, "outer/project/docs/deep/plan.md", b"Words.\n");
     d

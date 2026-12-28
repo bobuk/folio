@@ -208,12 +208,18 @@ pub fn normalize(path: &Path) -> io::Result<PathBuf> {
 
 fn repository(path: &Path) -> Option<PathBuf> {
     path.ancestors()
-        .find(|d| d.join(".git").exists() || d.join(".jj").exists())
+        .find(|d| is_git(&d.join(".git")) || d.join(".jj").exists())
         .map(Path::to_path_buf)
 }
 
-/// The project a folder is in: the nearest one up, itself too, with `.git` (a folder, or the
-/// file of a worktree) or `.jj`.
+/// A `.git` folder counts only with a `HEAD`, as for git itself: some keep other files in a
+/// `~/.git`. A worktree and a submodule have a file there.
+fn is_git(git: &Path) -> bool {
+    git.is_file() || git.join("HEAD").exists()
+}
+
+/// The project a folder is in: the nearest one up, itself too, with `.git` (a folder with a
+/// `HEAD`, or the file of a worktree) or `.jj`.
 pub fn project(dir: &Path) -> Option<PathBuf> {
     repository(dir)
 }
@@ -234,6 +240,7 @@ mod tests {
         let plans = tmp.path().join("app/docs/plans");
         fs::create_dir_all(&plans).unwrap();
         fs::create_dir(tmp.path().join(".git")).unwrap();
+        fs::write(tmp.path().join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
         let file = plans.join("plan.md");
         assert_eq!(files_root(&file), Some(tmp.path().to_path_buf()));
         fs::create_dir(tmp.path().join("app/.jj")).unwrap();

@@ -23,7 +23,7 @@ fn world() -> World {
     let project = root.join("project");
     let inside = project.join("src/deep");
     let home = root.join("home");
-    std::fs::create_dir_all(project.join(".git")).unwrap();
+    common::git(&project);
     std::fs::create_dir_all(&inside).unwrap();
     std::fs::create_dir_all(&home).unwrap();
     World {

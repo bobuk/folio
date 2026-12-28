@@ -54,6 +54,12 @@ impl Sandbox {
     }
 }
 
+/// Makes `root` a git repository, as far as folio looks.
+pub fn git(root: &Path) {
+    std::fs::create_dir_all(root.join(".git")).unwrap();
+    std::fs::write(root.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
+}
+
 pub struct Run {
     pub code: i32,
     pub out: String,
