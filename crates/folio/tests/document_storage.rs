@@ -7,7 +7,7 @@ mod common;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
-use common::{Run, Sandbox, command, folio, folio_env, names, sandbox, tree};
+use common::{Run, Sandbox, command, folio, folio_env, git, names, sandbox, tree};
 use folio::host::binding::Env;
 use folio::host::home::Platform;
 use folio::host::store::Service;
@@ -37,6 +37,7 @@ fn mark(root: &Path, kind: &str) {
     mkdir(root);
     match kind {
         "file" => std::fs::write(root.join(".git"), "gitdir: /elsewhere\n").unwrap(),
+        ".git" => git(root),
         name => mkdir(&root.join(name)),
     }
 }
@@ -308,6 +309,22 @@ fn an_own_folder_in_a_repository_is_passed_over_or_refused_before_any_write() {
     let r = folio_env(&repo, &["new", "plan.md"], None, &[("XDG_STATE_HOME", Some(&safe))]);
     ok(&r);
     assert!(safe.join("folio/catalog.json").exists());
+}
+
+#[test]
+fn a_git_folder_with_no_head_is_no_repository() {
+    let d = sandbox();
+    let dir = d.home_dir();
+    mkdir(&dir.join(".git"));
+    std::fs::write(dir.join(".git/gitconfig.work"), "[user]\n").unwrap();
+    for platform in [Platform::Mac, Platform::Unix] {
+        let home = Home::new(&dir, None, platform).unwrap();
+        assert!(home.state().starts_with(&dir), "{platform:?}");
+    }
+    let deep = dir.join("notes/deep");
+    mkdir(&deep);
+    let r = folio(&deep, &["new", "--title", "Trip"], None);
+    assert_eq!(ok(&r), dir.join("folio/trip.md").to_str().unwrap());
 }
 
 #[test]

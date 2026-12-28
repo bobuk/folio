@@ -178,7 +178,8 @@ fn documents_beside_come_in_when_the_project_is_used() {
     let d = sandbox();
     let work = d.path();
     let doc = |title: &str| format!("---\nfolio: 1\ntitle: {title}\n---\n\n## A {{#a}}\n\nx\n");
-    for dir in [".git", ".folio/deeper", "docs", "src"] {
+    common::git(&work);
+    for dir in [".folio/deeper", "docs", "src"] {
         std::fs::create_dir_all(work.join(dir)).unwrap();
     }
     std::fs::create_dir_all(d.home_dir().join("folio")).unwrap();

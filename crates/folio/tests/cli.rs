@@ -203,12 +203,15 @@ fn state(d: &Sandbox, name: &str) -> String {
 #[test]
 fn new_leaves_the_ignore_file_and_the_folder_as_they_were() {
     let d = sandbox();
-    std::fs::create_dir(d.path().join(".git")).unwrap();
+    common::git(&d.path());
     std::fs::create_dir(d.path().join("docs")).unwrap();
     std::fs::write(d.path().join(".gitignore"), "/target\n").unwrap();
     let r = folio(&d.path(), &["new", "docs/plan.md", "--title", "X"], None);
     assert_eq!((r.code, r.out.as_str()), (0, "docs/plan.md\n"), "{}", r.err);
-    assert_eq!(common::names(&d.path()), [".git", ".gitignore", "docs", "docs/plan.md"]);
+    assert_eq!(
+        common::names(&d.path()),
+        [".git", ".git/HEAD", ".gitignore", "docs", "docs/plan.md"]
+    );
     assert_eq!(
         std::fs::read_to_string(d.path().join(".gitignore")).unwrap(),
         "/target\n"
