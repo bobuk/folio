@@ -1,8 +1,32 @@
-// The way of one browser to the network: a proxy the test can cut, or make hold what goes one
-// way. What is held comes later whole, in its order, or never when the way is cut. A `silent` way is
-// lost with no word: nothing passes, and neither end is told.
+// The way of one browser to the network, which the test can cut, or make hold what goes one way. What
+// is held comes later whole, in its order, or never when the way is cut. A `silent` way is lost with
+// no word: nothing passes, and neither end is told.
+//
+// Files come through it as through a proxy. A WebSocket does not count on that: a browser may leave
+// the proxy out and say nothing (by its logs WebKit on GitHub's Mac did, now and then), and then what
+// the test cuts touches nothing. So the page opens each of them at the address of the route itself
+// (`gate`), and the path says where it was meant to go.
 import http from 'node:http';
 import net from 'node:net';
+
+/** `/ws/<which one>/<host:port><path>` */
+const GATE = /^\/ws\/([^/]+)\/([^/]+)(\/.*)$/;
+
+/** Runs in the page before its own code: every WebSocket goes to the route at `port`, and `tellRoute`
+ * hears what becomes of it. */
+export const gate = (port) => {
+  const Usual = globalThis.WebSocket;
+  globalThis.WebSocket = class WebSocket extends Usual {
+    constructor(url, ...more) {
+      const to = new URL(url, location.href);
+      const id = Math.random().toString(36).slice(2);
+      super(`ws://127.0.0.1:${port}/ws/${id}/${to.host}${to.pathname}${to.search}`, ...more);
+      const tell = (what) => void globalThis.tellRoute(id, what, to.href).catch(() => {});
+      this.addEventListener('open', () => tell('open'));
+      this.addEventListener('close', (e) => tell(`closed ${e.code} ${e.reason}`.trim()));
+    }
+  };
+};
 
 export class Route {
   how = 'open';
@@ -11,6 +35,14 @@ export class Route {
   heldNow = [];
   /** Which WebSocket from now on gets no answer, not even a refusal; 0: none. */
   unanswered = 0;
+  /** The WebSockets that came, by their ids. */
+  came = new Map();
+  /** What came that is no WebSocket of the page's gate, and how many files. */
+  others = [];
+  files = 0;
+  begun = Date.now();
+  /** The ways Chromium asked for. */
+  proxied = new WeakSet();
 
   static async open() {
     const route = new Route();
@@ -19,29 +51,67 @@ export class Route {
       if (route.how === 'cut' || route.how === 'silent') s.destroy();
       else route.keep(s);
     });
-    route.server.on('connect', (q, s) => {
-      if (route.leavesUnanswered()) return;
-      const [host, port] = q.url.split(':');
-      const far = route.reach(Number(port), host, s);
+    // Chromium asks its proxy for a way to a WebSocket, also when that is the proxy itself.
+    route.server.on('connect', (q, s, head) => {
+      if (q.url !== `127.0.0.1:${route.port}`) return route.stranger(q, s);
       s.write('HTTP/1.1 200 OK\r\n\r\n');
-      route.join(s, far);
+      route.proxied.add(s);
+      if (head.length > 0) s.unshift(head);
+      route.server.emit('connection', s);
     });
-    // WebKit asks the proxy for a WebSocket as for a page.
-    route.server.on('upgrade', (q, s, head) => {
-      // Not of this browser: a helper of another test looks for a service that had this port.
-      if (!/^(http|ws):/.test(q.url)) return s.destroy();
-      if (route.leavesUnanswered()) return;
-      const to = new URL(q.url);
-      const far = route.reach(Number(to.port), to.hostname, s);
-      const lines = [`GET ${to.pathname}${to.search} HTTP/1.1`];
-      for (let i = 0; i < q.rawHeaders.length; i += 2) lines.push(`${q.rawHeaders[i]}: ${q.rawHeaders[i + 1]}`);
-      far.write(`${lines.join('\r\n')}\r\n\r\n`);
-      far.write(head);
-      route.join(s, far);
-    });
+    route.server.on('upgrade', (q, s, head) => route.socket(q, s, head));
     await new Promise((ok) => route.server.listen(0, '127.0.0.1', ok));
     route.port = route.server.address().port;
     return route;
+  }
+
+  /** Where the WebSocket with the address `url` was meant to go; null when it does not go through here. */
+  meant(url) {
+    const at = new URL(url, `ws://127.0.0.1:${this.port}`);
+    const [, id, host, path] = (at.host === `127.0.0.1:${this.port}` && GATE.exec(at.pathname)) || [];
+    return id ? { id, host, path: path + at.search, url: `ws://${host}${path}${at.search}` } : null;
+  }
+
+  /** A WebSocket of the page. A browser that uses the proxy asks with the whole address, another one
+   * with the path only: both are here. */
+  socket(q, s, head) {
+    const to = this.meant(q.url);
+    // Not of this browser: a helper of another test looks for a service that had this port.
+    if (!to) return this.stranger(q, s);
+    const line = { url: to.url, by: q.url.startsWith('/') && !this.proxied.has(s) ? 'its address' : 'the proxy', at: this.now(), calls: 0, answers: 0, said: null, ended: null };
+    this.came.set(to.id, line);
+    // The first to go is the one that ended it.
+    const ends = (who) => () => (line.ended ??= `${this.now()} by ${this.how === 'cut' ? 'the cut' : who}`);
+    s.on('close', ends('the page'));
+    if (this.leavesUnanswered()) {
+      line.by += ', left with no answer';
+      return;
+    }
+    const [host, port] = to.host.split(':');
+    const far = this.reach(Number(port), host, s);
+    far.on('close', ends('the service'));
+    const lines = [`GET ${to.path} HTTP/1.1`];
+    for (let i = 0; i < q.rawHeaders.length; i += 2) {
+      const [name, value] = [q.rawHeaders[i], q.rawHeaders[i + 1]];
+      lines.push(`${name}: ${name.toLowerCase() === 'host' ? to.host : value}`);
+    }
+    far.write(`${lines.join('\r\n')}\r\n\r\n`);
+    this.join(s, far, line);
+    if (head.length > 0) this.pass('calls', far, head);
+  }
+
+  stranger(q, s) {
+    this.others.push(`${q.method} ${q.url}`);
+    s.destroy();
+  }
+
+  now() {
+    return Date.now() - this.begun;
+  }
+
+  /** What went through here, for the words of a failed test. */
+  saw() {
+    return { how: this.how, age: this.now(), websockets: this.came.size, files: this.files, held: this.waiting.length, others: this.others, each: [...this.came.values()] };
   }
 
   leavesUnanswered() {
@@ -49,6 +119,7 @@ export class Route {
   }
 
   keep(s) {
+    if (this.sockets.has(s)) return;
     this.sockets.add(s);
     s.on('error', () => {});
     s.on('close', () => this.sockets.delete(s));
@@ -64,6 +135,7 @@ export class Route {
 
   plain(q, a) {
     if (!q.url.startsWith('http')) return a.destroy();
+    this.files++;
     const to = new URL(q.url);
     const far = http.request({ host: to.hostname, port: to.port, path: to.pathname + to.search, method: q.method, headers: q.headers });
     far.on('response', (r) => {
@@ -74,9 +146,15 @@ export class Route {
     q.pipe(far);
   }
 
-  join(near, far) {
-    near.on('data', (bytes) => this.pass('calls', far, bytes));
-    far.on('data', (bytes) => this.pass('answers', near, bytes));
+  join(near, far, line) {
+    for (const [side, from, to] of [['calls', near, far], ['answers', far, near]]) {
+      from.on('data', (bytes) => {
+        line[side] += bytes.length;
+        // The status of the service: 101, or why not.
+        if (side === 'answers') line.said ??= bytes.toString('latin1').split('\r\n')[0];
+        this.pass(side, to, bytes);
+      });
+    }
   }
 
   pass(side, to, bytes) {

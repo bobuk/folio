@@ -4,7 +4,7 @@
 //   node drive.mjs PACKAGES '{"engine": "chromium" | "webkit", "launch": {…}}'
 import { createRequire } from 'node:module';
 import { createInterface } from 'node:readline';
-import { Route } from './route.mjs';
+import { Route, gate } from './route.mjs';
 
 const engines = createRequire(`${process.argv[2]}/`)('playwright-core');
 const { engine, launch } = JSON.parse(process.argv[3]);
@@ -79,13 +79,25 @@ const kept = async () => {
 };
 
 const commands = {
-  async open({ who, size, scheme = 'light', url, locale = 'en-US' }) {
+  /** `proxied` and `gated` are false only for the tests of this driver: a browser that leaves the proxy
+   * out, and one whose WebSockets go past the route. */
+  async open({ who, size, scheme = 'light', url, locale = 'en-US', proxied = true, gated = true }) {
     const route = await Route.open();
     const context = await browser.newContext({
       viewport: SIZES[size], colorScheme: scheme, locale, hasTouch: size === 'narrow', isMobile: size === 'narrow',
       deviceScaleFactor: size === 'narrow' ? 2 : 1,
-      proxy: { server: `http://127.0.0.1:${route.port}` },
+      ...(proxied ? { proxy: { server: `http://127.0.0.1:${route.port}` } } : {}),
     });
+    const past = Promise.withResolvers();
+    // Nobody may be waiting for it just now.
+    past.promise.catch(() => {});
+    const goesPast = (url) => past.reject(new Error(`the WebSocket ${url} went past the route of the test: nothing the test cuts or holds touches it`));
+    const became = new Map();
+    await context.exposeFunction('tellRoute', (id, what, url) => {
+      became.set(id, [...(became.get(id) ?? []), `${route.now()} ${what}`]);
+      if (what === 'open' && !route.came.has(id)) goesPast(url);
+    });
+    if (gated) await context.addInitScript(gate, route.port);
     // A disk that is full, when the test says so.
     await context.addInitScript(() => {
       const put = IDBObjectStore.prototype.put;
@@ -113,9 +125,13 @@ const commands = {
       };
     });
     await context.exposeFunction('wall', (side) => route.set(`hold-${side}`));
-    const person = { context, route, tabs: new Map(), asked: [], errors: [] };
+    const person = { context, route, past: past.promise, became, tabs: new Map(), asked: [], errors: [] };
     context.on('request', (r) => person.asked.push(`${r.method()} ${r.url()}`));
-    context.on('page', (p) => p.on('websocket', (w) => person.asked.push(`WS ${w.url()}`)));
+    context.on('page', (p) => p.on('websocket', (w) => {
+      const to = route.meant(w.url());
+      person.asked.push(`WS ${to?.url ?? w.url()}`);
+      if (!to) goesPast(w.url());
+    }));
     people.set(who, person);
     await open(person, 'first', url);
   },
@@ -185,7 +201,20 @@ const commands = {
   upload: (c) => tab(c).locator(c.at).setInputFiles({ name: 'code.bmp', mimeType: 'image/bmp', buffer: Buffer.from(c.hex, 'hex') }),
   asked: ({ who }) => people.get(who).asked,
   errors: ({ who }) => people.get(who).errors,
+  /** What a failed test says. */
+  about: async (c) => {
+    const { asked, errors, route, became } = people.get(c.who);
+    const sockets = asked.filter((a) => a.startsWith('WS '));
+    return { errors, sockets, route: route.saw(), page: Object.fromEntries(became), text: await tab(c).locator('body').innerText().catch(String) };
+  },
   shot: (c) => tab(c).screenshot({ path: c.to, fullPage: c.whole ?? false }).then(() => null),
+};
+
+/** A WebSocket that went past the route breaks what is done now and all after it, but not what is said about it. */
+const run = (command, rest) => {
+  const done = commands[command](rest);
+  const past = people.get(rest.who)?.past;
+  return past && !['about', 'shot'].includes(command) ? Promise.race([past, done]) : done;
 };
 
 const say = (value) => process.stdout.write(`${JSON.stringify(value)}\n`);
@@ -194,7 +223,7 @@ for await (const line of createInterface({ input: process.stdin })) {
   if (line === '"end"') break;
   const { command, ...rest } = JSON.parse(line);
   try {
-    say({ ok: (await commands[command](rest)) ?? null });
+    say({ ok: (await run(command, rest)) ?? null });
   } catch (e) {
     say({ error: String(e.message ?? e) });
   }

@@ -46,10 +46,9 @@ static TURNS: LazyLock<Turns> = LazyLock::new(|| {
     Turns::new((cores / 2).clamp(2, 16))
 });
 
-/// How long a page may take to see that its connection went. No browser has to tell it, and by its
-/// logs WebKit on GitHub's Mac does not: then blindrelay's own check finds out (`HEARTBEAT_MS` and
-/// `CHECK_MS` in its client), which goes out every 15 seconds and waits 10 for its answer. The rest
-/// is for a slow computer.
+/// How long a page may take to see that its connection went. A way that is `silent` tells nobody: then
+/// blindrelay's own check finds out (`HEARTBEAT_MS` and `CHECK_MS` in its client), which goes out every
+/// 15 seconds and waits 10 for its answer. The rest is for a slow computer.
 const UNSEEN: Duration = Duration::from_secs(15 + 10 + 20);
 
 /// A browser. Each person in it has a storage and a network of their own.
@@ -144,15 +143,16 @@ impl Person {
             }
             let shot = self.shot("failed", true);
             let engine = self.browser.engine.name();
-            let bar = self.try_tell("text", json!({ "at": "body" })).unwrap_or_default();
-            let errors = self.try_tell("errors", json!({})).unwrap_or_default();
-            let asked = self.try_tell("asked", json!({})).unwrap_or_default();
-            let asked = asked.as_array().into_iter().flatten().filter_map(Value::as_str);
-            let lines: Vec<&str> = asked.filter(|a| a.starts_with("WS ")).collect();
+            let about = self.try_tell("about", json!({})).unwrap_or_else(|e| json!({ "text": e }));
             panic!(
-                "{engine} {} {command} {with}: {e}\nerrors: {errors}\nconnections: {lines:?}\n{}\non the page: {bar}",
+                "{engine} {} {command} {with}: {e}\nerrors: {}\nconnections: {}\nthe route saw: {}\nthe page heard: {}\n{}\non the page: {}",
                 self.who,
-                shot.display()
+                about["errors"],
+                about["sockets"],
+                about["route"],
+                about["page"],
+                shot.display(),
+                about["text"]
             )
         })
     }
