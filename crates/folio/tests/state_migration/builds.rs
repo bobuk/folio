@@ -2,9 +2,7 @@
 //! agent changed, the tasks, and the lock of who sends them. They move with the other files.
 //! What an older window writes there again after the move is joined by its kind or kept apart.
 
-use std::fs::{File, Metadata};
-use std::os::fd::BorrowedFd;
-use std::os::unix::fs::MetadataExt;
+use std::fs::File;
 
 use folio::host::store::Service;
 use folio::host::tasks::journal::Journal;
@@ -149,31 +147,13 @@ fn nobody_sends_beside_an_old_window_that_does() {
     assert!(journal.sender().unwrap().is_some());
 }
 
-/// Copies of the descriptors this process has of `path`, as a child has them from its start until
-/// its program runs: they share the lock.
-fn copies(path: &Path) -> Vec<File> {
-    let id = |m: Metadata| (m.dev(), m.ino());
-    let file = id(std::fs::metadata(path).unwrap());
-    let all = std::fs::read_dir("/dev/fd").unwrap().flatten();
-    // On macOS the names there have the inode of the file and a device of their own.
-    all.filter(|e| std::fs::metadata(e.path()).is_ok_and(|m| m.ino() == file.1))
-        .map(|e| {
-            let fd = e.file_name().to_str().unwrap().parse().unwrap();
-            // SAFETY: only the sender of this test has the file open, and it lives longer than this.
-            let of_the_sender = unsafe { BorrowedFd::borrow_raw(fd) };
-            File::from(of_the_sender.try_clone_to_owned().unwrap())
-        })
-        .filter(|f| id(f.metadata().unwrap()) == file)
-        .collect()
-}
-
 #[test]
 fn the_right_to_send_ends_with_the_sender_and_not_with_a_copy_of_its_locks() {
     let w = world();
     let journal = Journal::of(&w.doc);
     let sender = journal.sender().unwrap().expect("nobody sends");
-    let locks = [Paths::own(&w.doc), Paths::adjacent(&w.doc)].map(|p| copies(&p.sending()));
-    assert_eq!(locks.each_ref().map(Vec::len), [1, 1], "one descriptor of each lock");
+    let locks = sender.copies().unwrap();
+    assert_eq!(locks.len(), 2, "folio's own lock and the one of an older folio");
     assert!(journal.sender().unwrap().is_none(), "two send at once");
     drop(sender);
     let next = journal.sender().unwrap().expect("a copy keeps the right to send");

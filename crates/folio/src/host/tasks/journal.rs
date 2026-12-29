@@ -29,6 +29,14 @@ pub struct Journal {
 /// The right to send: dropped, or with the process gone, somebody else may.
 pub struct Sender(Vec<File>);
 
+impl Sender {
+    /// Only for tests: copies of the descriptors of its locks, as a child has them from its start
+    /// until its program runs. They share the locks.
+    pub fn copies(&self) -> io::Result<Vec<File>> {
+        self.0.iter().map(File::try_clone).collect()
+    }
+}
+
 impl Drop for Sender {
     /// Closing the files is not enough: a child that another thread starts now has copies of the
     /// descriptors until its program runs, and they would hold the locks.
