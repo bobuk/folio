@@ -270,6 +270,13 @@ fn a_cancelled_choice_changes_nothing() {
     let (was, ops) = (h.document(), h.applied().len());
     w.press(&format!("reattach-{t}"));
     assert!(w.has(&format!("reattach-hint-{t}")));
+    // The words are for the thread: the right button offers no comment on them.
+    w.drag_words("md-after", "Backups", 0);
+    let at = w.middle("md-after", "Backups", 0);
+    assert_eq!(w.menu_at(at), [text_of("copy")]);
+    w.rt.resolve_popup(None).unwrap();
+    w.press("reattach-cancel");
+    w.press(&format!("reattach-{t}"));
     w.press(&format!("reattach-stop-{t}"));
     assert!(w.has(&format!("reattach-{t}")));
     // A selection asks a question again.

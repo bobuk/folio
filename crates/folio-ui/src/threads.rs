@@ -6,12 +6,12 @@ use folio_core::{
     Author, Kind, Message, MessageId, PartKind, Resolution, Suggestion, SuggestionStatus, Thread, ThreadId,
 };
 use rune::{El, Key, Span, col, row};
-use rune_kit::{Button, ButtonVariant, ControlSize, Markdown, MarkdownStyle};
+use rune_kit::{Button, ButtonVariant, ControlSize, MarkdownStyle};
 
 use crate::instructions;
 use crate::look::{Look, field};
 use crate::navigation::place;
-use crate::say::text;
+use crate::say::{markdown, text};
 use crate::search::{self, Field};
 use crate::status::{self, Live};
 use crate::suggest::{self, Gate, Piece};
@@ -156,7 +156,7 @@ pub fn message(key: String, who: &str, words: &str, marks: search::Marks, look: 
         .body_font(look.page.text.small)
         .text(k.c.text_base);
     let (words, name) = drawn(who, words);
-    let md = Markdown::new(words).selectable(true).style(style).highlights(marks);
+    let md = markdown(words).style(style).highlights(marks);
     // Its words are in the one selection of its thread.
     let md = crate::links::wire(md, look.accent)
         .build(k)

@@ -39,7 +39,8 @@ struct Item {
     /// Only of an instruction: a record with no kind is a question, as before the kinds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     kind: Option<MessageKind>,
-    /// The words it is about, where the place does not say them all.
+    /// The words it is about, where the place does not say them all. Those of a question tell it
+    /// from another one at the same place.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     selected: Option<Selected>,
 }
@@ -56,7 +57,8 @@ enum At {
 
 impl From<&Place> for At {
     fn from(p: &Place) -> At {
-        match p.clone() {
+        match p.first().clone() {
+            Place::AskWide { first, .. } => At::from(&*first),
             Place::Ask(a) => At::Ask(a),
             Place::AskPart { block, words } => At::AskPart { block, words },
             Place::Reply(t) => At::Reply(t),
@@ -88,15 +90,22 @@ impl From<&Unfinished> for Item {
             source: u.source.clone(),
             start: u.start.clone(),
             kind: (u.kind != MessageKind::Question).then_some(u.kind),
-            selected: None,
+            selected: u.place.selected().cloned(),
         }
+    }
+}
+
+impl Item {
+    /// The place in the window's words: a question has all its words in it.
+    fn at(&self) -> Place {
+        Place::from(self.place.clone()).with(self.selected.clone())
     }
 }
 
 impl From<Item> for Unfinished {
     fn from(i: Item) -> Unfinished {
         Unfinished {
-            place: i.place.into(),
+            place: i.at(),
             text: i.text,
             base: i.base,
             name: i.name,
@@ -135,7 +144,7 @@ impl Shelf {
     /// The words selected for the kept input, by its place.
     pub fn selections(&self) -> Result<Vec<(Place, Selected)>> {
         let all = self.items()?.into_iter();
-        Ok(all.filter_map(|i| Some((i.place.into(), i.selected?))).collect())
+        Ok(all.filter_map(|i| Some((i.at(), i.selected?))).collect())
     }
 
     fn items(&self) -> Result<Vec<Item>> {
@@ -162,23 +171,22 @@ impl Shelf {
         Ok(notes.items)
     }
 
-    /// Keeps `item` in place of the one at the same place; its selected words stay.
+    /// Keeps `item` in place of the one at the same place; the words selected for a reply stay.
     pub fn keep(&self, item: &Unfinished) -> Result<()> {
-        let mut item = Item::from(item);
-        self.change(|all| match all.iter_mut().find(|i| i.place == item.place) {
+        let mut new = Item::from(item);
+        self.change(|all| match all.iter_mut().find(|i| i.at() == item.place) {
             Some(old) => {
-                item.selected = old.selected.take();
-                *old = item;
+                new.selected = old.selected.take();
+                *old = new;
             }
-            None => all.push(item),
+            None => all.push(new),
         })
     }
 
     /// Keeps the words selected for the input of one place.
     pub fn select(&self, place: &Place, selected: Option<&Selected>) -> Result<()> {
-        let place = At::from(place);
         self.change(|all| {
-            if let Some(i) = all.iter_mut().find(|i| i.place == place) {
+            if let Some(i) = all.iter_mut().find(|i| i.at() == *place) {
                 i.selected = selected.cloned();
             }
         })
@@ -186,8 +194,7 @@ impl Shelf {
 
     /// Takes away the input of one place.
     pub fn discard(&self, place: &Place) -> Result<()> {
-        let place = At::from(place);
-        self.change(|all| all.retain(|i| i.place != place))
+        self.change(|all| all.retain(|i| i.at() != *place))
     }
 
     fn change(&self, f: impl FnOnce(&mut Vec<Item>)) -> Result<()> {

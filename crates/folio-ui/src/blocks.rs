@@ -8,14 +8,14 @@ use std::ops::Range;
 
 use folio_core::{Author, Block, Content, Resolution, Thread, byte_range};
 use rune::{Color, El, Tx, col, el, row};
-use rune_kit::{Badge, BadgeVariant, Button, ButtonVariant, ControlSize, Markdown, MarkdownStyle};
+use rune_kit::{Badge, BadgeVariant, Button, ButtonVariant, ControlSize, MarkdownStyle};
 
 use crate::edit::{self, Writes};
 use crate::look::Look;
 use crate::media::{self, Spot, Words};
 use crate::navigation::place;
 use crate::pieces::Piece;
-use crate::say::text;
+use crate::say::{markdown, text};
 use crate::search::{self, Field};
 use crate::signs::Sign;
 use crate::win::Window;
@@ -184,7 +184,7 @@ fn words(s: &Window, b: &Block, t: &str, color: Color, look: Look) -> El {
             hit: hit.as_ref().and_then(inside),
             color,
         };
-        let md = Markdown::new(src.to_owned()).selectable(true).style(style);
+        let md = markdown(src).style(style);
         let md = media::draw(s, md, words, look, |md| {
             crate::links::wire(md, look.accent)
                 .build(look.k)

@@ -7,10 +7,10 @@
 
 use folio_core::{ContentVersion, Error, Kind};
 use rune::{El, Key, TextEdit, Tx, col, row};
-use rune_kit::{Button, ButtonVariant, Markdown, MarkdownStyle};
+use rune_kit::{Button, ButtonVariant, MarkdownStyle};
 
 use crate::look::{Look, field, main_button};
-use crate::say::text;
+use crate::say::{markdown, text};
 use crate::texts;
 use crate::unfinished::{self, Place};
 use crate::win::Window;
@@ -177,7 +177,7 @@ pub fn editor(s: &Window, e: &Editor, now: Option<String>, look: Look) -> El {
                 .suggestion
                 .on(col().key(format!("{what}-now")).w_full().gap(space.lines))
                 .child(text(look.tr("edit_now")).font(ty.note_strong).color(look.holds))
-                .child(Markdown::new(now).style(style).build(k).w_full()),
+                .child(markdown(now).style(style).build(k).w_full()),
         );
     }
     c = c.child(

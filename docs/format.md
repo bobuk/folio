@@ -346,6 +346,7 @@ the window reads it; no command prints it. It goes from the file when it is sent
 | `items[].base` | the version of the block when the field opened |
 | `items[].name`, `source`, `start` | the block's heading, what the place said then, and the words the field opened with |
 | `items[].kind` | `instruction` when a question or a reply is one; not there for any other input |
+| `items[].selected` | all the words selected for a question or a reply, when the place does not say them (`text`, `blocks` and `of`, as on the id line). Two questions with one `place` and other `selected` are two inputs |
 
 `tasks.json` has what the person did with the tasks of the finished document. The window
 writes it; `folio tasks` reads it. The document has no word of it.

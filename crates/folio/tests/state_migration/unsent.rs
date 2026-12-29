@@ -4,6 +4,7 @@
 use std::path::PathBuf;
 
 use folio::host::store::Service;
+use folio_core::Anchor;
 use serde_json::{Value, json};
 
 use super::*;
@@ -171,6 +172,31 @@ fn a_first_move_onto_words_that_are_there_already_keeps_both() {
         said(kept[0].join("unfinished.json")),
         pairs(&[("goal", "  not yet…\n")])
     );
+}
+
+/// Two questions that hold to one block are two inputs: one on all of it, one on its heading.
+#[test]
+fn questions_at_one_place_on_other_words_are_both_kept() {
+    let ask = |text: &str, selected: Option<&str>| {
+        let mut i = item("goal", text);
+        i["place"] = json!({ "ask": Anchor::whole("goal") });
+        if let Some(words) = selected {
+            i["selected"] = json!({ "text": words, "blocks": ["goal"] });
+        }
+        i
+    };
+    let file = |i: Value| json!({ "folio_unfinished": 1, "items": [i] }).to_string();
+    let w = world();
+    settle(&w.doc, LATER);
+    std::fs::write(in_use(&w), file(ask("on all", None))).unwrap();
+    wrote_again(&w, &file(ask("on the heading", Some("Goal"))));
+    settle(&w.doc, LATER + 200);
+    let all: Value = serde_json::from_slice(&std::fs::read(in_use(&w)).unwrap()).unwrap();
+    assert_eq!(
+        all["items"],
+        json!([ask("on all", None), ask("on the heading", Some("Goal"))])
+    );
+    assert_eq!(Record::read(&w.doc).divergent, Vec::<String>::new());
 }
 
 /// Cut, or of a newer folio: nobody but its writer knows what is in it.

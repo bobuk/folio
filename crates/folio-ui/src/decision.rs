@@ -5,7 +5,7 @@
 
 use folio_core::{Block, ContentVersion, Decision, Kind, PartKind, byte_range};
 use rune::{El, TextSelection, Tx, col, el, row};
-use rune_kit::{Button, ButtonVariant, ControlSize, Markdown, MarkdownStyle};
+use rune_kit::{Button, ButtonVariant, ControlSize, MarkdownStyle};
 
 use crate::beside;
 use crate::edit::{self, Writes};
@@ -14,7 +14,7 @@ use crate::media::{self, Spot, Words};
 use crate::navigation::place;
 use crate::pick::{CHECK, check, row_box, standing};
 use crate::picked::Drawn;
-use crate::say::{label, text};
+use crate::say::{label, markdown, text};
 use crate::search::{self, Field, nth};
 use crate::signs::{Sign, Signs};
 use crate::win::Window;
@@ -234,11 +234,7 @@ fn part(s: &Window, b: &Block, dec: &Decision, kind: PartKind, option: Option<us
     let style = MarkdownStyle::from_kit(look.k)
         .body_font(look.page.text.body)
         .text(look.k.c.text_base);
-    let md = Markdown::new(src.to_owned())
-        .selectable(true)
-        .scroll_wide(true)
-        .wrap_anywhere(true)
-        .style(style);
+    let md = markdown(src).scroll_wide(true).wrap_anywhere(true).style(style);
     let field = field(&at, dec);
     let words = Words {
         spot: Spot::Part(at.clone()),

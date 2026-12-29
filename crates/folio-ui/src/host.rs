@@ -272,12 +272,12 @@ pub trait Host: 'static {
         let _ = item;
         Ok(())
     }
-    /// The words selected for the kept input of each place, where its [`Place`] does not say them
-    /// all. Only of a host that keeps input.
+    /// The words selected for each kept reply. Those of a question are in its place
+    /// ([`Place::AskWide`]), also when the host says them here. Only of a host that keeps input.
     fn unfinished_selections(&self) -> Vec<(Place, Selected)> {
         Vec::new()
     }
-    /// Keeps the words selected for the input of `place`, which [`Host::keep_unfinished`] took
+    /// Keeps the words selected for the reply of `place`, which [`Host::keep_unfinished`] took
     /// before; `None`: it has none now. They go away with the input.
     fn keep_selection(&self, place: &Place, selected: Option<&Selected>) -> Result<(), String> {
         let _ = (place, selected);

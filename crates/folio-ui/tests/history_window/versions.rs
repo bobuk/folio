@@ -222,7 +222,22 @@ fn what_is_missing_or_could_not_be_saved_is_said() {
     h.set_history("goal", all);
     let mut w = opened(&h);
     w.press("history-goal");
-    assert!(w.has("version-lost-2") && w.disabled("version-2"));
+    // A version without its words opens nothing, and what it says can be selected.
+    w.press("version-2");
+    assert!(w.has("version-lost-2") && !w.has("version-view"));
+    let lost = text_of("version_lost");
+    w.drag_words("version-lost-2", lost, 0);
+    assert_eq!(w.rt.selected_text().as_deref(), Some(lost));
+    let at = w.middle("version-lost-2", lost, 0);
+    assert_eq!(w.menu_at(at), [text_of("copy")]);
+    w.rt.resolve_popup(None).unwrap();
+    w.rt.update(|_, tx| tx.clear_text_selection());
+    w.double_click_at(at);
+    let word = w.rt.selected_text().unwrap_or_default();
+    assert!(
+        !word.is_empty() && lost.contains(&word),
+        "a double click selected «{word}»"
+    );
     assert!(w.has("history-dropped"));
     assert!(w.words("history-damaged").contains('2'));
     assert!(w.words("history-trouble").contains("the disk is full"));

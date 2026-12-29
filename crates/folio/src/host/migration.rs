@@ -250,7 +250,15 @@ fn join(used: &[u8], other: &[u8]) -> (Vec<u8>, bool) {
     if all != beside {
         return apart;
     }
-    let at = |i: &Value| had.iter().find(|h| h.get("place") == i.get("place"));
+    // Two questions may hold to one place: the words selected for them tell them apart.
+    let place = |i: &Value| {
+        let (at, words) = (i.get("place").cloned(), i.get("selected").cloned());
+        let asks = at
+            .as_ref()
+            .is_some_and(|p| ["ask", "ask_part"].iter().any(|k| p.get(k).is_some()));
+        (at, words.filter(|_| asks))
+    };
+    let at = |i: &Value| had.iter().find(|h| place(h) == place(i));
     let left_out = more.iter().any(|i| at(i).is_some_and(|h| h != i));
     let new: Vec<Value> = more.iter().filter(|i| at(i).is_none()).cloned().collect();
     if new.is_empty() {

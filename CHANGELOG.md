@@ -4,6 +4,14 @@
 
 - The page for a phone: a document opens by itself after its code also when the first connection gets no answer. It was
   only in the list then.
+- The words of a block as it is now beside its open editor, and of the tasks after Done, can be selected. They could not.
+- Options in a comparison and versions with no saved text have the menu of the right button on selected words.
+- On macOS the menu of the right button is about the word it selects: «Comment» is there when a comment can be written,
+  and only then.
+- Unsent comments that belong to one place (a heading, the whole block, words of several blocks) are kept apart. A new one
+  opened with the words of another, and took its place.
+- folio-ui: `Place::AskWide`, a question with all its selected words, given to `Host::keep_unfinished`;
+  `Host::keep_selection` is only called for a reply now.
 - The page for a phone: a comment on words of several blocks shows them once. The words of its first block were there
   twice.
 

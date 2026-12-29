@@ -12,13 +12,13 @@ use crate::say::text;
 use crate::win::Window;
 
 /// What it is, in the person's words: «Вопрос к «…»», «Правка», …
-fn what(s: &Window, i: &Unfinished, look: Look) -> String {
+fn what(i: &Unfinished, look: Look) -> String {
     let order = i.kind == MessageKind::Instruction;
     let key = |question, instruction| if order { instruction } else { question };
     match &i.place {
-        Place::Ask(_) | Place::AskPart { .. } if s.kept.selected(&i.place).is_some() => {
-            let words = s.kept.selected(&i.place).map(|w| w.text.replace('\n', " "));
-            look.tf(key("kept_ask", "kept_order"), &[("quote", &words.unwrap_or_default())])
+        Place::AskWide { selected, .. } => {
+            let words = selected.text.replace('\n', " ");
+            look.tf(key("kept_ask", "kept_order"), &[("quote", &words)])
         }
         Place::Ask(a) if a.is_whole_block() => look.tr(key("kept_ask_block", "kept_order_block")),
         Place::Ask(a) => look.tf(key("kept_ask", "kept_order"), &[("quote", &a.quote)]),
@@ -62,16 +62,12 @@ pub fn on_block(s: &Window, b: &Block, look: Look) -> Vec<El> {
             .flatten()
             .any(|r| r.place == *p)
     };
-    let mine = |i: &&Unfinished| match &i.place {
-        Place::Ask(a) => a.block == b.id,
-        Place::Own(id) | Place::Edit(id) | Place::AskPart { block: id, .. } => *id == b.id,
-        Place::Reply(_) => false,
-    };
+    let mine = |i: &&Unfinished| i.place.block() == Some(b.id.as_str());
     let closed = s.kept.items.iter().filter(mine);
     let closed = closed.filter(|i| !open(&i.place) && s.has_place(&i.place));
     let one = |(n, i): (usize, &Unfinished)| {
         let place = i.place.clone();
-        let words = format!("{}: {}", what(s, i, look), typed(i, look).replace('\n', " "));
+        let words = format!("{}: {}", what(i, look), typed(i, look).replace('\n', " "));
         row()
             .key(format!("kept-{}-{n}", b.id))
             .selection_group(true)
@@ -154,7 +150,7 @@ pub fn lost(s: &Window, look: Look) -> Option<El> {
                 .w_full()
                 .gap(space.lines)
                 .child(
-                    text(format!("{} · {}", i.name, what(s, i, look)))
+                    text(format!("{} · {}", i.name, what(i, look)))
                         .font(ty.note_strong)
                         .color(k.c.text_strong)
                         .wrap(),

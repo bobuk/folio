@@ -663,9 +663,12 @@ and Linux; `docs/commands.md` has the commands, the call protocol, the limits of
   nothing; when the text changed after the selection, the thread stays and they select again.
 - **Everything that is read can be selected**: the title, the blocks, options and answers, tables, code, words of images,
   messages, suggestions, the history and the comparison, errors, the state of the agent. Names of buttons cannot.
-  `say.rs` draws every word; `tests/readable.rs` fails on a text with no selection that is not in its list with a reason.
+  `say.rs` draws every word, also the Markdown; `tests/readable.rs` drags over each with the pointer and fails on a text
+  with no selection that is not in its list with a reason. Nothing to read stands in a disabled element: the right
+  button has no menu of ours there.
   ⌘C copies in the order of reading, over blocks too. A thread, a history and a comparison have a selection of their own.
-- Select words → a bar under them with «Прокомментировать» and «Копировать»; the right button gives the same two. The bar
+- Select words → a bar under them with «Прокомментировать» and «Копировать»; the right button gives the same two, about
+  the words under it (on macOS it selects them first); with no comment possible there it gives only the copy. The bar
   takes neither the selection nor the focus. The first typed letter, Tab or «Прокомментировать» opens the composer at the
   words, with the quote; ⌘Enter sends, and the quote stays painted. A click elsewhere or Esc closes one nobody typed in;
   typed words stay when other words are selected.
@@ -844,7 +847,8 @@ and Linux; `docs/commands.md` has the commands, the call protocol, the limits of
   shows its new ones; a second save writes over them.
 - **What was typed and not sent stays**, where the host keeps it (the file host does): a question, a reply,
   an own answer, an edit of a block. One place keeps one input: the quote of a question, a thread, a
-  decision, a block.
+  decision, a block. Questions on other selected words that hold to one place (its heading, «Спросить», a
+  selection over two blocks) are apart: `Place::AskWide` has the place and all the words.
   - The window hands it to the host in the frame of each edit, as typed: spaces, empty lines, also words
     that were all taken out. With it go the block's version, and what the place said (its words, the
     question with its options, or the thread) when the field opened.

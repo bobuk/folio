@@ -279,13 +279,13 @@ pub(crate) fn parts(c: &Comparison, block: &str, look: Look) -> Vec<El> {
     c.parts.iter().map(one).collect()
 }
 
-/// An option as it was and as it is: a row nobody can choose.
+/// An option as it was and as it is: words, and no control. It is not disabled: Rune asks
+/// for no menu of the selected words inside a disabled element.
 fn option(o: &OptionPair, i: usize, block: &str, look: Look) -> El {
     let space = &look.page.space;
     let mut c = shade(o.piece, col(), look)
         .key(format!("compare-opt-{i}-{block}"))
-        .role("radio")
-        .disabled(true)
+        .role("group")
         .label(o.label.line.clone())
         .w_full()
         .gap(space.tight)

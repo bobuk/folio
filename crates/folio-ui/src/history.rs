@@ -296,7 +296,8 @@ fn version(s: &Window, h: &Open, v: &Version, look: Look) -> El {
         control(line.on_press(move |s: &mut Window| s.choose_version(id)), look)
     } else {
         let lost = text(look.tr("version_lost")).font(ty.note).color(look.holds).wrap();
-        line.disabled(true).child(lost.key(format!("version-lost-{id}")))
+        // Only words, and not disabled: a disabled row has no menu for the selected ones.
+        line.child(lost.key(format!("version-lost-{id}")))
     };
     let mut c = col().w_full().gap(space.tight).child(line.key(format!("version-{id}")));
     if let Cause::Accepted { thread, .. } = &v.cause {

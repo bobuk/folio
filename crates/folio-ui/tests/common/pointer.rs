@@ -56,6 +56,25 @@ impl Win {
         self.settle();
     }
 
+    /// Presses the right button there; the titles of the menu that opens.
+    pub fn menu_at(&mut self, (x, y): (f32, f32)) -> Vec<String> {
+        self.rt.pointer_move(x, y);
+        self.rt.secondary_down(x, y);
+        self.rt.secondary_up(x, y);
+        self.menu_titles()
+    }
+
+    /// The titles of the open menu.
+    pub fn menu_titles(&self) -> Vec<String> {
+        let menu = self.rt.popup_menu();
+        let entries = menu.iter().flat_map(|m| m.entries.iter());
+        let title = |e: &rune::PopupEntry| match e {
+            rune::PopupEntry::Item(i) => Some(i.title.clone()),
+            _ => None,
+        };
+        entries.filter_map(title).collect()
+    }
+
     pub fn double_click_at(&mut self, (x, y): (f32, f32)) {
         self.settle();
         self.rt.pointer_move(x, y);

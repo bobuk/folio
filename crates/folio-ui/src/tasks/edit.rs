@@ -5,12 +5,12 @@
 use folio_core::tasks::{Edit, EditError, Preview, RelatedInstruction, Task, TaskId, TaskState, TaskView};
 use folio_core::{ContentVersion, InstructionState};
 use rune::{El, Key, KeyEvent, TextEdit, Tx, col, row};
-use rune_kit::{Button, ButtonVariant, Markdown, MarkdownStyle};
+use rune_kit::{Button, ButtonVariant, MarkdownStyle};
 
 use super::{Tasks, line, name, names, problem_words, state_words, title};
 use crate::call::small;
 use crate::look::{Look, field, main_button};
-use crate::say::text;
+use crate::say::{markdown, text};
 use crate::win::Window;
 
 /// The title and the words of a task being written.
@@ -221,7 +221,7 @@ fn words(src: &str, look: Look) -> El {
     let style = MarkdownStyle::from_kit(look.k)
         .body_font(look.page.text.body)
         .text(look.k.c.text_base);
-    Markdown::new(src.to_owned()).style(style).build(look.k).w_full()
+    markdown(src).style(style).build(look.k).w_full()
 }
 
 fn instruction(i: &RelatedInstruction, look: Look) -> El {

@@ -2,6 +2,7 @@
 
 use folio_core::{Kind, MessageId, Op};
 use folio_ui::Host;
+use rstest::rstest;
 use rune::Key;
 
 use crate::common::*;
@@ -64,4 +65,37 @@ fn words_of_a_closed_thread_become_a_new_question_on_its_block() {
     let words = t.messages[0].selected.clone().expect("the words");
     assert_eq!(words.text, "с любым агентом");
     assert_eq!(words.of, Some(MessageId::new(tid(1), 2)));
+}
+
+/// Short words of each text a message is drawn in: its paragraphs, items, cells and code, and what
+/// stands after an image or a formula in one line.
+#[rstest]
+#[case::paragraphs("Коротко.\n\nДа, это так.", &["Коротко", "Да"])]
+#[case::a_quote("Коротко.\n\n> Нет", &["Нет"])]
+#[case::code("Коротко.\n\n```\ncode = cups\n```", &["cups"])]
+#[case::a_table("| Имя | Вес |\n|---|---|\n| чай | два |", &["Имя", "два"])]
+#[case::a_list_alone("- SQLite\n- Да", &["SQLite", "Да"])]
+#[case::one_item("- Да", &["Да"])]
+#[case::an_image_in_a_line("Вот ![A cup](images/none.png) Да", &["Вот", "Да"])]
+#[case::a_formula_in_a_line("Вот $$x^2$$ Да", &["Вот", "Да"])]
+fn short_words_at_the_start_of_any_text_of_a_message_are_commented(#[case] message: &str, #[case] words: &[&str]) {
+    let h = scenes::host();
+    let (thread, to, text) = (tid(1), None, message.into());
+    h.apply(Op::agent(Kind::Answer { thread, to, text })).unwrap();
+    let mut m = scenes::over(h, (980.0, 1400.0));
+    for words in words {
+        m.w.rt.update(|_, tx| tx.clear_text_selection());
+        m.frames(2);
+        m.w.drag_words("msg-t0001.3", words, 0);
+        // An item of a list is copied with its mark.
+        assert!(m.w.rt.selected_text().is_some_and(|t| t.ends_with(words)));
+        assert!(m.w.has("selection-comment"), "no comment on «{words}»");
+        let at = m.w.middle("msg-t0001.3", words, 0);
+        assert_eq!(m.w.menu_at(at), [text_of("comment"), text_of("copy")], "«{words}»");
+        m.w.rt.resolve_popup(Some("comment")).unwrap();
+        m.frames(3);
+        let quote = m.w.words("reply-quote-t0001");
+        assert_eq!(quote.trim(), format!("«{words}»"));
+        m.w.click("drop-quote-t0001");
+    }
 }

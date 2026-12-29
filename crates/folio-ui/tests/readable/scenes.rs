@@ -63,7 +63,7 @@ pub fn host() -> MemoryHost {
             text: "The cup is there.".into(),
         },
     }));
-    let version = |id: u64, by, cause, text| Version {
+    let version = |id: u64, by, cause, words| Version {
         id,
         at: 1_772_323_200 + id as i64 * 60,
         by,
@@ -73,11 +73,12 @@ pub fn host() -> MemoryHost {
             option: None,
             choice: Choice::Option("folio".into()),
         }],
-        words: said(text),
+        words,
     };
     let versions = vec![
-        version(2, Writer::Agent, Cause::Written, "Now words."),
-        version(1, Writer::Person, Cause::First, "Old words."),
+        version(2, Writer::Agent, Cause::Written, said("Now words.")),
+        version(1, Writer::Person, Cause::First, said("Old words.")),
+        version(0, Writer::Agent, Cause::First, None),
     ];
     h.set_history(
         "goal",
@@ -118,7 +119,8 @@ pub fn beside() -> MediaWin {
     over(host().with_threads_beside(), (1300.0, 4200.0))
 }
 
-/// What the agent changed since, with the reasons, open; and an error of the host.
+/// What the agent changed since, with the reasons, open: a text, a decision with its options and a
+/// block that is gone; and an error of the host.
 pub fn changed() -> MediaWin {
     let h = host();
     let change = BlockChange {
@@ -130,11 +132,51 @@ pub fn changed() -> MediaWin {
         after: None,
         reasons: vec![Reason::Text("The files were too many.".into())],
     };
-    h.set_changes(h.document(), vec![change]);
+    let decision = h.document().block("r1").cloned().unwrap();
+    let mut old = decision.clone();
+    if let Content::Decision(d) = &mut old.content {
+        d.question = "How to name it?".into();
+        d.options.truncate(1);
+        d.options[0].text = "A name of one word.".into();
+    }
+    let options = BlockChange {
+        block: "r1".into(),
+        before: Some(Passage::of(&old)),
+        now: Some(Passage::of(&decision)),
+        reasons: Vec::new(),
+        ..change.clone()
+    };
+    let gone = BlockChange {
+        block: "notes".into(),
+        kind: ChangeKind::Removed,
+        before: said("It was here before."),
+        now: None,
+        after: Some("store".into()),
+        ..options.clone()
+    };
+    h.set_changes(h.document(), vec![options, change, gone]);
     h.break_unfinished(Some("the disk is full"));
     let mut m = over(h, (980.0, 4200.0));
-    m.w.press("mark-store");
+    for block in ["r1", "store", "notes"] {
+        m.w.press(&format!("mark-{block}"));
+        m.rest();
+    }
+    m
+}
+
+/// The agent wrote the block while the person edits it: both versions stand beside the field.
+pub fn edited() -> MediaWin {
+    let h = host();
+    let mut m = over(h.clone(), (980.0, 4200.0));
+    m.w.double_press("md-goal");
+    let mut d = h.document();
+    d.blocks.iter_mut().find(|b| b.id == "goal").unwrap().content = Content::Text {
+        text: "The agent wrote **this** now.".into(),
+    };
+    h.set_document(d);
     m.rest();
+    m.w.settle();
+    assert!(m.w.has("edit-now"));
     m
 }
 

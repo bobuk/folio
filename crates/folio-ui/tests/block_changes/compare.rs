@@ -181,7 +181,7 @@ fn every_part_of_a_decision_is_compared_and_old_options_are_no_controls() {
         .iter()
         .filter(|e| e.key.as_deref().is_some_and(|k| k.starts_with("compare-opt-")))
         .collect();
-    assert!(old.len() >= 2 && old.iter().all(|e| e.disabled && !e.focusable));
+    assert!(old.len() >= 2 && old.iter().all(|e| e.role != "radio" && !e.focusable));
     let keys: Vec<String> = old.iter().filter_map(|e| e.key.clone()).collect();
     for key in keys {
         w.press(&key);
@@ -193,6 +193,38 @@ fn every_part_of_a_decision_is_compared_and_old_options_are_no_controls() {
     // After the time a second click could come in.
     w.settle();
     assert!(matches!(w.last_op().unwrap().kind, Kind::Pick { option: 0, .. }));
+}
+
+#[test]
+fn words_of_a_compared_option_are_selected_with_the_pointer() {
+    let of = |text| {
+        doc(vec![decision(
+            "d",
+            "Where?",
+            &[("files", text), ("base", "One file.")],
+            "",
+        )])
+    };
+    let (was, now) = (of("Plain text."), of("Plain Markdown."));
+    let mut w = opened_with(changes(&was, &now, "v1"), &now, (980.0, 1400.0));
+    tap(&mut w, "mark-d");
+    w.settle();
+    for (n, words) in [(0, "Markdown"), (1, "One file")] {
+        w.drag_words(&format!("compare-opt-{n}-d"), words, 0);
+        assert_eq!(w.rt.selected_text().as_deref(), Some(words));
+        assert!(w.has("selection-comment"), "no comment on «{words}»");
+        let at = w.middle(&format!("compare-opt-{n}-d"), words, 0);
+        assert_eq!(w.menu_at(at), [text_of("comment"), text_of("copy")]);
+        w.rt.resolve_popup(None).unwrap();
+        w.rt.update(|_, tx| tx.clear_text_selection());
+        w.double_click_at(at);
+        let word = w.rt.selected_text().unwrap_or_default();
+        assert!(
+            !word.is_empty() && words.contains(&word),
+            "a double click selected «{word}»"
+        );
+    }
+    assert_eq!(w.host.applied(), []);
 }
 
 #[test]

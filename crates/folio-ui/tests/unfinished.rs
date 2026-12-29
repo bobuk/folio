@@ -5,6 +5,8 @@
 #[path = "unfinished/changed.rs"]
 mod changed;
 mod common;
+#[path = "unfinished/wide.rs"]
+mod wide;
 
 use common::*;
 use folio_core::{

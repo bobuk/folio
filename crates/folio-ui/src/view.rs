@@ -3,13 +3,13 @@
 
 use folio_core::{Document, Readiness, Section};
 use rune::{Cx, El, ScrollSpec, Tx, col, el, row};
-use rune_kit::{Button, ButtonVariant, Markdown, MarkdownStyle};
+use rune_kit::{Button, ButtonVariant, MarkdownStyle};
 
 use crate::look::{Look, main_button};
 use crate::media::{self, Spot, Words};
 use crate::navigation::place;
 use crate::places::{self, section_key};
-use crate::say::text;
+use crate::say::{markdown, text};
 use crate::search::{self, Field};
 use crate::win::Window;
 use crate::{
@@ -105,8 +105,8 @@ pub fn root(s: &Window, cx: &mut Cx<Window>) -> El {
         .children(agent::line(s, look))
         .child(footer(s, look))
         .on_selection_change(selection::changed)
-        .selection_menu(selection::menu, |s: &mut Window, id, _, tx: &mut Tx| {
-            selection::picked(s, id, tx)
+        .selection_menu(selection::menu, |s: &mut Window, id, c, tx: &mut Tx| {
+            selection::picked_on(s, id, c, tx)
         });
     let mut layer: Vec<El> = match s.beside.moving {
         Some(_) => reattach::floating(s, look),
@@ -196,7 +196,7 @@ fn head(s: &Window, look: Look) -> El {
         let style = MarkdownStyle::from_kit(k)
             .body_font(look.page.text.body)
             .text(k.c.text_base);
-        let md = Markdown::new(d.preamble.clone()).selectable(true).style(style);
+        let md = markdown(&d.preamble).style(style);
         let words = Words {
             spot: Spot::Preamble,
             src: &d.preamble,

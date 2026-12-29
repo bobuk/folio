@@ -9,6 +9,7 @@ use std::process::Stdio;
 
 use common::window::Win;
 use common::{Sandbox, command, folio, sandbox};
+use folio::host::Paths;
 use folio::window::FileHost;
 use folio_ui::Host;
 use rune::Key;
@@ -168,4 +169,38 @@ fn an_unsent_comment_over_two_blocks_comes_back_with_all_its_words() {
         (&json!("Is one enough?"), &json!(ALL))
     );
     assert!(FileHost::new(&d.doc("plan.md")).unfinished_selections().is_empty());
+}
+
+/// Both hold to the block `goal`; the file has the words of each, and an older folio reads it.
+#[test]
+fn unsent_comments_at_one_place_stay_apart_in_the_file() {
+    let d = plan();
+    let mut w = over(&d);
+    w.select("block-goal", "Goal", "Goal");
+    w.press("selection-comment");
+    w.type_text("Whose?");
+    w.press("ask-goal");
+    w.type_text("All of it?");
+    drop(w);
+    let texts = |d: &Sandbox| {
+        let all = FileHost::new(&d.doc("plan.md")).unfinished().unwrap().unwrap();
+        let one = |i: folio_ui::Unfinished| (i.place.selected().map(|s| s.text.clone()), i.text);
+        all.into_iter().map(one).collect::<Vec<_>>()
+    };
+    let heading = (Some("Goal".to_owned()), "Whose?".to_owned());
+    assert_eq!(texts(&d), [heading.clone(), (None, "All of it?".to_owned())]);
+    let file = Paths::of(&d.doc("plan.md")).unfinished();
+    let file: Value = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
+    assert_eq!(file["folio_unfinished"], 1);
+    let (one, two) = (&file["items"][0], &file["items"][1]);
+    assert_eq!(one["place"], two["place"]);
+    assert_eq!(
+        (&one["selected"]["text"], &two["selected"]),
+        (&json!("Goal"), &Value::Null)
+    );
+
+    let mut w = over(&d);
+    w.press("ask-goal");
+    w.press("ask-drop");
+    assert_eq!(texts(&d), [heading]);
 }

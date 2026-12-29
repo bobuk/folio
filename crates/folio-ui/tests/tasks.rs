@@ -190,9 +190,11 @@ fn a_review_of_a_done_document_that_may_be_changed_shows_it_and_stays() {
 
 #[test]
 fn a_task_shows_its_whole_words_and_everything_that_goes_with_it() {
-    let (w, _) = finished();
+    let (mut w, _) = finished();
     let ids = w.ids();
     assert_eq!(ids.len(), 3);
+    w.drag_words(&format!("task-{}", ids[0]), "Make a table.", 0);
+    assert_eq!(w.rt.selected_text().as_deref(), Some("Make a table."));
     let words = w.words(&format!("task-{}", ids[0]));
     for part in [
         "1. Make a table",

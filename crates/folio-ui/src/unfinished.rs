@@ -32,6 +32,13 @@ pub enum Place {
         block: String,
         words: PartRange,
     },
+    /// A question on more words than one place says: `first` is the place it holds to, one of the
+    /// two above. Other words that hold to the same place are another question. Made by
+    /// [`Place::with`].
+    AskWide {
+        first: Box<Place>,
+        selected: Selected,
+    },
     Reply(ThreadId),
     /// An own answer to the decision with this block id.
     Own(String),
@@ -40,19 +47,47 @@ pub enum Place {
 }
 
 impl Place {
+    /// The place of a question on all of `selected`, which holds to this one. Only a question has
+    /// such words in its place; those of a reply may change while it is written.
+    pub fn with(self, selected: Option<Selected>) -> Place {
+        match (self, selected) {
+            (first @ (Place::Ask(_) | Place::AskPart { .. }), Some(selected)) => Place::AskWide {
+                first: Box::new(first),
+                selected,
+            },
+            (place, _) => place,
+        }
+    }
+
+    /// The one place it holds to.
+    pub fn first(&self) -> &Place {
+        match self {
+            Place::AskWide { first, .. } => first.first(),
+            place => place,
+        }
+    }
+
+    /// All the words of the question, when its first place does not say them.
+    pub fn selected(&self) -> Option<&Selected> {
+        match self {
+            Place::AskWide { selected, .. } => Some(selected),
+            _ => None,
+        }
+    }
+
     /// The block of a question, an own answer or an edit.
     pub(crate) fn block(&self) -> Option<&str> {
-        match self {
+        match self.first() {
             Place::Ask(a) => Some(&a.block),
             Place::AskPart { block, .. } | Place::Own(block) | Place::Edit(block) => Some(block),
-            Place::Reply(_) => None,
+            Place::Reply(_) | Place::AskWide { .. } => None,
         }
     }
 
     /// The question's block, its words and, in a decision, the part they are in, as they were
     /// when the field opened.
     fn question(&self) -> Option<(String, Anchor, Option<PartRange>)> {
-        match self {
+        match self.first() {
             Place::Ask(a) => Some((a.block.clone(), a.clone(), None)),
             Place::AskPart { block, words } => Some((block.clone(), words.picked(block)?, Some(words.clone()))),
             _ => None,
@@ -92,7 +127,7 @@ pub(crate) struct Kept {
     pub ask: Option<Unfinished>,
     pub field: Option<Unfinished>,
     replies: BTreeMap<ThreadId, Unfinished>,
-    /// All the words selected for the input of a place, when the place does not say them.
+    /// The words selected for the kept replies.
     selections: Vec<(Place, Selected)>,
     /// Changes the host did not take; they are tried again.
     unsaved: Vec<Place>,
@@ -136,7 +171,7 @@ impl Kept {
         open.as_ref().and_then(|r| self.find(&r.place))
     }
 
-    pub fn selected(&self, place: &Place) -> Option<&Selected> {
+    fn selected(&self, place: &Place) -> Option<&Selected> {
         self.selections.iter().find(|(p, _)| p == place).map(|(_, s)| s)
     }
 
@@ -161,7 +196,7 @@ impl Window {
     /// The record of a field that opens now on `place`, with the words `start` in it.
     fn record(&self, place: Place, start: &str) -> Option<Unfinished> {
         let d = &self.snap.document;
-        let (b, source) = match &place {
+        let (b, source) = match place.first() {
             Place::Ask(a) => d.block(&a.block).map(|b| (b, words_of(b)))?,
             Place::AskPart { block, words } => (d.block(block)?, words_of_part(words)),
             Place::Own(id) | Place::Edit(id) => d.block(id).map(|b| (b, words_of(b)))?,
@@ -169,6 +204,7 @@ impl Window {
                 let t = d.thread(t)?;
                 (d.block(t.block())?, words_of_thread(t))
             }
+            Place::AskWide { .. } => return None,
         };
         Some(Unfinished {
             place,
@@ -191,13 +227,14 @@ impl Window {
         let (block, anchor, _) = place.question()?;
         let b = self.snap.document.block(&block)?;
         let text = b.text();
-        let same = |i: &&Unfinished| match (&i.place, place) {
+        let here = |was: &Place| match (was.first(), place.first()) {
             (Place::Ask(a), Place::Ask(_)) => a.block == block && a.resolve(&text) == anchor.resolve(&text),
             (Place::AskPart { block: of, words: was }, Place::AskPart { words, .. }) => {
                 *of == block && matches!((was.find(b), words.find(b)), (Ok(x), Ok(y)) if x == y)
             }
             _ => false,
         };
+        let same = |i: &&Unfinished| i.place.selected() == place.selected() && here(&i.place);
         self.kept.items.iter().find(same).cloned()
     }
 
@@ -226,8 +263,7 @@ impl Window {
         self.composer = self
             .composer_at(&place, text, kind)
             .map(|c| Composer { mark, rect, ..c });
-        let selected = kept.as_ref().and_then(|k| self.kept.selected(&k.place));
-        self.about = selected.cloned();
+        self.about = place.selected().cloned();
         self.kept.ask = kept.filter(|_| self.kept.on);
     }
 
@@ -272,13 +308,13 @@ impl Window {
     /// answer in its field.
     pub(crate) fn resume(&mut self, place: &Place, tx: &mut Tx) {
         match place {
-            Place::Ask(_) | Place::AskPart { .. } => {
+            Place::Ask(_) | Place::AskPart { .. } | Place::AskWide { .. } => {
                 self.close_ask();
                 let Some(kept) = self.kept.find(place).cloned() else {
                     return;
                 };
                 self.composer = self.composer_at(place, &kept.text, kept.kind);
-                self.about = self.kept.selected(place).cloned();
+                self.about = place.selected().cloned();
                 self.kept.ask = Some(kept);
                 tx.focus("ask-field", false);
                 tx.scroll_into_view("ask-inline");
@@ -346,13 +382,11 @@ impl Window {
         any | self.keep_selections()
     }
 
-    /// Hands over the words selected for the open fields, where they are other ones now.
+    /// Hands over the words selected for the replies, where they are other ones now.
     fn keep_selections(&mut self) -> bool {
         let k = &self.kept;
-        let ask = k.ask.as_ref().map(|r| (&r.place, self.about.as_ref()));
         let replies = k.replies.iter().map(|(t, r)| (&r.place, self.reply_about.get(t)));
-        let open = ask.into_iter().chain(replies);
-        let new: Vec<(Place, Option<Selected>)> = open
+        let new: Vec<(Place, Option<Selected>)> = replies
             .filter(|(p, now)| k.find(p).is_some() && k.selected(p) != *now)
             .map(|(p, now)| (p.clone(), now.cloned()))
             .collect();
@@ -490,12 +524,13 @@ impl Window {
     pub(crate) fn has_place(&self, place: &Place) -> bool {
         let d = &self.snap.document;
         let decision = |id: &str| d.block(id).map(|b| b.content.decision().is_some());
-        match place {
+        match place.first() {
             Place::Ask(a) => decision(&a.block).is_some(),
             Place::AskPart { block, .. } => decision(block) == Some(true),
             Place::Edit(id) => decision(id) == Some(false),
             Place::Own(id) => decision(id) == Some(true),
             Place::Reply(t) => d.thread(t).is_some_and(|t| !t.closed() && d.block(t.block()).is_some()),
+            Place::AskWide { .. } => false,
         }
     }
 
@@ -503,7 +538,7 @@ impl Window {
     /// places, or the question is on a whole block that says something else now.
     pub(crate) fn moved_on(&self, rec: &Unfinished) -> bool {
         let block = |id: &str| self.snap.document.block(id);
-        match &rec.place {
+        match rec.place.first() {
             Place::Ask(a) => block(&a.block).is_some_and(|b| match a.resolve(&b.text()) {
                 Resolution::Resolved { .. } => false,
                 Resolution::WholeBlock => b.content_version() != rec.base,

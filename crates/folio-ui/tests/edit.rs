@@ -93,6 +93,10 @@ fn a_block_changed_meanwhile_keeps_the_typed_words_and_a_second_save_writes_over
     let e = w.rt.state.editor.as_ref().expect("the editor closed on a conflict");
     assert_eq!(e.edit.text, "Мой текст.");
     assert!(w.has("edit-now") && w.has("edit-error"), "the conflict does not show");
+    // The agent's words can be copied into the field, and commented.
+    w.drag_words("edit-now", "Текст агента", 0);
+    assert_eq!(w.rt.selected_text().as_deref(), Some("Текст агента"));
+    assert!(w.has("selection-copy") && w.has("selection-comment"));
     let agents = version(&w, "goal");
     w.press("edit-save");
     let want = Op::person(Kind::Edit {

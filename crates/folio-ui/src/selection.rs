@@ -4,15 +4,14 @@
 
 use folio_core::Selected;
 use rune::{
-    Align, El, Key, KeyEvent, PopupItem, PopupMenu, SelectionChange, SelectionMenuContext, Side, TextEdit, TextMark,
-    Tx, col, row,
+    Align, El, ElementInfo, Key, KeyEvent, PopupItem, PopupMenu, SelectionChange, SelectionMenuContext, Side, TextEdit,
+    TextMark, TextSelection, Tx, col, row,
 };
 use rune_kit::{Button, ButtonVariant, ControlSize};
 
 use crate::composer::close_untouched;
 use crate::look::{Look, main_button};
-use crate::quotation::{About, about};
-use crate::unfinished::Place;
+use crate::quotation::{About, about, beside_field};
 use crate::win::Window;
 use crate::{icons, panels, reattach, texts};
 
@@ -31,6 +30,26 @@ pub(crate) struct Selection {
     text: String,
     /// Where the first of them is drawn.
     path: String,
+}
+
+impl Selection {
+    fn of(s: &Window, sel: &TextSelection, els: &[ElementInfo]) -> Selection {
+        Selection {
+            about: about(s, sel, els),
+            mark: first_mark(sel),
+            text: sel.text().to_owned(),
+            path: sel.texts().first().map(|t| t.path().to_owned()).unwrap_or_default(),
+        }
+    }
+
+    fn is(&self, sel: &TextSelection) -> bool {
+        self.text == sel.text() && self.mark == first_mark(sel)
+    }
+}
+
+/// The first of the selected words, where they are.
+fn first_mark(sel: &TextSelection) -> Option<TextMark> {
+    sel.texts().iter().find(|t| t.is_selected()).map(|t| t.mark())
 }
 
 impl Window {
@@ -71,25 +90,22 @@ pub(crate) fn changed(s: &mut Window, c: &SelectionChange, tx: &mut Tx) {
     let sel = sel.clone();
     // The whole of the drawn texts says where in them the words are.
     tx.read_elements(move |s: &mut Window, els, _| {
-        let about = about(s, &sel, els);
+        let now = Selection::of(s, &sel, els);
         // The word a double click selects, when the click opened the block's editor.
         let edited = |b: &str| s.editor.as_ref().is_some_and(|e| e.block == b);
-        if matches!(&about, Some(About::Text(at, _)) if at.block().is_some_and(edited)) {
+        let of_edited = matches!(&now.about, Some(About::Text(at)) if at.block().is_some_and(edited));
+        if of_edited && !beside_field(&now.path) {
             return;
         }
         close_untouched(s);
-        s.selection = Some(Selection {
-            about,
-            mark: sel.texts().iter().find(|t| t.is_selected()).map(|t| t.mark()),
-            text: sel.text().to_owned(),
-            path: sel.texts().first().map(|t| t.path().to_owned()).unwrap_or_default(),
-        });
+        s.selection = Some(now);
         // A refused question waits for other words: it goes over to these, its card is their bar.
         if s.composer.as_ref().is_some_and(|c| c.refused.is_some())
-            && let Some(About::Text(place, more)) = s.selection.as_ref().and_then(|p| p.about.clone())
+            && let Some(About::Text(place)) = s.selection.as_ref().and_then(|p| p.about.clone())
         {
             let mark = s.selection.take().and_then(|p| p.mark);
-            s.ask_about(place, more, mark);
+            s.ask_at(place, mark, s.last_rect.get());
+            s.keep_typed();
         }
     });
 }
@@ -101,10 +117,16 @@ impl Window {
         matches!(about, Some(About::Text(..)))
     }
 
-    /// A comment on the selected words can be written now. A question with typed words gives its
-    /// place only where the host keeps them.
+    /// A comment on the selected words can be written now.
     fn commentable(&self) -> bool {
-        match self.selection.as_ref().and_then(|p| p.about.as_ref()) {
+        self.can_comment(self.selection.as_ref().and_then(|p| p.about.as_ref()))
+    }
+
+    /// A comment on words that are `about` this can be written now. A question with typed words
+    /// gives its place only where the host keeps them; while a thread looks for its new words, the
+    /// selection is for it.
+    fn can_comment(&self, about: Option<&About>) -> bool {
+        match about.filter(|_| self.beside.moving.is_none()) {
             Some(About::Text(..)) => !self.holds_words() || self.kept.on,
             Some(About::Thread(..)) => true,
             None => false,
@@ -122,11 +144,11 @@ impl Window {
         };
         let add = |e: &TextEdit| TextEdit::new(format!("{}{typed}", e.text));
         match about {
-            Some(About::Text(place, more)) => {
+            Some(About::Text(place)) => {
                 if self.holds_words() {
                     self.close_ask();
                 }
-                self.ask_about(place, more, mark);
+                self.ask_at(place, mark, self.last_rect.get());
                 if let Some(c) = self.composer.as_mut().filter(|_| !typed.is_empty()) {
                     c.edit = add(&c.edit);
                 }
@@ -148,12 +170,6 @@ impl Window {
         }
         self.keep_typed();
         true
-    }
-
-    fn ask_about(&mut self, place: Place, more: Option<Selected>, mark: Option<TextMark>) {
-        self.ask_at(place, mark, self.last_rect.get());
-        self.about = more;
-        self.keep_typed();
     }
 
     fn copy_selection(&mut self, tx: &mut Tx) {
@@ -238,20 +254,34 @@ pub(crate) fn menu(s: &Window, c: &SelectionMenuContext, menu: PopupMenu) -> Pop
     if c.link_url().is_some() {
         return menu;
     }
-    if c.selection().is_none() {
+    let Some(sel) = c.selection() else {
         return PopupMenu::new();
-    }
-    entries(s)
+    };
+    // On macOS the right button has selected its word just now, and [`changed`] comes after this.
+    entries(s, s.can_comment(about(s, sel, &[]).as_ref()))
 }
 
-fn entries(s: &Window) -> PopupMenu {
+fn entries(s: &Window, comment: bool) -> PopupMenu {
     let title = |key| texts::t(s.lang(), key);
     let mut out = PopupMenu::new();
-    // The right button may have selected its word just now: what it is about is not known yet.
-    if s.selection.is_none() || s.commentable() {
+    if comment {
         out = out.item(PopupItem::new(COMMENT, title("comment")));
     }
     out.item(PopupItem::new(COPY, title("copy")))
+}
+
+/// The person took `id` of [`menu`], which was about the words of `c`.
+pub(crate) fn picked_on(s: &mut Window, id: &str, c: &SelectionMenuContext, tx: &mut Tx) {
+    match c.selection() {
+        Some(sel) if id == COMMENT && !s.selection.as_ref().is_some_and(|p| p.is(sel)) => {
+            let sel = sel.clone();
+            tx.read_elements(move |s: &mut Window, els, tx| {
+                s.selection = Some(Selection::of(s, &sel, els));
+                s.comment("", tx);
+            });
+        }
+        _ => picked(s, id, tx),
+    }
 }
 
 pub(crate) fn picked(s: &mut Window, id: &str, tx: &mut Tx) {
@@ -274,7 +304,7 @@ pub(crate) fn link_menu(s: &Window, link: &crate::links::Link) -> PopupMenu {
         crate::links::Link::Url(_) => "copy_link",
     };
     let menu = match &s.selection {
-        Some(_) => entries(s).separator(),
+        Some(_) => entries(s, s.commentable()).separator(),
         None => PopupMenu::new(),
     };
     menu.item(PopupItem::new("link-open", title("open_link")))

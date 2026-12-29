@@ -18,8 +18,8 @@ use crate::{pieces, texts, threads};
 /// Where a comment on a selection goes.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum About {
-    /// A question at a place of the text; `Selected` when the place alone does not say it all.
-    Text(Place, Option<Selected>),
+    /// A question at a place of the text.
+    Text(Place),
     /// A reply in an open thread.
     Thread(ThreadId, Selected),
 }
@@ -54,6 +54,14 @@ struct Piece {
     at: Option<Place>,
 }
 
+/// What a block says now, or said when its field opened, stands beside the field under these.
+const BESIDE_FIELD: [&str; 4] = ["edit-now", "edit-was", "own-now", "own-was"];
+
+/// The words of `path` are beside the open field of their block, not in the block itself.
+pub(crate) fn beside_field(path: &str) -> bool {
+    BESIDE_FIELD.iter().any(|key| within(path, key))
+}
+
 /// The part of `path` after the key that starts with `mark`: `(goal, b0/#1)` of
 /// `doc/block-goal/b0/#1` for `block-`.
 fn under<'a>(path: &'a str, mark: &str) -> Option<(&'a str, &'a str)> {
@@ -64,15 +72,20 @@ fn under<'a>(path: &'a str, mark: &str) -> Option<(&'a str, &'a str)> {
     })
 }
 
+/// The drawn text `t` is of reads `whole`.
+fn reads(t: &SelectedText, whole: &str) -> bool {
+    let is = |w: &str| w.len() == t.len() && w.get(t.range()) == Some(t.text());
+    is(whole) || is(whole.trim())
+}
+
 fn within(path: &str, key: &str) -> bool {
     path.split('/').any(|p| p == key)
 }
 
 /// Everything the block says that the window may draw as one plain text.
-fn says(d: &Document, block: &str, words: &str) -> bool {
+fn says(d: &Document, block: &str, t: &SelectedText) -> bool {
     let Some(b) = d.block(block) else { return false };
-    let words = words.trim();
-    let is = |t: &str| t.trim() == words;
+    let is = |whole: &str| reads(t, whole);
     b.heading.as_deref().is_some_and(is)
         || match &b.content {
             Content::Text { .. } => false,
@@ -86,22 +99,23 @@ fn says(d: &Document, block: &str, words: &str) -> bool {
 }
 
 /// `None`: words of the window, not of the document.
-fn home(s: &Window, path: &str, drawn: &str) -> Option<Home> {
-    let d = &s.snap.document;
+fn home(s: &Window, t: &SelectedText) -> Option<Home> {
+    let (d, path) = (&s.snap.document, t.path());
     if let Some((block, ..)) = pieces::of_path(path) {
         return d.block(block).map(|_| Home::Words(block.to_owned()));
     }
     if let Some((at, _)) = Drawn::of_path(path) {
         return Some(Home::Part(at));
     }
-    let ours = || texts::is_word(s.lang(), drawn.trim());
-    // A comparison of two versions and the reasons of a change; its titles are the window's.
-    let compared = ["compare-", "reason-", "version-view", "version-why-"];
-    let compared = compared.iter().any(|m| under(path, m).is_some()) && !ours();
+    let ours = || texts::is_word(s.lang(), |w| reads(t, w));
+    // A comparison of two versions, the reasons of a change, and what a block says now or said
+    // before beside its open field; the titles are the window's.
+    let compared = ["compare-", "reason-", "version-view", "version-why-"].iter();
+    let compared = compared.chain(&BESIDE_FIELD).any(|m| under(path, m).is_some()) && !ours();
     if let Some((block, _)) = under(path, "block-") {
-        return (compared || says(d, block, drawn)).then(|| Home::Block(block.to_owned()));
+        return (compared || says(d, block, t)).then(|| Home::Block(block.to_owned()));
     }
-    let title = || within(path, "head") && d.meta.title.as_deref().is_some_and(|t| t.trim() == drawn.trim());
+    let title = || within(path, "head") && d.meta.title.as_deref().is_some_and(|w| reads(t, w));
     let page = compared || within(path, "preamble") || within(path, "tldr") && !ours() || title();
     page.then_some(Home::Page)
 }
@@ -153,7 +167,9 @@ fn between(a: &Home, b: &Home) -> &'static str {
     }
 }
 
-/// What a selection over the text is about; `None`: nothing a comment can be on.
+/// What a selection over the text is about; `None`: nothing a comment can be on. The drawn texts
+/// `els` say where in the source the words are. With none of them the answer still is whether a
+/// comment can be on the words, but not the exact place.
 pub(crate) fn about(s: &Window, sel: &TextSelection, els: &[ElementInfo]) -> Option<About> {
     let drawn = |path: &str| drawn_at(els, path);
     let texts: Vec<_> = sel.texts().iter().filter(|t| !t.text().trim().is_empty()).collect();
@@ -164,8 +180,7 @@ pub(crate) fn about(s: &Window, sel: &TextSelection, els: &[ElementInfo]) -> Opt
     }
     let mut groups: Vec<(Home, Vec<&SelectedText>)> = Vec::new();
     for t in texts {
-        let whole = drawn(t.path()).unwrap_or_default();
-        let Some(home) = home(s, t.path(), whole) else { continue };
+        let Some(home) = home(s, t) else { continue };
         match groups.last_mut() {
             Some((h, all)) if *h == home && !matches!(home, Home::Page) => all.push(t),
             _ => groups.push((home, vec![t])),
@@ -175,7 +190,7 @@ pub(crate) fn about(s: &Window, sel: &TextSelection, els: &[ElementInfo]) -> Opt
     if let [one] = &mut all[..]
         && let Some(at) = one.at.take()
     {
-        return Some(About::Text(at, None));
+        return Some(About::Text(at));
     }
     let mut blocks: Vec<String> = Vec::new();
     for b in all.iter().filter_map(|p| p.home.block()) {
@@ -198,7 +213,7 @@ pub(crate) fn about(s: &Window, sel: &TextSelection, els: &[ElementInfo]) -> Opt
         return None;
     }
     let at = at.unwrap_or_else(|| Place::Ask(Anchor::whole(&first)));
-    Some(About::Text(at, Some(Selected { text, blocks, of: None })))
+    Some(About::Text(at.with(Some(Selected { text, blocks, of: None }))))
 }
 
 /// The words of a message, without «Кто: » before them.
@@ -218,7 +233,13 @@ fn said<'a>(
         return None;
     }
     let (src, name) = threads::drawn(who, words);
-    let text = match picked::source(&src, rest, t, drawn(t.path())?) {
+    // Only of the name, which begins the first text. An image in the line makes more texts of it, and
+    // each counts its bytes from its own start.
+    if rest.split('/').next() == Some("b0") && t.range().end <= name {
+        return None;
+    }
+    let found = drawn(t.path()).and_then(|whole| picked::source(&src, rest, t, whole));
+    let text = match found {
         Some(r) => src.get(r.start.max(name)..r.end.max(name))?.to_owned(),
         None => t.text().to_owned(),
     };
@@ -258,8 +279,7 @@ fn of_thread<'a>(
             of.get_or_insert_with(|| m.id.clone());
             all.push(words);
         } else {
-            let whole = drawn(path).unwrap_or_default();
-            let quote = |q: &str| whole == format!("«{q}»");
+            let quote = |q: &str| reads(x, &format!("«{q}»"));
             let selected = |m: &folio_core::Message| m.selected.as_ref().is_some_and(|q| quote(&q.text));
             if under(path, "diff-").is_some() || quote(&t.anchor.quote) || t.messages.iter().any(selected) {
                 all.push(x.text().trim_matches(['«', '»', ' ', '\n']).to_owned());
@@ -278,7 +298,7 @@ fn of_thread<'a>(
     d.block(t.block())?;
     let blocks = vec![t.block().to_owned()];
     let at = Place::Ask(Anchor::whole(t.block()));
-    Some(About::Text(at, Some(Selected { text, blocks, of })))
+    Some(About::Text(at.with(Some(Selected { text, blocks, of }))))
 }
 
 /// `text` with the selected words before it as a quote, for a host that keeps no [`Selected`]: its
