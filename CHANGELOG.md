@@ -14,6 +14,8 @@
   `Host::keep_selection` is only called for a reply now.
 - The page for a phone: a comment on words of several blocks shows them once. The words of its first block were there
   twice.
+- The right to create the tasks is free at once when the window that had it is done. For a moment it could look taken,
+  when folio started another program just then.
 
 ## 0.2.0
 

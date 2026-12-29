@@ -27,7 +27,17 @@ pub struct Journal {
 }
 
 /// The right to send: dropped, or with the process gone, somebody else may.
-pub struct Sender(#[allow(dead_code)] Vec<File>);
+pub struct Sender(Vec<File>);
+
+impl Drop for Sender {
+    /// Closing the files is not enough: a child that another thread starts now has copies of the
+    /// descriptors until its program runs, and they would hold the locks.
+    fn drop(&mut self) {
+        for f in &self.0 {
+            let _ = f.unlock();
+        }
+    }
+}
 
 impl Journal {
     pub fn of(file: &DocFile) -> Journal {
@@ -112,19 +122,20 @@ impl Journal {
     }
 
     fn try_sender(&self, held: &Lock) -> Result<Option<Sender>> {
-        let mut out = Vec::new();
+        // From the first lock on: without the second one it is given back.
+        let mut out = Sender(Vec::new());
         for path in self.locks(held) {
             if let Some(dir) = path.parent() {
                 std::fs::create_dir_all(dir)?;
             }
             let f = OpenOptions::new().create(true).truncate(false).write(true).open(path)?;
             match f.try_lock() {
-                Ok(()) => out.push(f),
+                Ok(()) => out.0.push(f),
                 Err(TryLockError::WouldBlock) => return Ok(None),
                 Err(TryLockError::Error(e)) => return Err(e.into()),
             }
         }
-        Ok(Some(Sender(out)))
+        Ok(Some(out))
     }
 
     /// Somebody sends right now.
