@@ -19,10 +19,6 @@ fn can_finish(p: &Person) {
     p.sees(&format!("{}:enabled", key("done")));
 }
 
-fn is_done(p: &Person) {
-    p.sees_state(&format!("{}[data-state=done]", key("holds")));
-}
-
 fn finished(doc: &DocFile) -> usize {
     events(doc).iter().filter(|e| e.event == EventKind::Done).count()
 }
@@ -54,7 +50,7 @@ pub fn a_change_takes_it_back() {
         assert_eq!(p.count(&held("done")), 0, "nothing failed");
 
         p.press_key("done");
-        is_done(&p);
+        p.has_finished();
         assert_eq!(finished(&doc), 1);
         assert_eq!(chosen(&doc, "rain"), (Some(2), None));
     });
@@ -79,7 +75,7 @@ pub fn one_that_did_not_arrive() {
         assert_eq!(names(&doc)[4..], ["pick"], "that Done is not sent once more");
         assert!(!document(&doc).done());
         p.press_key("done");
-        is_done(&p);
+        p.has_finished();
         assert_eq!(finished(&doc), 1);
         assert_eq!(chosen(&doc, "rain"), (Some(2), None));
     });
@@ -100,7 +96,7 @@ pub fn one_that_arrived() {
         p.choose("rain", 2);
         p.waiting(2);
         back(&p);
-        is_done(&p);
+        p.sees_state(&format!("{}[data-state=done]", key("holds")));
         p.sees(&block("rain", &held("pick")));
         assert_eq!(chosen(&doc, "rain"), (Some(0), None));
         assert_eq!(finished(&doc), 1);

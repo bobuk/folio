@@ -144,7 +144,7 @@ pub fn ordinary_markdown() {
         assert_eq!(now.threads[0].anchor.quote, "two*  loaves and some __salt");
         // It is finished like any other, with the instruction for the agent.
         p.press_key("done");
-        p.sees_state("[data-key=holds][data-state=done]");
+        p.has_finished();
         assert_eq!(read(&doc), PLAIN);
         let out = crate::common::folio(&w.computer.at.path(), &["result", &name, "--json"], None);
         assert!(out.out.contains("Take the bus."), "{}", out.out);

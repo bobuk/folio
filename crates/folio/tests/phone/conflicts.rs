@@ -271,10 +271,9 @@ pub fn done_waits_for_what_came_before() {
         away(&p);
         finishes(&p);
         back(&p);
-        p.sees_state(&format!("{}[data-state=done]", key("holds")));
+        p.has_finished();
         assert_eq!(names(&doc), ["pick", "pick", "pick", "pick", "done"]);
         assert!(document(&doc).done());
-        p.delivered();
         p.shot("done", false);
     });
 }
@@ -297,7 +296,7 @@ pub fn done_does_not_pass_a_conflict() {
         assert_eq!(names(&doc), ["pick", "pick", "pick", "pick"]);
         assert!(!document(&doc).done());
         p.press_key("done");
-        p.sees_state(&format!("{}[data-state=done]", key("holds")));
+        p.has_finished();
         assert_eq!(names(&doc).iter().filter(|n| *n == "done").count(), 1);
     });
 }
@@ -325,7 +324,7 @@ pub fn done_does_not_finish_a_decision_nobody_saw() {
         p.press_key("done");
         agent(&doc, answer(1, "One more word."));
         back(&p);
-        p.sees_state(&format!("{}[data-state=done]", key("holds")));
+        p.has_finished();
         assert_eq!(names(&doc).iter().filter(|n| *n == "done").count(), 1);
     });
 }

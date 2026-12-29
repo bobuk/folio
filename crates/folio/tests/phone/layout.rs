@@ -302,6 +302,7 @@ pub fn the_language_stays_on_the_page() {
         let words = format!("Who has a tent, {} {}?", b.engine.name(), size.name());
         p.send("ask:bring", &words);
         until("it came", || read(&doc).contains(&words));
+        p.delivered();
         assert!(fits(&p, "in another language")["overflow"] == 0);
     });
     assert_eq!(names(&doc).len(), 4);

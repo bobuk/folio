@@ -318,6 +318,13 @@ impl Person {
         self.no_more(".unsent");
     }
 
+    /// Their Done is with folio. The page shows a finished document as soon as the file is written;
+    /// folio's log and its answer come after that.
+    pub fn has_finished(&self) {
+        self.sees_state("[data-key=holds][data-state=done]");
+        self.delivered();
+    }
+
     pub fn waiting(&self, n: usize) {
         self.sees_state(&format!("[data-key=link][data-waiting=\"{n}\"]"));
     }

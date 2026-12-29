@@ -45,13 +45,21 @@ impl Alive {
     }
 }
 
+/// The browser, moment by moment: it starts a process too. Told to end, it takes that with it;
+/// killed, it does not. `exit` is for the moment when there is no process to take yet, and a KILL
+/// is not lost on one that has only just begun.
+const BROWSER: [&str; 3] = ["trap \"kill -KILL \\$!; exit\" TERM", "sleep 600 &", "wait"];
+
 /// A driver that starts a browser and then does `then`.
 fn driver(then: &str) -> (Command, Alive) {
+    driver_of(&BROWSER, then)
+}
+
+fn driver_of(browser: &[&str], then: &str) -> (Command, Alive) {
     let (read, write) = std::io::pipe().unwrap();
     let mut cmd = Command::new("sh");
-    // The browser starts a process too. Told to end, it takes that with it; killed, it does not.
-    let browser = "sh -c 'trap \"kill \\$!\" TERM; sleep 600 & wait' </dev/null >/dev/null &";
-    cmd.args(["-c", &format!("{browser} {then}")]);
+    let browser = browser.join("\n");
+    cmd.args(["-c", &format!("sh -c '{browser}' </dev/null >/dev/null & {then}")]);
     cmd.stderr(write);
     (cmd, Alive(read))
 }
@@ -138,6 +146,21 @@ fn a_browser_that_ends_when_it_is_told_fails_nothing() {
     drop(drive);
     alive.ends();
     turn_is_free(turns);
+}
+
+#[test]
+fn a_browser_told_to_end_at_any_moment_of_its_start_takes_its_process_with_it() {
+    // Before the first of them it has nothing to take. Here it tells itself, so no time matters.
+    for at in 1..BROWSER.len() {
+        let mut browser = BROWSER.to_vec();
+        browser.insert(at, "kill $$");
+        let (mut cmd, alive) = driver_of(&browser, "wait");
+        let mut driver = cmd.spawn().unwrap();
+        // It holds the other side of `alive`.
+        drop(cmd);
+        alive.ends();
+        driver.wait().unwrap();
+    }
 }
 
 /// Set for the process that [`a_failed_case_says_its_words_while_another_one_hangs`] starts.
