@@ -23,9 +23,9 @@ fn kept(host: &MemoryHost) -> Vec<Unfinished> {
     host.unfinished().unwrap().unwrap()
 }
 
-/// The words a kept question is on.
+/// The words a kept question holds to: the first of them when it is on more than one part.
 fn on(i: &Unfinished) -> &PartRange {
-    match &i.place {
+    match i.place.first() {
         Place::AskPart { words, .. } => words,
         other => panic!("not on a part: {other:?}"),
     }
@@ -129,13 +129,8 @@ fn a_refused_question_stays_kept_and_moves_whole_to_other_words() {
     let all = kept(&host);
     assert_eq!(all.len(), 1, "{all:?}");
     assert_eq!((on(&all[0]).part, all[0].text.as_str()), (PartKind::OptionText, "why?"));
-    let selected = host.unfinished_selections();
-    assert_eq!((selected.len(), &selected[0].0), (1, &all[0].place));
-    assert!(
-        selected[0].1.text.contains("Two notes\nBoth keep fi"),
-        "{:?}",
-        selected[0].1
-    );
+    let selected = all[0].place.selected().expect("only the first words are kept");
+    assert!(selected.text.contains("Two notes\nBoth keep fi"), "{selected:?}");
     assert!(!w.has("ask-refused"));
 }
 
