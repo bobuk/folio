@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.3.0
+
+In short: a new, quieter window. The text is in the middle, the outline opens by a button, one thin strip at the bottom
+shows what remains, and Done closes the window. The page for a phone and comments on selected words work more reliably.
+Everything, one by one:
+
 - A new window for a document. The text is in the middle, the outline is closed until you press its button or ⇧⌘O, and
   options are plain rows with a letter in a circle. One strip at the bottom has the agent, what remains and Done.
 - **Remaining N** opens the list of what holds Done, in the order of the document. **Next** and ⇧⌘J go through that same
