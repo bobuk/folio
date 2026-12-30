@@ -144,7 +144,8 @@ the page shows them.
 
 ## With no connection
 
-The page opens without a network once it was opened with one. It has the last state of each document that you
+The page opens without a network once it was opened with one and all its files came; when one did not, the open page
+tries again by itself. It has the last state of each document that you
 opened, the place you read at, the words you did not send, and what you did that folio does not have yet. The
 bottom says that there is no connection, and how much is not delivered.
 

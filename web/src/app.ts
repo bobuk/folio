@@ -1,6 +1,7 @@
 // The page: which computers this browser knows, the list of the documents they opened to it, and
 // one document. The address after `#` is the document's id for devices, which says nothing.
 import { DocumentView } from './document.ts';
+import { keepPage } from './keep.ts';
 import { el } from './markdown.ts';
 import { pairingForm } from './pairing.ts';
 import { Storage, type Computer, type Kept, type News } from './store.ts';
@@ -188,7 +189,7 @@ async function main(): Promise<void> {
   }
   await new App(root, store).start();
   // The page itself for a day with no connection.
-  await navigator.serviceWorker?.register('/sw.js', { updateViaCache: 'none' }).catch(() => undefined);
+  if (navigator.serviceWorker) await keepPage(navigator.serviceWorker);
 }
 
 void main();

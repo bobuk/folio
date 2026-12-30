@@ -36,6 +36,8 @@ Everything, one by one:
   twice.
 - The right to create the tasks is free at once when the window that had it is done. For a moment it could look taken,
   when folio started another program just then.
+- The page for a phone: when one of its files did not come at the first visit, the page tries again by itself until it is
+  kept in the browser. It looked well then, and did not open with no connection until it was opened with one again.
 
 ## 0.2.0
 

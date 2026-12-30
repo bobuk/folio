@@ -39,6 +39,8 @@ use std::time::Instant;
 use serde_json::json;
 
 use browser::{Browser, Person, Size};
+use service::Service;
+use wire::Wire;
 use world::{World, engines, names, until, world};
 
 /// The words of what fails in `f`.
@@ -124,8 +126,41 @@ fn a_failure_says_what_the_route_saw() {
             "by the cut",
             "HTTP/1.1 101",
             "closed 1006",
+            r#"the worker: {"registration":"#,
         ] {
             assert!(why.contains(said), "{name}: no {said} in {why}");
         }
+    });
+}
+
+/// A file that is of another build, or did not come, ends the install of the worker. The browser
+/// leaves it at that, and the page looks well until somebody opens it with no connection.
+#[test]
+fn a_page_whose_worker_was_not_installed_tries_again() {
+    engines(|b, size| {
+        let folder = tempfile::tempdir().unwrap();
+        for file in std::fs::read_dir(site::site()).unwrap().map(Result::unwrap) {
+            std::fs::copy(file.path(), folder.path().join(file.file_name())).unwrap();
+        }
+        let style = folder.path().join("style.css");
+        let right = std::fs::read(&style).unwrap();
+        std::fs::write(&style, [&right[..], b"/* another build */"].concat()).unwrap();
+        let app = format!("127.0.0.1={}", folder.path().display());
+        let service = Service::start(folder.path(), &["--listen", "127.0.0.1:0", "--app", &app]);
+        let wire = Wire::before(service.port);
+        let p = b.person("reader", size, &format!("http://127.0.0.1:{}/", wire.port));
+        // What the service is asked for, also by a browser that leaves the proxy out.
+        let tries = || {
+            String::from_utf8_lossy(&wire.seen().bytes)
+                .matches("GET /sw.js ")
+                .count()
+        };
+        until("the page tries again", || tries() >= 2);
+        std::fs::write(&style, &right).unwrap();
+        p.installed();
+        p.route("cut");
+        p.reload();
+        p.sees(&browser::key("code"));
+        assert_eq!(p.errors(), [""; 0]);
     });
 }

@@ -145,12 +145,13 @@ impl Person {
             let engine = self.browser.engine.name();
             let about = self.try_tell("about", json!({})).unwrap_or_else(|e| json!({ "text": e }));
             panic!(
-                "{engine} {} {command} {with}: {e}\nerrors: {}\nconnections: {}\nthe route saw: {}\nthe page heard: {}\n{}\non the page: {}",
+                "{engine} {} {command} {with}: {e}\nerrors: {}\nconnections: {}\nthe route saw: {}\nthe page heard: {}\nthe worker: {}\n{}\non the page: {}",
                 self.who,
                 about["errors"],
                 about["sockets"],
                 about["route"],
                 about["page"],
+                about["worker"],
                 shot.display(),
                 about["text"]
             )

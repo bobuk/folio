@@ -78,6 +78,25 @@ const kept = async () => {
   return out;
 };
 
+/** `done`, or an error with `what` when it takes longer than `limit`: an evaluation has no limit of its own. */
+const within = (limit, what, done) => {
+  let timer;
+  const late = new Promise((_, no) => {
+    timer = setTimeout(() => no(new Error(`${what} in ${limit} ms`)), limit);
+  });
+  return Promise.race([done, late]).finally(() => clearTimeout(timer));
+};
+
+/** How far the worker of the page is; null in `registration`: the browser has none. */
+const worker = async () => {
+  const at = await navigator.serviceWorker?.getRegistration();
+  const state = (w) => w?.state ?? null;
+  return {
+    registration: at ? { installing: state(at.installing), waiting: state(at.waiting), active: state(at.active) } : null,
+    controller: state(navigator.serviceWorker?.controller),
+  };
+};
+
 const commands = {
   /** `proxied` and `gated` are false only for the tests of this driver: a browser that leaves the proxy
    * out, and one whose WebSockets go past the route. */
@@ -135,8 +154,16 @@ const commands = {
     people.set(who, person);
     await open(person, 'first', url);
   },
-  /** Until the page itself is kept for a day with no connection. */
-  installed: (c) => tab(c).waitForFunction(() => Boolean(navigator.serviceWorker.controller)).then(() => null),
+  /** Until the page itself is kept for a day with no connection: a worker is at work, and it has all the
+   * files by then. Whether it took over this open page too (`controller`) changes nothing for that. */
+  installed: (c) => within(LONG, 'no worker is at work', tab(c).evaluate(async () => {
+    const { active } = await navigator.serviceWorker.ready;
+    await new Promise((ok) => {
+      const look = () => active.state === 'activated' && ok();
+      active.addEventListener('statechange', look);
+      look();
+    });
+  })),
   tab: ({ who, tab: name, url }) => open(people.get(who), name, url),
   close: async (c) => {
     await tab(c).close();
@@ -205,7 +232,7 @@ const commands = {
   about: async (c) => {
     const { asked, errors, route, became } = people.get(c.who);
     const sockets = asked.filter((a) => a.startsWith('WS '));
-    return { errors, sockets, route: route.saw(), page: Object.fromEntries(became), text: await tab(c).locator('body').innerText().catch(String) };
+    return { errors, sockets, route: route.saw(), page: Object.fromEntries(became), worker: await tab(c).evaluate(worker).catch(String), text: await tab(c).locator('body').innerText().catch(String) };
   },
   shot: (c) => tab(c).screenshot({ path: c.to, fullPage: c.whole ?? false }).then(() => null),
 };
