@@ -64,6 +64,8 @@ you change first.
 - Checkpoint often with `spruce commit` (no message). Do not use git commit, checkout or push.
 - Finish with `spruce finish --desc-file <file>`: an English description, first line a short
   summary, then What / Checked / Left. People merge; never run `spruce merge`.
+- After the branch is merged, run `spruce worktree prune` in the main clone: it removes the folders of
+  merged branches, so none stays next to the clone.
 - Before `spruce finish`, all of these pass:
   ```sh
   cargo fmt --all
