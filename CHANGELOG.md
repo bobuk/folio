@@ -38,6 +38,8 @@ Everything, one by one:
   when folio started another program just then.
 - The page for a phone: when one of its files did not come at the first visit, the page tries again by itself until it is
   kept in the browser. It looked well then, and did not open with no connection until it was opened with one again.
+- The page for a phone: it also tries again when the browser gives no answer about keeping it, or gives up without a
+  word. It waited for that word for ever. A slow install that goes on is left alone.
 
 ## 0.2.0
 

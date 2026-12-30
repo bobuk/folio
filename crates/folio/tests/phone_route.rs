@@ -150,12 +150,14 @@ fn a_page_whose_worker_was_not_installed_tries_again() {
         let wire = Wire::before(service.port);
         let p = b.person("reader", size, &format!("http://127.0.0.1:{}/", wire.port));
         // What the service is asked for, also by a browser that leaves the proxy out.
-        let tries = || {
-            String::from_utf8_lossy(&wire.seen().bytes)
-                .matches("GET /sw.js ")
-                .count()
-        };
-        until("the page tries again", || tries() >= 2);
+        let again = wire.sees(relay_common::LONG, |seen| seen.asked_for("/sw.js") >= 2);
+        assert!(
+            again,
+            "{}: the page does not try again, /sw.js was asked for {} times\n{}",
+            b.engine.name(),
+            wire.seen().asked_for("/sw.js"),
+            p.about()
+        );
         std::fs::write(&style, &right).unwrap();
         p.installed();
         p.route("cut");

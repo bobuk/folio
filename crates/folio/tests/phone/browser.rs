@@ -141,21 +141,31 @@ impl Person {
                 // Nobody is there to say more, and this names the engine, the person and the act.
                 panic!("{e}");
             }
-            let shot = self.shot("failed", true);
-            let engine = self.browser.engine.name();
-            let about = self.try_tell("about", json!({})).unwrap_or_else(|e| json!({ "text": e }));
             panic!(
-                "{engine} {} {command} {with}: {e}\nerrors: {}\nconnections: {}\nthe route saw: {}\nthe page heard: {}\nthe worker: {}\n{}\non the page: {}",
+                "{} {} {command} {with}: {e}\n{}",
+                self.browser.engine.name(),
                 self.who,
-                about["errors"],
-                about["sockets"],
-                about["route"],
-                about["page"],
-                about["worker"],
-                shot.display(),
-                about["text"]
+                self.about()
             )
         })
+    }
+
+    /// What a failed test says of the page.
+    pub fn about(&self) -> String {
+        let shot = self.shot("failed", true);
+        let about = self
+            .try_tell("about", json!({}))
+            .unwrap_or_else(|e| json!({ "text": e }));
+        format!(
+            "errors: {}\nconnections: {}\nthe route saw: {}\nthe page heard: {}\nthe worker: {}\n{}\non the page: {}",
+            about["errors"],
+            about["sockets"],
+            about["route"],
+            about["page"],
+            about["worker"],
+            shot.display(),
+            about["text"]
+        )
     }
 
     /// The same person's other tab.

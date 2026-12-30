@@ -3,16 +3,21 @@
 
 use std::io::{Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::{Duration, Instant};
 
 const LETTERS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
 /// One way of one connection, as it was sent.
 type Bytes = Arc<Mutex<Vec<u8>>>;
 
+/// How many times something went by, and who waits for the next time.
+type News = Arc<(Mutex<usize>, Condvar)>;
+
 pub struct Wire {
     pub port: u16,
     ways: Arc<Mutex<Vec<Bytes>>>,
+    news: News,
 }
 
 impl Wire {
@@ -22,8 +27,9 @@ impl Wire {
         let wire = Wire {
             port: listener.local_addr().unwrap().port(),
             ways: Arc::default(),
+            news: News::default(),
         };
-        let ways = wire.ways.clone();
+        let (ways, news) = (wire.ways.clone(), wire.news.clone());
         std::thread::spawn(move || {
             for client in listener.incoming().map_while(Result::ok) {
                 let Ok(service) = TcpStream::connect(("127.0.0.1", port)) else {
@@ -33,7 +39,8 @@ impl Wire {
                 for (from, to) in [(client, service), back] {
                     let kept = Bytes::default();
                     ways.lock().unwrap().push(kept.clone());
-                    std::thread::spawn(move || pass(from, to, &kept));
+                    let news = news.clone();
+                    std::thread::spawn(move || pass(from, to, &kept, &news));
                 }
             }
         });
@@ -42,20 +49,42 @@ impl Wire {
 
     /// All that went by, as it was sent, and again with the frames of the WebSockets opened.
     pub fn seen(&self) -> Seen {
-        let ways = self.ways.lock().unwrap();
+        // The list is free while they are read, so a new connection does not wait for that.
+        let ways = self.ways.lock().unwrap().clone();
         let mut seen = Seen::default();
-        for way in ways.iter() {
+        for way in &ways {
             seen.add(&way.lock().unwrap());
         }
         seen
     }
+
+    /// Waits until `is` holds of what went by; false: not in `limit`. It looks only when something new
+    /// went by: a loop over `seen` keeps the locks to itself, and what it waits for cannot come through.
+    pub fn sees(&self, limit: Duration, is: impl Fn(&Seen) -> bool) -> bool {
+        let begun = Instant::now();
+        let (count, more) = &*self.news;
+        loop {
+            let before = *count.lock().unwrap();
+            if is(&self.seen()) {
+                return true;
+            }
+            let left = limit.saturating_sub(begun.elapsed());
+            if left.is_zero() {
+                return false;
+            }
+            let now = count.lock().unwrap();
+            drop(more.wait_timeout_while(now, left, |n| *n == before).unwrap());
+        }
+    }
 }
 
-fn pass(mut from: TcpStream, mut to: TcpStream, kept: &Bytes) {
+fn pass(mut from: TcpStream, mut to: TcpStream, kept: &Bytes, (count, more): &(Mutex<usize>, Condvar)) {
     let mut buffer = [0; 16 * 1024];
     while let Ok(n @ 1..) = from.read(&mut buffer) {
         // Kept first: what somebody has already got is always seen.
         kept.lock().unwrap().extend_from_slice(&buffer[..n]);
+        *count.lock().unwrap() += 1;
+        more.notify_all();
         if to.write_all(&buffer[..n]).is_err() {
             break;
         }
@@ -88,6 +117,12 @@ impl Seen {
             rest = next;
         }
         self.bytes.push(b'\n');
+    }
+
+    /// How many times the file at `path` was asked for.
+    pub fn asked_for(&self, path: &str) -> usize {
+        let all = String::from_utf8_lossy(&self.bytes);
+        all.matches(&format!("GET {path} ")).count()
     }
 
     /// Whether `what` is there: as it is, in hex, or in base64 beginning at any bit of it.

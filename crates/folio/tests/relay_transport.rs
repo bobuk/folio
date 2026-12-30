@@ -20,6 +20,7 @@ mod relay_common;
 mod service;
 #[path = "relay_transport/talk.rs"]
 mod talk;
+#[allow(dead_code)]
 #[path = "relay_transport/wire.rs"]
 mod wire;
 

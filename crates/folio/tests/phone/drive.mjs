@@ -232,7 +232,9 @@ const commands = {
   about: async (c) => {
     const { asked, errors, route, became } = people.get(c.who);
     const sockets = asked.filter((a) => a.startsWith('WS '));
-    return { errors, sockets, route: route.saw(), page: Object.fromEntries(became), worker: await tab(c).evaluate(worker).catch(String), text: await tab(c).locator('body').innerText().catch(String) };
+    // A browser that does not say even that is told in words, before the driver itself is given up.
+    const how = await within(LONG / 4, 'the browser does not say how its worker is', tab(c).evaluate(worker)).catch(String);
+    return { errors, sockets, route: route.saw(), page: Object.fromEntries(became), worker: how, text: await tab(c).locator('body').innerText().catch(String) };
   },
   shot: (c) => tab(c).screenshot({ path: c.to, fullPage: c.whole ?? false }).then(() => null),
 };
