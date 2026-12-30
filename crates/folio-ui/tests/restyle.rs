@@ -62,10 +62,8 @@ fn second() -> Page {
             tight: 3.0,
             inline: 11.0,
             apart: 15.0,
-            pill: [19.0, 9.0],
             footer: 17.0,
         },
-        decision: surface(2),
         option: surface(3),
         thread: surface(4),
         folded: surface(5),
@@ -143,11 +141,11 @@ fn each_text_style_arrives(#[values(false, true)] dark: bool) {
         ("reply", el(&w, "reply-t0001"), t.small),
         ("question", words(&w, "decision-r1", "Как назвать"), t.small_strong),
         ("option", words(&w, "opt-r1-0", "а"), t.small_strong),
-        ("option's words", words(&w, "opt-r1-0", "лист"), t.note),
-        ("reason", words(&w, "options-r1", "Короткое"), t.note),
+        ("option's words", words(&w, "opt-r1-0", "лист"), t.body),
+        ("reason", el(&w, "reason-r1"), t.small),
         ("quote", words(&w, "thread-t0001", "«"), t.note),
         ("diff", el(&w, "diff-s0001"), t.small),
-        ("hold", el(&w, "hold-0"), t.small),
+        ("standing", el(&w, "waits-r1"), t.small),
     ] {
         assert_eq!(size(&e), (want.size, want.line_height), "{what}");
     }
@@ -174,7 +172,12 @@ fn each_surface_arrives(#[values(false, true)] dark: bool) {
     w.press("opt-r1-1");
     w.press("close_thread-t0001");
     let page = second();
-    assert_surface(&mut w, "options-r1", page.decision);
+    let list = el(&w, "options-r1");
+    assert_eq!(
+        (list.fill.a, list.border_color),
+        (0.0, None),
+        "the options have a ground"
+    );
     assert_surface(&mut w, "opt-r1-1", page.option);
     assert_surface(&mut w, "thread-t0003", page.thread);
     assert_surface(&mut w, "thread-t0001", page.folded);
@@ -201,20 +204,23 @@ fn each_space_arrives() {
         ("block-goal", s.block),
         ("decision-r1", s.block),
         ("options-r1", s.tight),
-        ("waits-r1", s.inline),
+        ("footer-actions", s.inline),
         ("thread-t0001", s.lines),
         ("suggestion-s0001", s.block),
-        ("holds", s.tight),
-        ("footer", s.footer),
+        ("opt-r1-0", s.apart),
+        ("footer", s.lines),
     ] {
         assert_eq!(gap(&el(&w, key)), want, "{key}");
     }
     let column = el(&w, "column").rect;
-    assert_eq!((column[0], column[2]), (s.page, s.column_width));
+    assert_eq!(column[2], s.column_width);
+    assert_eq!(
+        column[0],
+        (SIZE.0 - s.column_width) / 2.0,
+        "the text is not in the middle"
+    );
     assert_eq!(el(&w, "block-goal").inset[0], s.block_inset);
     assert_eq!(w.left_border("block-goal"), s.mark as usize);
-    let [x, y] = s.pill;
-    assert_eq!(el(&w, "waits-r1").inset, [x, y, x, y]);
     assert_eq!(el(&w, "footer").inset, [s.page, s.footer, s.page, s.footer]);
     w.press("close_thread-t0001");
     assert_eq!(gap(&el(&w, "thread-t0001")), s.apart);
@@ -225,17 +231,21 @@ fn each_space_arrives() {
 #[rstest]
 fn the_choice_and_the_main_button_have_a_colour_apart_from_what_waits(#[values(false, true)] dark: bool) {
     let mut w = restyled(sample::document(), dark);
-    assert_eq!(el(&w, "waits-r1").border_color, Some(of(HOLDS)));
+    assert_eq!(el(&w, "waits-r1").text_color, Some(of(HOLDS)));
     assert_eq!(el(&w, "rec-r1-0").text_color, Some(of(CHOICE)));
-    assert_eq!(el(&w, "done").fill, of(FILL));
-    assert_eq!(words(&w, "done", "").text_color, Some(of(INK)));
+    assert_ne!(
+        el(&w, "done").fill,
+        of(FILL),
+        "Done has its colour while something holds it"
+    );
     w.press("opt-r1-1");
     w.settle();
-    assert_eq!(el(&w, "who-r1").border_color, Some(of(CHOICE).alpha(0.6)));
-    let row = el(&w, "opt-r1-1").path;
-    let check = w.rt.elements().into_iter();
-    let check = check.filter(|e| e.path.starts_with(&row)).find(|e| e.role == "icon");
-    assert_eq!(check.expect("no check").text_color, Some(of(CHOICE)));
+    assert_eq!(el(&w, "done").fill, of(FILL));
+    assert_eq!(words(&w, "done", "").text_color, Some(of(INK)));
+    // The circle of the chosen option is full.
+    let row = format!("{}/", el(&w, "opt-r1-1").path);
+    let circle = w.rt.elements().into_iter().find(|e| e.path.starts_with(&row));
+    assert_eq!(circle.expect("no circle").fill, of(CHOICE));
     w.rt.update(|s, tx| {
         s.open_editor("goal", Writes::Text, tx);
         s.ask_block("store", tx);
@@ -249,7 +259,7 @@ fn the_choice_and_the_main_button_have_a_colour_apart_from_what_waits(#[values(f
 #[test]
 fn a_host_changes_one_value_and_the_window_follows_it_live() {
     let mut w = window();
-    let before = (el(&w, "options-r1").fill, size(&words(&w, "md-goal", "folio")));
+    let before = (el(&w, "tldr").fill, size(&words(&w, "md-goal", "folio")));
     w.host.set_restyle(|mut look| {
         look.page.text.title.size = 40.0;
         look
@@ -257,7 +267,7 @@ fn a_host_changes_one_value_and_the_window_follows_it_live() {
     w.settle();
     let doc = w.host.document();
     assert_eq!(size(&words(&w, "head", doc.meta.title.as_deref().unwrap())).0, 40.0);
-    let after = (el(&w, "options-r1").fill, size(&words(&w, "md-goal", "folio")));
+    let after = (el(&w, "tldr").fill, size(&words(&w, "md-goal", "folio")));
     assert_eq!(before, after, "what the host left alone changed");
 }
 

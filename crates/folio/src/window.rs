@@ -20,8 +20,8 @@ use folio_core::{
 };
 use folio_look::Saved;
 use folio_ui::{
-    AgentStatus, Applied, Host, ImageFiles, NotificationDesk, Notify, PickWork, Place, Rewriting, ShareDesk, Snapshot,
-    TaskDesk, Unfinished, Working,
+    AgentStatus, Applied, CompletionDesk, Host, ImageFiles, NotificationDesk, Notify, PickWork, Place, Rewriting,
+    ShareDesk, Snapshot, TaskDesk, Unfinished, Working,
 };
 #[cfg(unix)]
 use folio_ui::{Call, CallError, Calling};
@@ -58,6 +58,8 @@ pub struct FileHost {
     share: Option<Share>,
     /// Notifications and the badge; `None`: this window has none.
     notifications: Option<Arc<dyn NotificationDesk>>,
+    /// The panel after Done; `None`: this window ends with none.
+    completion: Option<Arc<dyn CompletionDesk>>,
     /// How to call the agent; `None`: this window does not.
     #[cfg(unix)]
     calls: Option<Calls>,
@@ -140,6 +142,7 @@ impl FileHost {
             tasks: None,
             share: None,
             notifications: None,
+            completion: None,
             #[cfg(unix)]
             calls: None,
             #[cfg(unix)]
@@ -169,6 +172,12 @@ impl FileHost {
     /// The window tells the person what the agent did while they were elsewhere, through `desk`.
     pub fn with_notifications(mut self, desk: Arc<dyn NotificationDesk>) -> FileHost {
         self.notifications = Some(desk);
+        self
+    }
+
+    /// What shows the panel when this window ends with Done.
+    pub fn with_completion(mut self, desk: Option<Arc<dyn CompletionDesk>>) -> FileHost {
+        self.completion = desk;
         self
     }
 
@@ -333,6 +342,10 @@ impl Host for FileHost {
         self.notifications.clone()
     }
 
+    fn completion(&self) -> Option<Arc<dyn CompletionDesk>> {
+        self.completion.clone()
+    }
+
     fn document_path(&self) -> Option<PathBuf> {
         Some(self.file.to_path_buf())
     }
@@ -478,7 +491,7 @@ impl Host for FileHost {
 }
 
 /// `doc` as the window shows it: ordinary Markdown with no title has the name of its file.
-fn titled(file: &DocFile, mut doc: Document) -> Document {
+pub(crate) fn titled(file: &DocFile, mut doc: Document) -> Document {
     if doc.meta.title.is_none() && annotations::ordinary(file) {
         doc.meta.title = file.file_name().map(|n| n.to_string_lossy().into_owned());
     }

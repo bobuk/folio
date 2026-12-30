@@ -81,6 +81,7 @@ fn navigation_keeps_legacy_file_and_event_log_unchanged() {
     w.settle();
     w.settle();
 
+    w.key(Key::Command('o'), true);
     w.press("outline-block-end");
     assert_eq!(w.focus().as_deref(), Some("block-end"));
     w.key(Key::Command('f'), false);
@@ -104,4 +105,58 @@ fn navigation_keeps_legacy_file_and_event_log_unchanged() {
         before.1,
         "a choice is written, so the test reads the right log"
     );
+}
+
+/// The words of `text` with every run of spaces and line ends as one space.
+fn flat(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+#[test]
+fn window_design_describes_explicit_completion() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let file = |name: &str| flat(&std::fs::read_to_string(root.join(name)).unwrap());
+    let says: [(&str, &[&str]); 4] = [
+        (
+            "SPEC.md",
+            &[
+                "**Done closes the window**",
+                "the window stays with the reason",
+                "A document that was done as the window opened is there to read",
+                "for 10 s (`completion::STAY`)",
+                "«Готово» alone does not open it",
+                "It is closed in every new window",
+                "From 1140 pt of width",
+            ],
+        ),
+        (
+            "docs/commands.md",
+            &[
+                "Done saves and closes the window",
+                "**Open again**",
+                "**Done and tasks…**",
+                "**Remaining N**",
+            ],
+        ),
+        ("README.md", &["⌘D is Done and closes the window"]),
+        // The whole file: a release moves the entry under its version.
+        (
+            "CHANGELOG.md",
+            &[
+                "Done closes the window, by the button and by ⌘D",
+                "The tasks open only when you ask",
+            ],
+        ),
+    ];
+    for (name, all) in says {
+        let text = file(name);
+        for words in all {
+            assert!(text.contains(words), "{name} does not say `{words}`");
+        }
+    }
+    assert!((folio_ui::completion::STAY - 10.0).abs() < f64::EPSILON);
+    // The rules that are over.
+    for old in ["The preview** opens after Done", "From 900 pt of width it stands"] {
+        assert!(!file("SPEC.md").contains(old), "SPEC.md still says `{old}`");
+    }
 }

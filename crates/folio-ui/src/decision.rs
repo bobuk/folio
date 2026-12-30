@@ -4,7 +4,7 @@
 //! until a second click can no longer come. The saved own answer opens by its own button.
 
 use folio_core::{Block, ContentVersion, Decision, Kind, PartKind, byte_range};
-use rune::{El, TextSelection, Tx, col, el, row};
+use rune::{Color, El, TextSelection, Tx, col, el};
 use rune_kit::{Button, ButtonVariant, ControlSize, MarkdownStyle};
 
 use crate::beside;
@@ -12,9 +12,9 @@ use crate::edit::{self, Writes};
 use crate::look::Look;
 use crate::media::{self, Spot, Words};
 use crate::navigation::place;
-use crate::pick::{CHECK, check, row_box, standing};
+use crate::option_row::{self, standing};
 use crate::picked::Drawn;
-use crate::say::{label, markdown, text};
+use crate::say::{markdown, text};
 use crate::search::{self, Field, nth};
 use crate::signs::{Sign, Signs};
 use crate::win::Window;
@@ -37,7 +37,8 @@ impl Window {
     /// text) the first one stands.
     pub(crate) fn press_option(&mut self, block: &str, i: usize, base: ContentVersion, tx: &mut Tx) {
         let clicks = tx.press_clicks();
-        if clicks > 1 {
+        // A drag over one letter is as short as a click: it selected the letter, and chooses nothing.
+        if clicks > 1 || clicks == 1 && self.dragged {
             return;
         }
         let due = tx.clock() + tx.double_click_interval();
@@ -101,30 +102,24 @@ pub fn decision(s: &Window, b: &Block, dec: &Decision, look: Look) -> El {
     }
     c = c.children(standing(s, b, dec, look));
     let current = dec.chosen.filter(|_| dec.own.is_none());
-    let mut list = look
-        .page
-        .decision
-        .on(col().key(format!("options-{}", b.id)).w_full().gap(space.tight));
-    for i in 0..dec.options.len() {
-        list = list.child(option(s, b, dec, i, current == Some(i), look));
-        for kind in [PartKind::OptionLabel, PartKind::OptionText] {
-            list = list.children(beside::after(s, b, kind, Some(i), look));
-        }
-    }
-    list = list.child(own(s, b, dec, look));
-    list = list.children(beside::after(s, b, PartKind::Own, None, look));
+    let rows = (0..dec.options.len()).flat_map(|i| {
+        let parts = [PartKind::OptionLabel, PartKind::OptionText].into_iter();
+        let cards = parts.flat_map(move |kind| beside::after(s, b, kind, Some(i), look));
+        std::iter::once(option(s, b, dec, i, current == Some(i), look)).chain(cards)
+    });
+    c = c.child(option_row::list(
+        b,
+        look,
+        rows.collect::<Vec<_>>()
+            .into_iter()
+            .chain([own(s, b, dec, look)])
+            .collect(),
+    ));
+    c = c.children(beside::after(s, b, PartKind::Own, None, look));
     if !dec.reason.trim().is_empty() {
-        list = list.child(
-            col()
-                .w_full()
-                .px(look.page.option.padding[0])
-                .pt(space.lines)
-                .pb(space.tight)
-                .child(part(s, b, dec, PartKind::Reason, None, look)),
-        );
-        list = list.children(beside::after(s, b, PartKind::Reason, None, look));
+        c = c.child(part(s, b, dec, PartKind::Reason, None, look));
+        c = c.children(beside::after(s, b, PartKind::Reason, None, look));
     }
-    c = c.child(list);
     if let Some(e) = s.editor_on(&b.id, Writes::Own) {
         return place(s, c.child(edit::editor(s, e, dec.own.clone(), look)), look);
     }
@@ -140,55 +135,42 @@ pub fn decision(s: &Window, b: &Block, dec: &Decision, look: Look) -> El {
     place(s, c, look)
 }
 
-/// An option: a check for the current one, its label, «рекомендую», its text.
+/// An option: its letter, its label when that is more than the letter, its text and «рекомендую».
 fn option(s: &Window, b: &Block, dec: &Decision, i: usize, chosen: bool, look: Look) -> El {
-    let space = &look.page.space;
     let o = &dec.options[i];
-    let mut head = row()
-        .w_full()
-        .gap(space.inline)
-        .items_start()
-        .child(sign(chosen, look))
-        .child(
-            col()
-                .grow(1.0)
-                .min_w(0.0)
-                .child(part(s, b, dec, PartKind::OptionLabel, Some(i), look)),
-        );
-    if dec.recommended == Some(i) {
-        head = head.child(
-            label(look.tr("recommended"))
-                .font(look.page.text.note)
-                .color(look.page.choice)
-                .key(format!("rec-{}-{i}", b.id)),
-        );
-    }
-    let mut r = row_box(chosen || s.waits_on(&b.id, i), look)
-        .on(col().key(format!("opt-{}-{i}", b.id)).w_full().gap(space.tight))
-        .cursor(rune::Cursor::Pointer)
-        .label(format!("{}: {}", o.label, o.text))
-        .child(head);
-    if chosen {
-        r = r.child(el().size(0.0, 0.0).key(format!("chosen-{}-{i}", b.id)));
-    }
-    if !o.text.trim().is_empty() {
-        r = r.child(col().w_full().pl(CHECK + space.inline).child(part(
+    let named = option_row::short(&o.label);
+    let letter = match named {
+        true => colored(
             s,
             b,
             dec,
-            PartKind::OptionText,
-            Some(i),
+            (PartKind::OptionLabel, Some(i)),
+            option_row::ink(chosen, look),
             look,
-        )));
+        )
+        .w_fit(),
+        false => option_row::sign(i, chosen, look).key(format!("letter-{}-{i}", b.id)),
+    };
+    let mut words = col().gap(look.page.space.tight);
+    if !named {
+        words = words.child(part(s, b, dec, PartKind::OptionLabel, Some(i), look));
+    }
+    if !o.text.trim().is_empty() {
+        words = words.child(part(s, b, dec, PartKind::OptionText, Some(i), look));
+    }
+    let on = chosen || s.waits_on(&b.id, i);
+    let circle = option_row::circle(letter, chosen, look);
+    let after = option_row::recommended(b, dec, i, look);
+    let mut r = option_row::option_row(format!("opt-{}-{i}", b.id), on, circle, words, after, look)
+        .cursor(rune::Cursor::Pointer)
+        .a11y_selected(chosen)
+        .label(format!("{}: {}", o.label, o.text));
+    if chosen {
+        r = r.child(el().size(0.0, 0.0).key(format!("chosen-{}-{i}", b.id)));
     }
     let (id, base) = (b.id.clone(), b.content_version());
-    r.on_press(move |s: &mut Window, tx: &mut Tx| s.press_option(&id, i, base, tx))
-}
-
-/// The check, on the middle of the first line of the words beside it.
-fn sign(on: bool, look: Look) -> El {
-    let line = look.page.text.body.line_px();
-    row().h(line).items_center().child(check(on, look))
+    r.on_pressing_change(|s: &mut Window, down, _: &mut Tx| s.dragged &= !down)
+        .on_press(move |s: &mut Window, tx: &mut Tx| s.press_option(&id, i, base, tx))
 }
 
 /// The saved own answer with its «Изменить», or the row that opens its field.
@@ -205,35 +187,31 @@ fn own(s: &Window, b: &Block, dec: &Decision, look: Look) -> El {
         })
         .build(look.k)
         .key(format!("own-edit-{}", b.id));
-    let r = row()
-        .key(format!("own-{}", b.id))
-        .w_full()
-        .gap(look.page.space.inline)
-        .items_start();
-    row_box(true, look)
-        .on(r)
-        .child(sign(true, look).child(el().size(0.0, 0.0).key(format!("own-chosen-{}", b.id))))
-        .child(
-            col()
-                .grow(1.0)
-                .min_w(0.0)
-                .child(part(s, b, dec, PartKind::Own, None, look)),
-        )
-        .child(edit)
+    let words = col().child(part(s, b, dec, PartKind::Own, None, look));
+    let circle = option_row::pencil(true, look);
+    option_row::option_row(format!("own-{}", b.id), true, circle, words, Some(edit), look)
+        .child(el().size(0.0, 0.0).key(format!("own-chosen-{}", b.id)))
 }
 
 /// One part as Markdown in the page's body text: its words can be selected, the quotes of its
 /// open threads are painted, wide tables and code scroll inside it.
 fn part(s: &Window, b: &Block, dec: &Decision, kind: PartKind, option: Option<usize>, look: Look) -> El {
+    colored(s, b, dec, (kind, option), look.k.c.text_base, look).w_full()
+}
+
+/// [`part`] in `color`, as wide as its words.
+fn colored(s: &Window, b: &Block, dec: &Decision, at: (PartKind, Option<usize>), color: Color, look: Look) -> El {
+    let (kind, option) = at;
     let at = Drawn {
         block: b.id.clone(),
         kind,
         option,
     };
     let src = at.text(dec).unwrap_or_default();
-    let style = MarkdownStyle::from_kit(look.k)
-        .body_font(look.page.text.body)
-        .text(look.k.c.text_base);
+    let ty = &look.page.text;
+    let in_circle = kind == PartKind::OptionLabel && option_row::short(src);
+    let font = if in_circle { ty.small_strong } else { ty.body };
+    let style = MarkdownStyle::from_kit(look.k).body_font(font).text(color);
     let md = markdown(src).scroll_wide(true).wrap_anywhere(true).style(style);
     let field = field(&at, dec);
     let words = Words {
@@ -242,7 +220,7 @@ fn part(s: &Window, b: &Block, dec: &Decision, kind: PartKind, option: Option<us
         signs: signs(s, b, &at, src),
         marks: field.as_ref().map(|f| search::marks(s, f)).unwrap_or_default(),
         hit: field.as_ref().and_then(|f| s.hit_in(f)),
-        color: look.k.c.text_base,
+        color,
     };
     // Its words are in the page's one selection, not in one of their own: a drag into another
     // part takes words of both, so the window can say that it is no question.
@@ -251,7 +229,6 @@ fn part(s: &Window, b: &Block, dec: &Decision, kind: PartKind, option: Option<us
             .build(look.k)
             .selection_group(false)
             .key(at.key())
-            .w_full()
     });
     let ids = beside::quotes(s, b, Some(&at)).into_iter().map(|(t, _)| t.id.clone());
     beside::follow(s, md, &at.key(), ids.collect())

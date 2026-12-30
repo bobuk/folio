@@ -1,25 +1,25 @@
-//! Ways through a long document (SPEC §7): what waits for the person in its places
-//! ([`crate::places`]), what holds Done, and the panels that lead to them. A host
+//! Ways through a long document (SPEC §7): its places ([`crate::places`]), from one thing that holds
+//! Done to the next ([`crate::blockers`]), and the panels that lead to them. A host
 //! turns each part on ([`crate::Host::outline`], [`crate::Host::search`],
 //! [`crate::Host::attention`]). When the place the person came to goes, they go on from the next one
 //! that is still there. Nothing here writes to the document.
 
 use std::cell::{Cell, RefCell};
 
-use folio_core::{ChangeKind, Document, Readiness, SuggestionStatus};
+use folio_core::{ChangeKind, Document};
 use rune::{El, ElementInfo, Key, KeyEvent, LiveRegion, ScrollPos, ScrollSource, Tx};
 
 use crate::changes::Gone;
 use crate::host::Host;
 use crate::look::Look;
 use crate::parts::block_key;
-use crate::places::{Target, entry_words, groups, index, order, place_key, section_key, thread_of};
+use crate::places::{Target, entry_words, groups, index, place_key, section_key, thread_of};
 use crate::search::Search;
 use crate::texts;
 use crate::win::Window;
 
-/// From this width on the outline stands beside the text; below it opens over the text.
-pub(crate) const WIDE: f32 = 900.0;
+/// From this width on the outline stands in the margin of the text; below it opens over the text.
+pub(crate) const WIDE: f32 = 1140.0;
 
 /// The room above a place the page scrolled to.
 pub(crate) const ABOVE: f32 = 12.0;
@@ -68,19 +68,12 @@ impl Back {
 /// Words instead of a place to go to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Notice {
-    /// Nothing waits for the person.
+    /// Nothing holds Done.
     Nothing,
     /// Done waits for the first block.
     Empty,
     /// The place is not in the document any more.
     Gone,
-}
-
-/// What holds Done, in the order of the list in the footer.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Blocker {
-    Empty,
-    At(Target),
 }
 
 /// The place the person came to last.
@@ -94,15 +87,15 @@ pub(crate) struct At {
 #[derive(Default)]
 pub(crate) struct Nav {
     pub can: Can,
-    /// The outline stands beside the text; the view says so.
+    /// The margin has room for the outline; the view says so.
     pub wide: Cell<bool>,
-    /// The person hid the outline beside the text.
-    pub hidden: bool,
-    /// What had the focus when the outline beside the text was asked for.
-    pub rail: Option<Back>,
-    /// The outline over the text: open, with what had the focus before. The view closes it when
-    /// the window grows wide.
+    /// The outline in the margin, and the one over the text: open, with what had the focus before.
+    /// Both are closed when the window opens, and the view closes one for good when the window gets
+    /// the width of the other: only the person opens an outline.
+    pub rail: RefCell<Option<Back>>,
     pub over: RefCell<Option<Back>>,
+    /// The list of what holds Done: open, with what had the focus before.
+    pub remaining: Option<Back>,
     /// The help: open, with what had the focus before.
     pub help: Option<Back>,
     pub search: Search,
@@ -115,17 +108,6 @@ pub(crate) struct Nav {
     /// The outline's current row as drawn, and the last one scrolled into its list.
     pub current: RefCell<Option<Target>>,
     pub revealed: Option<Target>,
-}
-
-/// What holds Done, in the order [`crate::view::holds`] says it.
-pub(crate) fn blockers(r: &Readiness) -> Vec<Blocker> {
-    let empty = r.empty.then_some(Blocker::Empty).into_iter();
-    let waiting = r.waiting.iter().map(|b| Target::Decision(b.clone()));
-    let rewriting = r.rewriting.iter().map(|b| Target::Block(b.clone()));
-    let threads = r.open_threads.iter().map(|t| Target::Thread(t.clone()));
-    empty
-        .chain(waiting.chain(rewriting).chain(threads).map(Blocker::At))
-        .collect()
 }
 
 /// A row of the outline.
@@ -199,35 +181,17 @@ impl Window {
         (!at.next && !self.nav.scrolled).then_some(&at.target)
     }
 
-    /// What waits for the person, in the order of the page: decisions, answers they have not
-    /// looked at, suggestions nobody decided.
-    pub(crate) fn attention(&self) -> Vec<Target> {
-        let d = &self.snap.document;
-        let mut all = order(d);
-        all.retain(|t| match t {
-            Target::Decision(b) => self.snap.readiness.waiting.contains(b),
-            Target::Message(m) => d
-                .threads
-                .iter()
-                .any(|t| t.messages.last().is_some_and(|l| &l.id == m) && self.fresh(t)),
-            Target::Suggestion(s) => d
-                .suggestion(s)
-                .is_some_and(|(_, s)| s.status == SuggestionStatus::Proposed),
-            _ => false,
-        });
-        all
-    }
-
-    /// Goes to the next thing that waits for the person: after the place they came to last, or,
-    /// when they scrolled away from it, from what the page shows. It goes round.
+    /// Goes to the next thing that holds Done: after the place the person came to last, or, when
+    /// they scrolled away from it, from what the page shows. It goes round, and writes nothing.
     pub(crate) fn next_attention(&mut self, tx: &mut Tx) {
         tx.read_elements(|s: &mut Window, all, tx| s.next_from(all, tx));
     }
 
     fn next_from(&mut self, elements: &[ElementInfo], tx: &mut Tx) {
-        let wants = self.attention();
+        let wants = self.blockers();
         if wants.is_empty() {
-            return self.say(Notice::Nothing, tx);
+            let empty = self.snap.readiness.empty && !self.snap.document.done();
+            return self.say(if empty { Notice::Empty } else { Notice::Nothing }, tx);
         }
         let d = &self.snap.document;
         let rect = |k: &str| elements.iter().find(|e| e.key.as_deref() == Some(k)).map(|e| e.rect);
@@ -252,11 +216,6 @@ impl Window {
             None => wants.iter().position(below),
         };
         let target = wants[next.unwrap_or(0)].clone();
-        if let Target::Message(_) = &target
-            && let Some(t) = thread_of(d, &target)
-        {
-            self.look_thread(&t);
-        }
         self.go(target, tx);
     }
 
@@ -309,31 +268,12 @@ impl Window {
         self.nav.over.get_mut().take().or(help)
     }
 
-    fn say(&mut self, what: Notice, tx: &mut Tx) {
+    pub(crate) fn say(&mut self, what: Notice, tx: &mut Tx) {
         if let Some(back) = self.uncover() {
             back.restore(tx);
         }
         self.nav.notice = Some(what);
         tx.announce(texts::t(self.lang(), what.words()), LiveRegion::Polite);
-    }
-
-    /// Goes to blocker `i` of the footer's list, or says why there is no place to go to.
-    pub(crate) fn go_blocker(&mut self, i: usize, tx: &mut Tx) {
-        match blockers(&self.snap.readiness).into_iter().nth(i) {
-            Some(Blocker::At(target)) => self.go(target, tx),
-            Some(Blocker::Empty) => self.say(Notice::Empty, tx),
-            None => {}
-        }
-    }
-
-    /// ⌘D and the footer's button: Done, or the first thing that holds it.
-    pub(crate) fn finish(&mut self, tx: &mut Tx) {
-        let held = !self.snap.readiness.ready() && !self.snap.document.done();
-        if held && self.nav.can.attention {
-            self.go_blocker(0, tx);
-        } else {
-            self.done();
-        }
     }
 
     /// The search button: the search takes the way back from the panels it closes.
@@ -342,26 +282,22 @@ impl Window {
         self.open_search(back, tx);
     }
 
-    /// Shows or hides the outline: beside the text in a wide window, over it in a narrow one.
+    /// Shows or hides the outline: in the margin of a wide window, over the text of a narrow one.
     pub(crate) fn toggle_outline(&mut self, tx: &mut Tx) {
-        let shown = if self.nav.wide.get() {
-            !self.nav.hidden
-        } else {
-            self.nav.over.get_mut().is_some()
+        let wide = self.nav.wide.get();
+        let shown = match wide {
+            true => self.nav.rail.get_mut().is_some(),
+            false => self.nav.over.get_mut().is_some(),
         };
         let back = self.uncover();
         if shown {
-            if self.nav.wide.get() {
-                self.hide_rail(tx);
-            }
+            self.hide_rail(tx);
             return back.into_iter().for_each(|b| b.restore(tx));
         }
         let back = Some(back.unwrap_or_else(|| Back::of(tx)));
-        if self.nav.wide.get() {
-            self.nav.hidden = false;
-            self.nav.rail = back;
-        } else {
-            *self.nav.over.get_mut() = back;
+        match wide {
+            true => *self.nav.rail.get_mut() = back,
+            false => *self.nav.over.get_mut() = back,
         }
         self.nav.revealed = None;
         let entries = self.entries();
@@ -372,14 +308,11 @@ impl Window {
     }
 
     fn hide_rail(&mut self, tx: &mut Tx) {
-        self.nav.hidden = true;
-        let back = self.nav.rail.take();
         // The focus stays where it is, unless it was in the outline.
-        if tx.focus_within("outline") {
-            match back {
-                Some(back) => back.restore(tx),
-                None => tx.focus("nav-outline", true),
-            }
+        if let Some(back) = self.nav.rail.take()
+            && tx.focus_within("outline")
+        {
+            back.restore(tx);
         }
     }
 
@@ -408,6 +341,7 @@ impl Window {
         self.changes.sight.act(tx);
         if let Some(back) = self.nav.help.take().or_else(|| self.nav.over.get_mut().take()) {
             back.restore(tx);
+        } else if self.close_remaining(tx) {
         } else if self.nav.search.open.is_some() {
             self.close_search(tx);
         } else {
@@ -428,9 +362,10 @@ impl Window {
         }
     }
 
-    /// Escape in the outline beside the text hides it, when no panel is over it.
+    /// Escape in the outline in the margin hides it, when no panel is over it.
     pub(crate) fn escape_rail(&mut self, ev: &KeyEvent, tx: &mut Tx) -> bool {
-        let panel = self.nav.help.is_some() || self.nav.search.open.is_some() || self.nav.notice.is_some();
+        let nav = &self.nav;
+        let panel = nav.help.is_some() || nav.remaining.is_some() || nav.search.open.is_some() || nav.notice.is_some();
         if ev.key != Key::Escape || panel {
             return false;
         }
@@ -493,7 +428,7 @@ impl Window {
             };
         }
         let over = match self.nav.notice {
-            Some(Notice::Nothing) => !self.attention().is_empty(),
+            Some(Notice::Nothing) => !self.snap.readiness.ready(),
             Some(Notice::Empty) => !self.snap.readiness.empty,
             _ => false,
         };

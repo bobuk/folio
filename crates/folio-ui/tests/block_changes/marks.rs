@@ -41,6 +41,8 @@ fn color(w: &Win, key: &str) -> Option<Color> {
 fn a_changed_an_added_and_a_removed_block_are_told_apart() {
     let (was, now) = story();
     let mut w = opened(&was, &now);
+    // At once: what stays on the page for a while is read.
+    tap(&mut w, "nav-outline");
     assert_eq!(page(&w), ["block-a", "block-b", "gone-c", "gone-e", "block-d"]);
     assert!(!w.has("mark-a"));
     let kind = |w: &Win, key: &str, words: &'static str| assert!(label(w, key).starts_with(text_of(words)), "{key}");
@@ -62,7 +64,7 @@ fn a_changed_an_added_and_a_removed_block_are_told_apart() {
     }
     assert!(!w.has("outline-block-a-change"));
     // The row of a removed block in the outline leads to its place.
-    w.press("outline-gone-c");
+    tap(&mut w, "outline-gone-c");
     assert_eq!(w.focused().as_deref(), Some("gone-c"));
 }
 
@@ -195,6 +197,7 @@ fn answered() -> Win {
 #[test]
 fn an_answer_is_not_a_change_and_is_read_as_before() {
     let mut w = answered();
+    w.shift_cmd('o');
     let answers = |w: &Win| {
         let d = &w.rt.state.snap.document;
         d.threads.iter().filter(|t| w.rt.state.fresh(t)).count()
@@ -218,7 +221,7 @@ fn an_answer_is_not_a_change_and_is_read_as_before() {
 fn a_next_press_after_only_an_answer_goes_to_no_change() {
     let d = doc(vec![text_block("a", "x")]);
     let w = opened(&d, &d);
-    assert!(!w.has("changes-next") && w.has("nav-next"), "its own control stays");
+    assert!(!w.has("changes-next") && w.has("nav-search"), "the bar stays");
 }
 
 #[rstest]
@@ -254,8 +257,9 @@ fn a_host_that_does_not_follow_changes_has_the_marks_and_ops_it_had() {
     let mut d = doc(vec![text_block("a", "x"), text_block("b", "y"), text_block("c", "z")]);
     d.blocks[0].seen = false;
     d.blocks[1].seen = false;
-    let mut w = navigated(d.clone(), Policy::standalone(), SIZE);
+    let mut w = navigated(d.clone(), Policy::standalone(), ROOMY);
     w.rt.window_focus(true);
+    w.shift_cmd('o');
     assert!(!w.has("changes-next") && w.has("mark-a") && w.has("outline-block-a-new"));
     assert!(!w.has("outline-block-a-change"));
     pass(&mut w, 3.0);

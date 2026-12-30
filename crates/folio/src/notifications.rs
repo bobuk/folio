@@ -132,6 +132,15 @@ fn press(c: &rune_notify::Click) -> Press {
 /// Opens the window of a document in a process of its own.
 pub type Opener = Arc<dyn Fn(&Path) -> io::Result<()> + Send + Sync>;
 
+/// What [`Router::bring`] did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Brought {
+    /// A new window opens.
+    Opened,
+    /// The document had its window, which was asked to come to the front.
+    Open,
+}
+
 /// Leads a pressed notification to its document: the open window finds the press by itself; with
 /// none open, one opens and finds it.
 #[derive(Clone)]
@@ -148,6 +157,27 @@ impl Router {
             open,
             clock,
         }
+    }
+
+    /// Shows the window of a document: the one that is open comes to the front as after a press,
+    /// and only with none open one opens. A document has one window.
+    pub fn bring(&self, document: &Path) -> io::Result<Brought> {
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+        let all = self.registry.windows();
+        let Some((window, w)) = all.into_iter().find(|(_, w)| w.document == document) else {
+            return (self.open)(document).map(|()| Brought::Opened);
+        };
+        let id = format!("b{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::SeqCst));
+        let posted = Posted {
+            document: w.document,
+            window,
+            targets: Vec::new(),
+            at: (self.clock)(),
+            token: None,
+        };
+        self.registry.post(&id, &posted)?;
+        self.press(&Press { id, token: None });
+        Ok(Brought::Open)
     }
 
     /// False: this notification is not folio's, or it was pressed before.

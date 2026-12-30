@@ -1,121 +1,93 @@
-//! The way to what waits for the person.
+//! The way to what holds Done: Next and ⇧⌘J visit what the list has, and nothing else.
 
-use folio_core::{Content, Document, Kind, Op, Policy, apply};
-use folio_ui::sample;
+use folio_core::{DocState, Document, Kind, MessageKind, Policy};
+use folio_ui::sample::{self, design};
 use rune::{Key, Mods};
 
 use crate::common::*;
 
-/// The sample with a suggestion in a closed thread and a decided one.
-fn with_a_closed_thread() -> Document {
+/// The sample by CM's rules, where unanswered questions hold Done, with a block to rewrite.
+fn mixed() -> Document {
     let mut d = sample::document();
-    let p = Policy::standalone();
-    let base = d.block("goal").unwrap().content_version();
-    let suggest = |t: u32, text: &str| {
-        Op::agent(Kind::Suggest {
-            thread: tid(t),
-            id: None,
-            to: None,
-            base,
-            text: text.into(),
-        })
-    };
-    let reject = |d: &Document| Kind::Reject {
-        suggestion: d.thread(&tid(1)).unwrap().suggestions[0].id.clone(),
-    };
-    d = apply(&d, suggest(1, "другим окном"), &p).unwrap().document;
-    d = apply(&d, Op::person(reject(&d)), &p).unwrap().document;
-    d = apply(&d, suggest(1, "своим окном"), &p).unwrap().document;
-    let close = Op::person(Kind::CloseThread { thread: tid(1) });
-    apply(&d, close, &p).unwrap().document
+    d.blocks[2].rewrite = true;
+    d
 }
 
+/// Every kind of what holds Done in [`mixed`], from the top of the page.
+const STOPS: [&str; 4] = ["decision-r1", "block-store", "thread-t0002", "thread-t0003"];
+
 #[test]
-fn next_visits_decisions_answers_and_suggestions_in_order_and_goes_round() {
-    let mut w = navigated(sample::document(), Policy::standalone(), NARROW);
-    let stops = ["msg-t0001.2", "decision-r1", "suggestion-s0001"];
-    assert_eq!(w.words("nav-next"), "Дальше · 3");
-    for (i, key) in stops.iter().enumerate() {
+fn next_visits_all_kinds_in_the_order_of_the_page_and_goes_round() {
+    let mut w = navigated(mixed(), Policy::cm(), NARROW);
+    assert_eq!(w.words("nav-next"), text_of("next"));
+    for key in STOPS.iter().chain(&STOPS[..1]) {
         w.shift_cmd('j');
         assert_eq!(w.focus().as_deref(), Some(*key));
-        let show = if i == 1 { "block-r1" } else { key };
+        let show = if *key == "decision-r1" { "block-r1" } else { key };
         assert!(w.on_page(show), "{key} is not on the page");
     }
-    // The answer was looked at, so it is not a stop any more; the rest stays.
-    assert_eq!(w.words("nav-next"), "Дальше · 2");
     w.press("nav-next");
-    assert_eq!(w.focus().as_deref(), Some("decision-r1"));
-    w.press("nav-next");
-    assert_eq!(w.focus().as_deref(), Some("suggestion-s0001"));
+    assert_eq!(w.focus().as_deref(), Some(STOPS[1]));
     assert!(w.host.applied().is_empty(), "going there wrote to the document");
-    // A decided suggestion is no stop.
-    w.press("reject-s0001");
-    w.shift_cmd('j');
-    assert!(w.on_page("opt-r1-1"));
+}
+
+/// What is only new or proposed holds nothing where the policy says so.
+#[test]
+fn an_answer_and_a_suggestion_are_no_stops_where_they_hold_nothing() {
+    let mut w = navigated(sample::document(), Policy::standalone(), NARROW);
+    assert_eq!(w.words("remaining"), "Осталось 1");
+    for _ in 0..2 {
+        w.shift_cmd('j');
+        assert_eq!(w.focus().as_deref(), Some("decision-r1"));
+    }
     w.press("opt-r1-1");
     w.shift_cmd('j');
     assert_eq!(w.words("notice-words"), text_of("nothing_waits"));
+    assert!(w.has("suggestion-s0001") && !w.has("nav-next"));
     w.key(Key::Escape, Mods::default());
     assert!(!w.has("notice"));
 }
 
 #[test]
-fn next_shows_a_suggestion_of_a_closed_thread_and_leaves_it_closed() {
-    let mut w = navigated(with_a_closed_thread(), Policy::standalone(), NARROW);
-    assert!(!w.has("suggestion-s0003"));
-    w.shift_cmd('j');
-    let at = w.focus().unwrap();
-    assert!(at.starts_with("suggestion-"), "{at}");
-    assert!(w.on_page(&at) && w.words(&at).contains("своим"), "{}", w.words(&at));
-    assert!(w.host.document().thread(&tid(1)).unwrap().closed());
-    assert!(w.host.applied().is_empty());
-}
-
-#[test]
 fn next_starts_from_what_the_page_shows() {
-    let mut w = navigated(sample::document(), Policy::standalone(), NARROW);
+    let mut w = navigated(mixed(), Policy::cm(), NARROW);
     w.wheel(-20_000.0);
     w.shift_cmd('j');
-    assert_eq!(w.focus().as_deref(), Some("suggestion-s0001"));
+    assert_eq!(w.focus().as_deref(), Some("block-store"), "it is still on the page");
     w.wheel(20_000.0);
     w.shift_cmd('j');
-    assert_eq!(w.focus().as_deref(), Some("msg-t0001.2"), "not from the top again");
+    assert_eq!(w.focus().as_deref(), Some("decision-r1"), "not from the top again");
 }
 
 #[test]
-fn a_proposed_suggestion_that_cannot_be_accepted_is_a_stop_and_says_why_and_a_stale_one_is_no_stop() {
-    let mut w = navigated(sample::document(), Policy::standalone(), NARROW);
-    // Another program wrote the block: nobody decided the suggestion, and its words are gone.
-    let mut doc = w.host.document();
-    doc.blocks[2].content = Content::Text {
-        text: "Совсем другие слова.".into(),
-    };
-    w.host.set_document(doc);
-    w.wheel(-20_000.0);
+fn a_new_thing_on_the_way_is_a_stop_and_an_answered_one_is_not() {
+    let mut w = navigated(mixed(), Policy::cm(), NARROW);
     w.shift_cmd('j');
-    assert_eq!(w.focus().as_deref(), Some("suggestion-s0001"));
-    assert!(w.has("why-s0001"));
-    w.press("accept-s0001");
-    assert!(w.host.applied().is_empty(), "accepted on other words");
-    // folio's own edit makes it stale.
-    let base = w.host.document().block("store").unwrap().content_version();
+    assert_eq!(w.focus().as_deref(), Some("decision-r1"));
+    // The agent rewrites the block after it, and the person asks about the goal once more.
+    let mut doc = w.host.document();
+    doc.blocks[2].rewrite = false;
+    w.host.set_document(doc);
     person(
         &w,
-        Kind::Edit {
-            block: "store".into(),
-            base: Some(base),
-            text: "Ещё другие слова.".into(),
+        Kind::Ask {
+            thread: None,
+            block: "goal".into(),
+            range: None,
+            text: "А зачем?".into(),
+            kind: MessageKind::Question,
         },
     );
     w.settle();
-    assert_eq!(w.words("nav-next"), "Дальше · 2");
-    assert!(w.has("why-s0001"));
+    for key in ["thread-t0002", "thread-t0003", "thread-t0004", "decision-r1"] {
+        w.shift_cmd('j');
+        assert_eq!(w.focus().as_deref(), Some(key));
+    }
 }
 
 #[test]
 fn a_place_that_went_gives_way_to_the_next_one() {
-    let mut w = navigated(sample::document(), Policy::standalone(), NARROW);
-    w.shift_cmd('j');
+    let mut w = navigated(mixed(), Policy::cm(), NARROW);
     w.shift_cmd('j');
     assert_eq!(w.focus().as_deref(), Some("decision-r1"));
     // The decision goes, and another one comes before everything: it is not «the next».
@@ -126,8 +98,20 @@ fn a_place_that_went_gives_way_to_the_next_one() {
     w.host.set_document(doc);
     w.settle();
     assert!(w.has("decision-r0") && !w.has("decision-r1"));
+    for key in ["block-store", "thread-t0002", "thread-t0003", "decision-r0"] {
+        w.shift_cmd('j');
+        assert_eq!(w.focus().as_deref(), Some(key));
+    }
+}
+
+/// A finished document holds nothing, also when one of its decisions was never answered.
+#[test]
+fn a_finished_document_has_no_stops() {
+    let mut doc = design::waiting();
+    doc.meta.done_at = Some(1);
+    doc.meta.state = DocState::Done;
+    let mut w = navigated(doc, Policy::standalone(), NARROW);
+    assert!(w.has("reopen") && !w.has("remaining"));
     w.shift_cmd('j');
-    assert_eq!(w.focus().as_deref(), Some("suggestion-s0001"));
-    w.shift_cmd('j');
-    assert_eq!(w.focus().as_deref(), Some("decision-r0"));
+    assert!(!w.focus().is_some_and(|k| k.starts_with("decision-")));
 }

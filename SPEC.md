@@ -465,8 +465,8 @@ pending too, in an open or a closed thread, until a report, a withdrawal or Done
 - `folio review FILE [--context FILE] [--no-window]` — opens the window and prints the same events as JSON
   lines as they happen, until Done; the last line is the result. For Claude Code's Monitor; after a Monitor
   ends (5 to 30 minutes), `folio review --resume CURSOR` goes on without opening a second window.
-  The window is a process of its own. At Done `review` prints the result and ends at once; the window stays
-  with the tasks (§9) until the person leaves them. A window closed before Done ends `review`, a signal to
+  The window is a process of its own. At Done `review` prints the result and ends at once, and so does the window; it
+  stays only with the tasks (§9), when the person asked for them. A window closed before Done ends `review`, a signal to
   `review` closes the window, and a stream that ended by itself (nobody reads it, `taken`) leaves it open.
 - `folio tasks FILE --json` — the tasks of a finished document as the window shows them (§9). It only reads.
 - Events: `question`, `reply` (the person added to a thread), `instruction` (a new message that is one),
@@ -651,8 +651,12 @@ and Linux; `docs/commands.md` has the commands, the call protocol, the limits of
   `open_document`, `forget_document`; `folio_ui::run_list` draws it. A host that gives none (CM) has no list,
   and its window is as before. `folio list [--group open|recent|done] [--search TEXT] [--json]` prints the same
   rows, also in a build with no window, where `folio` alone prints the unfinished ones.
-- One window per document. Rendered Markdown block by block; decisions as option rows (pick by click; the
-  recommended one marked; waiting ones highlighted); threads under their block, closed ones folded.
+- One window per document: the list and the panel after Done bring the open one to the front. Rendered Markdown block by
+  block, in a column in the middle of the window; threads under their block, closed ones folded.
+- **A decision** is its question and a plain row for each option: the label in a circle, the words, and for the
+  recommended one «рекомендую» in words. The rows have no frame and no common background; only the chosen row,
+  the one under the pointer and the one with the focus are lit. Long words break inside their row. A dot at the
+  heading says that the decision waits. Both renderers draw the same rows (`option_row.rs`).
 - **Threads beside their words** (`Host::threads_beside`, off by default, on in the file host). In a wide page an open
   thread is a card on the right, at the first line of its quote or under the card before it; in a narrow one it stands
   after the paragraph (or the list, table, part of a decision) of its quote. The order is that of the quotes; a thread
@@ -734,12 +738,12 @@ and Linux; `docs/commands.md` has the commands, the call protocol, the limits of
   reports, also in a closed thread. ⌘⇧I changes the field with the focus, the question open at a selection
   while nothing has the focus, or the selected message (a press or Tab selects it), and nothing else; the
   typed words and the focus stay. A folded closed thread says how many instructions are open in it. The
-  exact number for the document stands beside «Готово» until Done; it does not hold «Готово», and nothing
-  asks to confirm.
+  exact number for the document stands at the left of the footer until Done, and at zero it is not there; it does not
+  hold «Готово», and nothing asks to confirm.
 - Thread status from §5 (в очереди, агент отвечает · note, агент не слушает). The state of a choice
   stands beside who chose; a block marked `rewrite` says «ждёт переписывания», and «переписывается»
   only while the agent's word about it is fresh.
-- One line about the agent (§5) above «Готово», also with decisions alone. When the agent is silent or
+- One line about the agent (§5) at the left of the footer, also with decisions alone. When the agent is silent or
   stopped, a button copies a request to it with the document's path (go on, check what is open, keep
   watching); it sends nothing. The line follows the clock with no write. A host that watches its agent
   itself (CM) gives no `Host::document_path` and has no line.
@@ -798,13 +802,37 @@ and Linux; `docs/commands.md` has the commands, the call protocol, the limits of
     stay. «Не отменять» or Esc writes nothing.
   - Where a later change is in the same place, nothing is written: the window says so and shows what the action
     left against what is there now. «Оставить как есть…» takes the action off the list and goes to the one before.
-- «Готово» at the bottom, with the list of what holds it. While something does, it writes nothing:
-  disabled, or with `Host::attention` it leads to the first thing in the list.
+- **The footer** is one strip under the page. Left: the agent, and the number of open instructions. Right: «Осталось N»,
+  «Дальше» and «Готово ⌘D». In a narrow window the left part stands above the buttons.
+  - What holds «Готово» comes from the host's policy (`Snapshot::readiness`), in the order of the document. While
+    something does, «Готово» is grey and writes nothing: disabled, or with `Host::attention` it leads to the first
+    thing. An empty document says that it has nothing yet, leads nowhere and is not finished.
+  - «Осталось N» opens the list of these things over the button: each with its place and why it holds, a full circle
+    for what waits for the person, a hollow one for what waits for the agent. The list scrolls, and stays open while
+    the person goes from one to another. A new snapshot keeps its scroll and its focus; when the thing with the focus
+    is gone, the focus is on no other row.
+  - With nothing left, «Осталось» and «Дальше» go away and «Готово» is in the colour of the theme. That alone
+    finishes nothing. A press in the first 0.4 s after the change is taken as meant for «Дальше», which stood there.
+- **Done closes the window**, by the button and by ⌘D, in an ordinary window and in a review alike.
+  First what was typed and not sent is kept, then Done is written, then the window ends. When one of the two fails
+  the window stays with the reason, and nothing says that the document is done. A document that was done as the window
+  opened is there to read: the window stays, and nothing opens it to work again but «Открыть снова». Done that came
+  from elsewhere ends only a review.
+  - After it the host may show a panel apart from the window (`Host::completion`, `CompletionDesk`; none by default):
+    «Готово.», the title and «Открыть снова», for 10 s (`completion::STAY`), longer under the pointer. When it goes
+    the document stays done. «Открыть снова» is the op `Reopen`, and the document's window. When that fails the
+    panel says why, and stays until the person closes it. The panel never ends the app it is in: `run_completion` runs it
+    in a process of its own, and `completion::show_in` in an overlay of a host's app, which goes on after it.
+  - folio shows it on macOS from a process of its own (`crates/folio/src/completion.rs`). On Linux there is no panel:
+    the done document opens from the list, with «Открыть снова» in its footer, as on macOS when the panel is gone.
+  - «Готово и задачи…» beside «Готово», when the document gives tasks (§9): Done is written, and their
+    preview opens in this window, which then stays until the person closes it. There is no panel then.
+  - A host with its own way to finish (CM: `Parts::done`) has the same strip with its own word on the button. The
+    button and ⌘D call it; the window ends when it went through, and an error stays in the window.
 - **A done document the person may change** (`Host::edits_done`, off by default; folio's file host leaves it off):
   the fields and options work as before Done, through the same `Host::apply`; the host's policy decides (§2).
   - The footer says «Готово» and has no «Открыть снова»; a host's own `Parts::action` and the button of the tasks stay.
-  - A window that closes on Done (`Options::close_on_done`) stays when the document was done as it opened, and
-    shows the document, not its tasks. Done pressed in the window ends it as before.
+  - Its panel after Done says «Открыть документ»: the window opens again, and the document stays done.
   - A question there shows no «в очереди»: the agent writes nothing in a done document.
   - ⌘Z in a field takes back typing. ⌘Z in the window does not take back a change made after Done; it is in
     `Host::done_history`, which a host's own parts read with `Window::done_history`.
@@ -821,9 +849,10 @@ and Linux; `docs/commands.md` has the commands, the call protocol, the limits of
   was. They write nothing, and only going to an answer marks its thread as looked at.
   - The outline (⇧⌘O): the section titles and the blocks as the page has them, a section that comes
     again as its own row; a block with no heading by its first words, else by its id. It marks the
-    place being read, what waits, what is new and what the agent changed. From 900 pt of width it stands left of the text,
-    below that it opens over it. A choice takes the page and the focus there and closes the panel. A
-    window that grows wide closes the panel too, and it does not open again by itself.
+    place being read, what waits, what is new and what the agent changed. It is closed in every new window; its button
+    in the bar and ⇧⌘O open and close it. From 1140 pt of width it stands in the free margin left of the text, which
+    does not move for it; below that it opens over the text. A choice takes the page and the focus there, and
+    closes it where it is over the text. Another width of the window never opens it.
   - The search (⌘F): the words as they are, in any case, in the title, the TL;DR, the preamble, the
     blocks, the questions and options, own answers and reasons, the messages, reports and suggestions of
     every thread; not in ids, attributes or the window's own words. A block's words come before its
@@ -831,12 +860,10 @@ and Linux; `docs/commands.md` has the commands, the call protocol, the limits of
     the search, and Enter there never sends. A match in a closed thread unfolds it, and it stays closed.
     So does a reload that brings the person to another match or closes the thread of theirs; a thread
     they folded over the same match stays folded. A reload moves neither the page nor the focus.
-  - The next thing that waits (⇧⌘J, «Дальше · N»): decisions that wait, answers not looked at in open
-    threads, and suggestions nobody decided, also in closed threads; in the order of the page, in a
-    block its decision first. From the place the person came to, or after they scrolled, from what the
-    page shows; round at the end. When nothing waits, a line says so.
-  - What holds Done: each line leads to its place (a decision, a block to rewrite, an open thread; an
-    empty document has none, and a line says why).
+  - The next thing that holds Done (⇧⌘J, «Дальше»): the list of «Осталось N» in its order. From the place the person
+    came to, or after they scrolled, from what the page shows; round at the end. When nothing holds it, a line says so.
+    New answers and suggestions that do not hold Done are marked on the margin and in the outline.
+  - What holds Done: each row leads to its place (a decision, a block to rewrite, an open thread).
   - The keys (⌘/): a list of all of the above. Esc closes the top panel and gives the focus back; a
     question at a selection floats over the panels and closes first.
   - Places are ids, never positions: a reload keeps the query, the match and the place; when the place
@@ -969,7 +996,8 @@ the document. A circle, an edge to nothing and an edge to a task that is not cre
 Edits, merges and what was sent are kept by it. A merged task keeps the ids, the sources and the edges of
 both, and has no edge to itself. A removal shows the links it takes first, and can be undone.
 
-**The preview** opens after Done in the window and again from the footer of a finished document. It shows the
+**The preview** opens in the window by «Готово и задачи…», which stands beside «Готово» when the document is ready and
+gives tasks, and later from the footer of a finished document. «Готово» alone does not open it. It shows the
 order, the sources, the whole text, decisions, instructions and dependencies. To open, close or cancel it
 creates nothing, and no key creates.
 

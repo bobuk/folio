@@ -31,7 +31,12 @@ pub fn run(cli: &Cli) -> Result<i32> {
     let Some(command) = &cli.command else {
         return crate::open_list();
     };
-    if let Command::Open { file, .. } | Command::Review { file, .. } | Command::Wait { file, .. } = command {
+    if let Command::Open {
+        file, completed: false, ..
+    }
+    | Command::Review { file, .. }
+    | Command::Wait { file, .. } = command
+    {
         spoken(file, now);
     }
     match command {
@@ -109,7 +114,13 @@ pub fn run(cli: &Cli) -> Result<i32> {
             };
             finished(file, code)
         }
-        Command::Open { file, look, review } => open(file, look, *review),
+        Command::Open {
+            file,
+            look,
+            completed: true,
+            ..
+        } => crate::open_completed(&document(file)?, look),
+        Command::Open { file, look, review, .. } => open(file, look, *review),
         Command::Tasks { file, json: true, .. } => looked(file, tasks::print(&document(file)?)),
         Command::Tasks { file, look, .. } => tasks::open(file, look),
         Command::Skill => {

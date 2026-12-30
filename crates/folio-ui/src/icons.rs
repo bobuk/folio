@@ -10,13 +10,6 @@ pub static WARN: Icon = Icon {
     body: r#"<path d="M8 2.3l6 10.6H2z" stroke="currentColor" stroke-width="1.55" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 6.5v3M8 11.3v.2" stroke="currentColor" stroke-width="1.55" fill="none" stroke-linecap="round" stroke-linejoin="round"/>"#,
 };
 
-/// The chosen one.
-pub static CHECK: Icon = Icon {
-    name: "folio-check",
-    view: 16.0,
-    body: r#"<circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.55" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M5.3 8.2l1.8 1.8 3.6-3.9" stroke="currentColor" stroke-width="1.55" fill="none" stroke-linecap="round" stroke-linejoin="round"/>"#,
-};
-
 /// The outline of the document.
 pub static OUTLINE: Icon = Icon {
     name: "folio-outline",

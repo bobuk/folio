@@ -14,6 +14,7 @@ use folio_core::{
 use folio_look::Saved;
 
 use crate::call::{Call, CallError, Calling};
+use crate::completion::CompletionDesk;
 use crate::host::{AgentStatus, Applied, Host, Notify, Snapshot, Working};
 use crate::look::Look;
 use crate::media::image::ImageFiles;
@@ -60,6 +61,7 @@ struct Inner {
     answer: Result<(), CallError>,
     stops: usize,
     tasks: Option<Arc<dyn TaskDesk>>,
+    completion: Option<Arc<dyn CompletionDesk>>,
     notifications: Option<Arc<dyn NotificationDesk>>,
     /// Why the document cannot be read now.
     unreadable: Option<String>,
@@ -109,6 +111,7 @@ impl MemoryHost {
                 answer: Ok(()),
                 stops: 0,
                 tasks: None,
+                completion: None,
                 notifications: None,
                 unreadable: None,
                 history: None,
@@ -244,6 +247,12 @@ impl MemoryHost {
     /// The tasks of the document, through a desk of the test's own ([`Host::tasks`]).
     pub fn with_tasks(self, desk: Arc<dyn TaskDesk>) -> MemoryHost {
         self.lock().tasks = Some(desk);
+        self
+    }
+
+    /// The panel after Done, through a desk of the test's own ([`Host::completion`]).
+    pub fn with_completion(self, desk: Arc<dyn CompletionDesk>) -> MemoryHost {
+        self.lock().completion = Some(desk);
         self
     }
 
@@ -548,6 +557,10 @@ impl Host for MemoryHost {
 
     fn tasks(&self) -> Option<Arc<dyn TaskDesk>> {
         self.lock().tasks.clone()
+    }
+
+    fn completion(&self) -> Option<Arc<dyn CompletionDesk>> {
+        self.lock().completion.clone()
     }
 
     fn notifications(&self) -> Option<Arc<dyn NotificationDesk>> {

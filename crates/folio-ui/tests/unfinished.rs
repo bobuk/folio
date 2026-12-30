@@ -498,6 +498,42 @@ fn dropped_words_the_host_still_has_are_taken_away_later() {
     assert_eq!(kept(&host), []);
 }
 
+/// Done takes no words away: the ones the host has stay with it, and the ones nobody has hold the
+/// window open, with the reason.
+#[rstest]
+#[case::kept_by_the_host(true)]
+#[case::kept_by_nobody(false)]
+fn done_waits_for_words_that_would_go_with_the_window(#[case] keeps: bool) {
+    let host = MemoryHost::new(doc(), Policy::standalone());
+    let host = if keeps { host.with_unfinished() } else { host };
+    let mut w = window(&host);
+    w.click("reply-t0001");
+    host.break_unfinished(Some("no room"));
+    w.type_text("From where?");
+    let closes = |w: &mut Win| {
+        w.cmd(Key::Command('d'));
+        w.settle();
+        w.rt.take_shell_request() == Some(rune::Shell::Close)
+    };
+    assert!(!closes(&mut w));
+    assert_eq!((host.applied(), host.document().done()), (vec![], false));
+    let why = w.words("done-error");
+    assert_eq!(why.contains("no room"), keeps, "{why}");
+    assert!(w.words("reply-t0001").contains("From where?"), "the words went");
+    if keeps {
+        host.break_unfinished(None);
+    } else {
+        w.cmd(Key::Enter);
+        assert!(!w.has("done-error"), "the reason stayed after the words were sent");
+    }
+    assert!(closes(&mut w));
+    assert!(host.document().done() && !w.has("done-error"));
+    if keeps {
+        let thread = Place::Reply(tid(1));
+        assert_eq!(at(&host, &thread).unwrap().text, "From where?");
+    }
+}
+
 /// A host written before unfinished input: only what [`Host`] asked for then.
 struct Legacy(MemoryHost);
 

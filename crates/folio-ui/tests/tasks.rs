@@ -16,7 +16,8 @@ use common::{SIZE, Win, clock, open};
 use desk::FakeDesk;
 use folio_core::markdown::parse;
 use folio_core::{Changes, Document, Error, Kind, Op, Policy};
-use folio_ui::{Host, MemoryHost, Notify, Options, Snapshot, Window};
+use folio_ui::{CALM, Host, MemoryHost, Notify, Options, Snapshot, Window};
+use rstest::rstest;
 use rune::{App, Env, Key, Mods};
 
 const PLAN: &str = "---
@@ -133,22 +134,91 @@ fn a_host_without_tasks_has_its_window_as_before() {
 }
 
 #[test]
-fn an_open_document_shows_no_tasks_and_done_shows_them() {
+fn done_alone_opens_no_tasks_and_done_and_tasks_opens_their_preview() {
+    // Done closes the window, as with no tasks.
     let host = MemoryHost::new(document(), Policy::standalone());
     let desk = FakeDesk::over(&host);
     let mut w = open(host.clone().with_tasks(desk.clone()), None, SIZE);
-    assert!(!w.has("tasks") && !w.has("tasks-open"));
+    assert!(!w.has("tasks") && !w.has("tasks-open") && w.has("done-tasks"));
     w.cmd(Key::Command('d'));
     w.settle();
-    assert!(host.document().done() && w.has("tasks"), "the preview comes after Done");
+    assert!(host.document().done() && !w.has("tasks") && w.closes());
+
+    // The other button finishes too, and stays for the preview.
+    let host = MemoryHost::new(document(), Policy::standalone());
+    let desk = FakeDesk::over(&host);
+    let mut w = open(host.clone().with_tasks(desk.clone()), None, SIZE);
+    w.press("done-tasks");
+    w.settle();
+    assert!(host.document().done() && w.has("tasks") && !w.closes());
     w.press("tasks-close");
-    assert!(!w.has("tasks") && w.has("page"));
+    assert!(!w.has("tasks") && w.has("page") && !w.closes());
+    assert!(host.document().done(), "to close the preview opened the document again");
     w.press("tasks-open");
     assert!(w.has("tasks"), "it opens again");
     host.apply(Op::person(Kind::Reopen)).unwrap();
     w.settle();
     assert!(!w.has("tasks") && !w.has("tasks-open"), "an open document has none");
-    assert_eq!(desk.created(), 0);
+    assert_eq!((desk.created(), desk.edits()), (0, 0));
+}
+
+/// A document with no steps has only Done.
+#[test]
+fn done_and_tasks_is_there_only_with_steps_and_when_nothing_holds_done() {
+    let shows = |doc: Document| {
+        let host = MemoryHost::new(doc, Policy::standalone());
+        let desk = FakeDesk::over(&host);
+        open(host.with_tasks(desk), None, SIZE).has("done-tasks")
+    };
+    let mut plain = document();
+    plain.blocks.retain(|b| b.id == "goal");
+    let mut held = document();
+    held.blocks[0].rewrite = true;
+    assert_eq!([shows(document()), shows(plain), shows(held)], [true, false, false]);
+}
+
+/// The agent takes the last thing away while the person is at «Next»: the buttons that come to its
+/// place take no press for 0.4 seconds, and keep none for later.
+#[rstest]
+fn a_press_meant_for_next_does_not_finish_the_document(#[values("done", "done-tasks")] button: &str) {
+    let mut held = document();
+    held.blocks[0].rewrite = true;
+    let host = MemoryHost::new(held, Policy::standalone()).with_navigation();
+    let desk = FakeDesk::over(&host);
+    let mut w = open(host.clone().with_tasks(desk.clone()), None, SIZE);
+    assert!(w.has("nav-next") && !w.has("done-tasks"));
+    let start = w.rt.clock();
+    let at = |w: &mut Win, t: f64| w.rt.frame(start + t - w.rt.clock());
+    let press = |w: &mut Win| {
+        let (x, y) = w.rt.find(button).unwrap();
+        w.rt.pointer_down(x, y);
+        w.rt.pointer_up(x, y);
+    };
+    host.set_document(document());
+    at(&mut w, 0.0);
+    at(&mut w, 0.01);
+    assert!(w.has("done-tasks") && !w.has("nav-next"));
+    press(&mut w);
+    at(&mut w, 0.02);
+    at(&mut w, 0.2);
+    // Another snapshot and a redraw do not start the time again.
+    let mut renamed = document();
+    renamed.meta.title = Some("Offline notes, again".into());
+    host.set_document(renamed);
+    at(&mut w, CALM - 0.02);
+    press(&mut w);
+    at(&mut w, CALM - 0.01);
+    assert!(!host.document().done());
+    at(&mut w, CALM + 0.02);
+    at(&mut w, CALM + 0.03);
+    assert!(
+        !host.document().done() && host.applied().is_empty(),
+        "an early press was kept"
+    );
+    press(&mut w);
+    at(&mut w, CALM + 0.04);
+    assert!(host.document().done());
+    assert_eq!((w.has("tasks"), desk.created()), (button == "done-tasks", 0));
 }
 
 #[test]
@@ -161,16 +231,24 @@ fn a_document_that_was_done_before_opens_as_a_document() {
 }
 
 #[test]
-fn a_review_stays_for_its_tasks_and_closes_when_the_person_leaves_them() {
+fn a_review_closes_after_done_and_stays_for_tasks_the_person_asked_for() {
     let host = MemoryHost::new(document(), Policy::standalone());
     let desk = FakeDesk::over(&host);
     let mut w = review(host.clone().with_tasks(desk.clone()), host.clone());
     finish(&host);
     w.settle();
+    assert!(!w.has("tasks") && w.closes(), "Done from elsewhere opened the preview");
+
+    let host = MemoryHost::new(document(), Policy::standalone());
+    let desk = FakeDesk::over(&host);
+    let mut w = review(host.clone().with_tasks(desk.clone()), host.clone());
+    w.press("done-tasks");
+    w.settle();
     assert!(w.has("tasks") && !w.closes());
     w.key(Key::Escape, Mods::default());
     w.settle();
-    assert!(w.closes());
+    assert!(w.closes(), "a review ends when the person leaves the tasks");
+    assert!(host.document().done());
     assert_eq!((desk.created(), desk.edits()), (0, 0), "to leave creates nothing");
 }
 

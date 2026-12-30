@@ -30,7 +30,7 @@
 | `folio tasks FILE [--json]` | The tasks of a finished document: the window where the person creates them, or what it shows as JSON |
 | `folio pending FILE [--json]` | Every question that waits for an answer and every open instruction |
 | `folio wait FILE [--since C] [--timeout 30] [--json]` | Events after the cursor, or waits for them; choices and open instructions before it that nobody works on come again |
-| `folio review FILE [--no-window] [--resume C] [--context F]` | The window, and events as JSON lines until Done; the last line is the result. `--resume` starts with the unfinished choices and open instructions. It ends at Done; the window stays with the tasks |
+| `folio review FILE [--no-window] [--resume C] [--context F]` | The window, and events as JSON lines until Done; the last line is the result. `--resume` starts with the unfinished choices and open instructions. It ends at Done, and so does the window, unless the person asked for the tasks |
 | `folio working FILE --to MSG [--note N]` | The agent works on a question or an instruction; the window shows it |
 | `folio working FILE --block ID --event N [--rewrite BLOCK]... [--complete] [--note TEXT]` | The agent saw a choice, rewrites blocks for it, or finished with it |
 | `folio share address [ADDRESS]` | The service that your devices and this computer meet at |
@@ -198,22 +198,32 @@ thread is on the first of these places, `quote` is what they selected there, and
 
 | Key | What it does |
 |---|---|
-| ⇧⌘O | Shows or hides the outline: beside the text in a wide window, over it in a narrow one |
+| ⇧⌘O | Shows or hides the outline, closed at first: beside the text in a wide window, over it in a narrow one |
 | ⌘F | Searches the words of the document, also in threads and suggestions |
 | Enter, ⇧Enter | In the search: the next or the previous match |
-| ⇧⌘J | Goes to the next thing that waits for you: a decision, a new answer, a suggestion |
+| ⇧⌘J | Goes to the next thing that holds Done, in the order of the document |
 | ⌘Enter | Sends a question or a reply, saves your own text |
 | ⌘C | Copies the selected words |
 | A letter, Tab | With words selected: opens the comment on them |
 | ⌘⇧I | Makes the message being written, or the selected one, an instruction and back |
 | ⌘Z | Takes back the last thing you did in this window ([below](#versions-restore-and-undo)); in a text field, your typing |
-| ⌘D | Done; while something holds it, goes to the first thing that does |
+| ⌘D | Done, and the window closes; while something holds it, goes to the first thing that does |
 | ⌘W | Closes the window |
 | Esc | Closes the top panel or field; stops choosing the place of a thread |
 | ⌘/ | Shows these keys |
 
-Tab and ⇧Tab move between the buttons and rows, Enter and Space press them. A press on a line of
-what holds Done goes to its place.
+Tab and ⇧Tab move between the buttons and rows, Enter and Space press them.
+
+### Done
+
+While something holds Done, the strip at the bottom has **Remaining N** and **Next**. Remaining opens the list of what
+holds it: a press on a row goes to its place, and the list stays open. A full circle waits for you, a hollow one for the
+agent. With nothing left, Done gets its colour.
+
+Done saves and closes the window. When it cannot be saved the window stays and says why. On macOS a small panel in the
+corner then shows the title and **Open again** for ten seconds; Open again takes Done back and opens the document. After
+that, and on Linux at once, open the document from the list (`folio`): it opens to read, and **Open again** is in its
+footer. **Done and tasks…** finishes too, and shows the [tasks](#tasks-from-a-finished-document) in the same window.
 
 ## Notifications
 
@@ -536,8 +546,8 @@ not used. After the document moves it has to be bound again.
 
 ## Tasks from a finished document
 
-After Done the window shows the tasks of the document; close it, or press **Tasks** in the footer to see it
-again. `folio tasks FILE` opens it too.
+**Done and tasks…**, beside Done when nothing holds it, finishes the document and shows its tasks. In a finished document
+**Tasks** in the footer shows them again, and `folio tasks FILE` does too. Done alone does not.
 
 A task is an item of the list in a step block, or the whole block when it has no list. A step block is one of
 the section `.what`, or one with the id `steps` or `step` (`#steps`, `#step-2`) or the class `.steps` or `.step`.

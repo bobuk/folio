@@ -270,13 +270,13 @@ fn reading_leaves_the_document_and_what_waits_as_they_were() {
     let now = doc(vec![decision("d", "Where to?", &options, "")]);
     let mut w = opened(&was, &now);
     let before = w.host.snapshot();
-    let waits = said(&w, "nav-next");
+    let foot = said(&w, "footer");
     tap(&mut w, "mark-d");
     pass(&mut w, 2.0);
     let after = w.host.snapshot();
     assert_eq!(unread(&w), NONE);
     assert_eq!((after.document, after.readiness), (before.document, before.readiness));
-    assert_eq!(said(&w, "nav-next"), waits);
+    assert_eq!(said(&w, "footer"), foot);
     assert_eq!(w.host.applied(), []);
 }
 

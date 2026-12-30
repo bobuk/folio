@@ -40,7 +40,7 @@ fn the_help_lists_the_keys_the_documents_name() {
 #[test]
 fn the_buttons_of_the_bar_are_reached_by_tab_and_pressed_by_enter() {
     let mut w = navigated(sample::document(), Policy::standalone(), NARROW);
-    for key in ["nav-outline", "nav-next", "nav-search", "nav-help"] {
+    for key in ["nav-outline", "nav-search", "nav-help"] {
         w.key(Key::Tab, Mods::default());
         assert_eq!(w.focus().as_deref(), Some(key));
     }
@@ -50,6 +50,16 @@ fn the_buttons_of_the_bar_are_reached_by_tab_and_pressed_by_enter() {
     assert_eq!(w.focus().as_deref(), Some("nav-help"));
     w.shift(Key::Tab);
     assert_eq!(w.focus().as_deref(), Some("nav-search"));
+    // The buttons of the strip at the bottom come last.
+    for key in ["nav-outline", "done", "nav-next", "remaining"] {
+        w.shift(Key::Tab);
+        assert_eq!(w.focus().as_deref(), Some(key));
+    }
+    w.key(Key::Enter, Mods::default());
+    assert_eq!(w.focus().as_deref(), Some("hold-decision-r1"));
+    w.key(Key::Escape, Mods::default());
+    assert!(!w.has("remaining-list"));
+    assert_eq!(w.focus().as_deref(), Some("remaining"), "the focus did not come back");
 }
 
 #[test]
@@ -64,6 +74,7 @@ fn typed_words_stay_while_the_person_goes_round_and_the_document_changes() {
     let typed = w.rt.state.editor.as_ref().unwrap().edit.text.clone();
     assert!(typed.contains("Мой текст."));
     w.shift_cmd('j');
+    w.shift_cmd('o');
     w.press("outline-block-store");
     w.cmd(Key::Command('d'));
     agent(
@@ -75,7 +86,10 @@ fn typed_words_stay_while_the_person_goes_round_and_the_document_changes() {
         },
     );
     w.settle();
-    assert_eq!(w.words("nav-next"), "Дальше · 3", "the new answer did not come");
+    assert!(
+        w.words("thread-t0003").contains("Под цитатой."),
+        "the new answer did not come"
+    );
     assert_eq!(w.focus().as_deref(), Some("decision-r1"), "a reload moved the focus");
     let s = &w.rt.state;
     assert_eq!(s.editor.as_ref().unwrap().edit.text, typed);

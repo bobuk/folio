@@ -79,6 +79,19 @@ fn nothing_of_a_decision_leaves_the_column(#[values(360.0, 640.0)] width: f32, #
         }
     }
     assert!(checked > 60, "{checked}");
+    // The words of an option stay in its own row, beside its circle; so does the advice.
+    for i in 0..2 {
+        let [left, top, width, height] = w.rect(&format!("opt-store-{i}"));
+        let letter = w.rect(&format!("letter-store-{i}"));
+        let mut parts = vec![key(PartKind::OptionLabel, Some(i)), key(PartKind::OptionText, Some(i))];
+        parts.extend((i == 0).then(|| "rec-store-0".to_owned()));
+        for part in parts {
+            let r = w.rect(&part);
+            assert!(r[0] > letter[0] + letter[2], "{part} is under the letter");
+            assert!(r[0] + r[2] <= left + width + 0.5, "{part}");
+            assert!(r[1] >= top && r[1] + r[3] <= top + height + 0.5, "{part}");
+        }
+    }
     // The ends of the words, not only their boxes: the long word goes on on the next line.
     let line =
         w.rt.elements()

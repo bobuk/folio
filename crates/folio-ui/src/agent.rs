@@ -1,4 +1,4 @@
-//! What the window says about the agent (SPEC §7): one line above the footer, with a button
+//! What the window says about the agent (SPEC §7): one line at the left of the strip, with a button
 //! that copies a request when the agent has to be called back, and the state of each choice on
 //! its decision. The states are [`crate::status`]'s.
 
@@ -69,6 +69,21 @@ fn line_words(d: &Document, l: &Line, short: bool, look: Look) -> String {
     }
 }
 
+/// The line on a page with no strip (the tasks): it has a row of its own.
+pub fn alone(s: &Window, look: Look) -> Option<El> {
+    let space = &look.page.space;
+    let line = line(s, look)?;
+    Some(
+        row()
+            .w_full()
+            .px(space.page)
+            .py(space.lines)
+            .fill(look.k.c.bg_base)
+            .border_sides([0.5, 0.0, 0.0, 0.0], look.k.c.border_weak)
+            .child(line),
+    )
+}
+
 /// The line of the window; `None` when the host watches its agent itself, or after Done.
 pub fn line(s: &Window, look: Look) -> Option<El> {
     let run = s.run();
@@ -87,20 +102,16 @@ pub fn line(s: &Window, look: Look) -> Option<El> {
     let color = if calls { look.holds } else { k.c.text_muted };
     let mut r = row()
         .key("agent-line")
-        .w_full()
-        .gap(space.footer)
-        .px(space.page)
-        .py(space.lines)
+        .min_w(0.0)
+        .shrink()
+        .gap(space.inline)
         .items_center()
-        .fill(k.c.bg_base)
-        .border_sides([0.5, 0.0, 0.0, 0.0], k.c.border_weak)
         .child(
             text(why.unwrap_or(words))
                 .font(ty.small)
                 .color(color)
                 .wrap()
-                .grow(1.0)
-                .min_w(0.0)
+                .shrink()
                 .key("agent-words"),
         );
     if run.is_some_and(|r| r != call::Run::Stopping) {

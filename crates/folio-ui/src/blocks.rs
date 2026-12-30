@@ -20,7 +20,7 @@ use crate::search::{self, Field};
 use crate::signs::Sign;
 use crate::win::Window;
 use crate::{
-    agent, beside, changes, composer, decision, history, ordinary, pick, pieces, selection, threads, unfinished,
+    agent, beside, changes, composer, decision, footer, history, ordinary, pick, pieces, selection, threads, unfinished,
 };
 
 /// The key of a block's words; a selection's path starts with it.
@@ -89,7 +89,15 @@ pub fn block(s: &Window, b: &Block, look: Look) -> El {
     // Keyed, so a press on the words keeps its path when the mark above it goes: the first
     // click of a double click marks the block looked at, the second still opens the editor.
     let key = format!("top-{}", b.id);
-    let head = selection::steady(s, head.key(key.clone()), &key);
+    let r = &s.snap.readiness;
+    let holds = r.waiting.contains(&b.id) || r.rewriting.contains(&b.id);
+    let dot = (holds && !d.done()).then(|| {
+        let line = look.page.text.block.line_px();
+        footer::dot(!r.waiting.contains(&b.id), look)
+            .absolute(-footer::DOT - 6.0, (line - footer::DOT) / 2.0)
+            .key(format!("dot-{}", b.id))
+    });
+    let head = selection::steady(s, head.key(key.clone()).children(dot), &key);
     // A changed block, or one with a new answer, has an accent edge on its left (CM decision
     // 45); the rest keep the same room.
     let changed = if s.changes.on { false } else { !b.seen };

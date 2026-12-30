@@ -157,6 +157,12 @@ impl Win {
             .and_then(|e| e.displayed_text().map(str::to_string))
     }
 
+    /// What the list of what holds Done says of this thing.
+    fn hold(&self, key: &str) -> Option<String> {
+        let els = self.rt.elements();
+        els.into_iter().find(|e| e.key.as_deref() == Some(key))?.label
+    }
+
     fn line(&self) -> String {
         self.words("agent-words").unwrap_or_default()
     }
@@ -393,7 +399,11 @@ fn a_decision_and_its_blocks_say_where_the_agent_is() {
     });
     w.at(T + 1);
     assert_eq!(w.words("step-store").as_deref(), Some("waiting for the agent"));
-    assert_eq!(w.words("hold-0").as_deref(), Some("waiting to be rewritten: «Steps»"));
+    w.press("remaining");
+    assert_eq!(
+        w.hold("hold-block-steps").as_deref(),
+        Some("Steps: waiting to be rewritten · Agent")
+    );
     w.host.set_agent(|a| {
         let p = a.picks.get_mut("store").unwrap();
         p.acked = Some(T + 2);
@@ -405,14 +415,17 @@ fn a_decision_and_its_blocks_say_where_the_agent_is() {
         Some("the agent is rewriting: «Steps»")
     );
     assert_eq!(w.line(), "The agent is rewriting: «Steps»");
-    let hold = |w: &Win, n| w.words(&format!("hold-{n}"));
-    assert_eq!(hold(&w, 0).as_deref(), Some("being rewritten: «Steps»"));
-    assert_eq!(hold(&w, 1).as_deref(), Some("waiting to be rewritten: «Risks»"));
+    let hold = |w: &Win, id| w.hold(&format!("hold-block-{id}"));
+    assert_eq!(hold(&w, "steps").as_deref(), Some("Steps: being rewritten · Agent"));
+    assert_eq!(
+        hold(&w, "risks").as_deref(),
+        Some("Risks: waiting to be rewritten · Agent")
+    );
     w.at(T + 2 + FRESH);
     assert_eq!(w.words("step-store").as_deref(), Some("the agent has seen it"));
     assert_eq!(
-        hold(&w, 0).as_deref(),
-        Some("waiting to be rewritten: «Steps»"),
+        hold(&w, "steps").as_deref(),
+        Some("Steps: waiting to be rewritten · Agent"),
         "the claim is stale"
     );
     w.host
@@ -477,7 +490,11 @@ fn a_host_that_watches_its_agent_itself_has_no_line_and_no_new_words() {
     w.at(T + 900);
     assert!(w.host.document_path().is_none());
     assert!(w.rt.find("agent-line").is_none() && w.rt.find("step-store").is_none());
-    assert_eq!(w.words("hold-0").as_deref(), Some("being rewritten: «Steps»"));
+    w.press("remaining");
+    assert_eq!(
+        w.hold("hold-block-steps").as_deref(),
+        Some("Steps: being rewritten · Agent")
+    );
     w.press("opt-colour-0");
     assert!(w.host.applied().is_empty(), "CM's window sends no such choice");
 }

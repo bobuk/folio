@@ -382,6 +382,25 @@ impl Window {
         any | self.keep_selections()
     }
 
+    /// Some words of the person are in this window alone: the host keeps none, or could not take
+    /// these, after [`Window::keep_typed`].
+    pub(crate) fn loses_words(&self) -> bool {
+        let k = &self.kept;
+        if !k.on {
+            return self.unsent();
+        }
+        let open = |rec: &Option<Unfinished>| rec.as_ref().is_some_and(|r| k.find(&r.place).is_some());
+        let asked = self.asking() && !open(&k.ask);
+        let edited = self.editor.as_ref().is_some_and(|e| e.edit.text != e.start) && !open(&k.field);
+        let mut replies = self.replies.iter().filter(|(_, e)| !e.text.trim().is_empty());
+        let mut about = k.replies.iter().map(|(t, r)| (&r.place, self.reply_about.get(t)));
+        !k.unsaved.is_empty()
+            || asked
+            || edited
+            || replies.any(|(t, _)| !k.replies.contains_key(t))
+            || about.any(|(p, now)| k.find(p).is_some() && k.selected(p) != now)
+    }
+
     /// Hands over the words selected for the replies, where they are other ones now.
     fn keep_selections(&mut self) -> bool {
         let k = &self.kept;
@@ -436,6 +455,12 @@ impl Window {
         if self.kept.tried == self.now {
             return false;
         }
+        self.keep_now();
+        true
+    }
+
+    /// Hands over at once what the host did not take before.
+    pub(crate) fn keep_now(&mut self) {
         for place in std::mem::take(&mut self.kept.unsaved) {
             if let Some(rec) = self.kept.find(&place).cloned() {
                 self.keep(rec);
@@ -444,7 +469,6 @@ impl Window {
         for place in std::mem::take(&mut self.kept.undropped) {
             self.forget(&place);
         }
-        true
     }
 
     /// Takes the record of `place` away, here and at the host: it was sent, or the person

@@ -40,9 +40,19 @@ pub trait Parts: 'static {
     }
 
     /// The footer's main action, in place of «Готово ⌘D» (or, after Done, of «Открыть снова»):
-    /// the host's own button and its state. folio's list of what holds Done stays beside it.
+    /// the host's own button and its state ([`crate::look::done_button`] draws it as folio's). It
+    /// calls [`Window::finish`], as ⌘D does. folio's list of what holds Done stays beside it.
     fn action(&self, s: &Window, look: Look) -> Option<El> {
         let _ = (s, look);
+        None
+    }
+
+    /// The host finishes the document its own way (CM accepts a Draft) in place of folio's Done. The
+    /// window calls it for ⌘D and [`Window::finish`], only when nothing holds the document and no
+    /// words of the person would be lost. `Ok`: the window closes; an error stands at the button and
+    /// the window stays. `None`: folio's Done.
+    fn done(&self, s: &mut Window) -> Option<Result<(), String>> {
+        let _ = s;
         None
     }
 

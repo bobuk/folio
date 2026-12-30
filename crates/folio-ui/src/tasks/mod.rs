@@ -1,6 +1,6 @@
 //! The preview of the tasks of a finished document (SPEC §9): a page of its own over the
-//! document, after Done and from the footer. Only a host that has a [`TaskDesk`] has it
-//! ([`crate::Host::tasks`]).
+//! document, when the person finishes it with «Готово и задачи…», and later from the footer. It
+//! never opens by itself. Only a host that has a [`TaskDesk`] has it ([`crate::Host::tasks`]).
 //!
 //! The window shows and asks; the host keeps, looks and sends. Opening, closing and Esc change
 //! nothing outside. The one way to a creation is a press on its button, on the very words the
@@ -16,7 +16,6 @@ use folio_core::tasks::{Approval, Destination, Edit, EditError, Preview, Problem
 use rune::{El, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, row};
 use rune_kit::{Button, ButtonVariant};
 
-use crate::call::small;
 use crate::host::Notify;
 use crate::look::Look;
 use crate::say::text;
@@ -63,8 +62,6 @@ pub trait TaskDesk: Send + Sync + 'static {
 pub(crate) struct Tasks {
     desk: Arc<dyn TaskDesk>,
     open: bool,
-    /// The person closed it: it does not open by itself again.
-    left: bool,
     view: Result<Preview, String>,
     work: Option<TaskWork>,
     refused: Option<Refusal>,
@@ -91,7 +88,6 @@ impl Tasks {
         Tasks {
             desk,
             open: false,
-            left: false,
             view: Err(String::new()),
             work: None,
             refused: None,
@@ -110,11 +106,6 @@ impl Tasks {
 
     pub fn watch(&self, notify: Notify) {
         self.desk.watch(notify);
-    }
-
-    /// The person closed the preview.
-    pub fn is_left(&self) -> bool {
-        self.left && !self.open
     }
 
     fn preview(&self) -> Option<&Preview> {
@@ -192,28 +183,28 @@ impl Window {
     pub fn close_tasks(&mut self) {
         self.keep_task();
         if let Some(t) = &mut self.tasks {
-            (t.open, t.left) = (false, true);
+            t.open = false;
             (t.editor, t.picking, t.removing, t.confirm) = (None, None, None, None);
         }
     }
 
-    /// After a snapshot: the preview follows it. It opens by itself when the document becomes
-    /// done, and ends when the document is open again.
-    pub(crate) fn follow_tasks(&mut self, was_done: bool) {
-        let done = self.snap.document.done();
-        // A finished document opened to be changed shows itself, not its tasks.
-        let review = self.options.close_on_done && !(self.was_done && self.edits_done());
-        let first = done && (!was_done || review);
+    /// After a snapshot: the preview follows it, and ends when the document is open again. Done
+    /// alone does not open it.
+    pub(crate) fn follow_tasks(&mut self) {
+        let d = &self.snap.document;
         let Some(t) = &mut self.tasks else { return };
-        if !done {
-            (t.open, t.left) = (false, false);
+        self.finishing.tasks = !folio_core::tasks::extract::extract(d).tasks.is_empty();
+        if !d.done() {
+            t.open = false;
             (t.editor, t.picking, t.removing, t.confirm) = (None, None, None, None);
-            return;
-        }
-        t.open |= first && !t.left;
-        if t.open {
+        } else if t.open {
             t.read();
         }
+    }
+
+    /// Done can go on to the tasks: the host makes them, and the document has steps.
+    pub(crate) fn offers_tasks(&self) -> bool {
+        self.finishing.tasks
     }
 
     /// Sends one change to the host; a refusal shows on the page.
@@ -405,7 +396,14 @@ pub(crate) fn page(s: &Window, look: Look) -> Option<El> {
             .min_h(0.0)
             .fill(k.c.bg_base)
             .scroll(ScrollSpec::default())
-            .child(row().w_full().padding(space.page).items_start().child(c)),
+            .child(
+                row()
+                    .w_full()
+                    .padding(space.page)
+                    .items_start()
+                    .justify_center()
+                    .child(c),
+            ),
     )
 }
 
@@ -453,10 +451,7 @@ pub(crate) fn footer(s: &Window, look: Look) -> Option<El> {
 /// The way to the preview from the footer of a finished document.
 pub(crate) fn button(s: &Window, look: Look) -> Option<El> {
     s.tasks.as_ref()?;
-    Some(small(
-        texts::t(look.lang, "tasks_open").to_owned(),
-        "tasks-open".into(),
-        look,
-        |s| s.open_tasks(),
-    ))
+    let b = Button::new(texts::t(look.lang, "tasks_open")).variant(ButtonVariant::Ghost);
+    let b = b.on_press(|s: &mut Window| s.open_tasks()).build(look.k);
+    Some(b.key("tasks-open"))
 }

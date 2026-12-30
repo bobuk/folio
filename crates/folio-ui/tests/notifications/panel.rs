@@ -80,8 +80,9 @@ fn a_host_without_notifications_looks_and_works_as_before() {
     assert_eq!(plain.rt.state.notification_mode(), None);
     // The bar of a host with the ways through the document has the same buttons as ever.
     let nav = open(host().with_navigation(), None, WIDE);
-    let mut in_bar: Vec<String> = nav.rt.elements().into_iter().filter_map(|e| e.key).collect();
+    let bar = nav.rt.elements().into_iter().filter(|e| e.path.contains("/bar/"));
+    let mut in_bar: Vec<String> = bar.filter_map(|e| e.key).collect();
     in_bar.retain(|k| k.starts_with("nav-") || k.starts_with("notify"));
-    assert_eq!(in_bar, ["nav-outline", "nav-next", "nav-search", "nav-help"]);
+    assert_eq!(in_bar, ["nav-outline", "nav-search", "nav-help"]);
     assert_eq!(clock(), 1_000_000);
 }

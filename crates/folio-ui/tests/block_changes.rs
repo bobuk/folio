@@ -109,8 +109,11 @@ fn decision(id: &str, question: &str, options: &[(&str, &str)], reason: &str) ->
 }
 
 /// The window opened on `now`, after the agent changed `was`; it is the active one.
+/// Wide enough for the outline beside the text.
+const ROOMY: (f32, f32) = (1200.0, SIZE.1);
+
 fn opened(was: &Document, now: &Document) -> Win {
-    opened_with(changes(was, now, "v1"), now, SIZE)
+    opened_with(changes(was, now, "v1"), now, ROOMY)
 }
 
 fn opened_with(changes: Vec<BlockChange>, now: &Document, size: (f32, f32)) -> Win {

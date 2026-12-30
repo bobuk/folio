@@ -447,10 +447,18 @@ fn a_document_the_person_may_not_read_hides_no_other() {
 
 #[cfg(feature = "window")]
 mod window {
+    use std::ffi::OsString;
     use std::sync::{Arc, Mutex};
 
+    use folio::cli::{Command, LookArgs};
+    use folio::completion::{Panels, open_again};
     use folio::list_window::ListHost;
-    use folio_ui::{DocumentGroup, List, Options};
+    use folio::notifications::Router;
+    use folio::notifications::registry::Registry;
+    use folio::window::FileHost;
+    use folio_ui::{DocumentGroup, Host, List, Options, Window};
+    use rune::el::Shell;
+    use rune::{App, Env, Runtime};
 
     use super::*;
 
@@ -482,6 +490,88 @@ mod window {
     /// The list's window as `folio` opens it.
     pub fn list(d: &Sandbox) -> List {
         List::with_clock(host(d).0, Options::default(), clock)
+    }
+
+    /// A press on `key`, long enough after the page changed.
+    fn press(rt: &mut Runtime<Window>, key: &str) {
+        (0..2).for_each(|_| _ = rt.frame(2.0));
+        let (x, y) = rt.find(key).unwrap_or_else(|| panic!("no element `{key}`"));
+        rt.pointer_down(x, y);
+        rt.pointer_up(x, y);
+        (0..2).for_each(|_| _ = rt.frame(2.0));
+    }
+
+    fn document(host: FileHost) -> Runtime<Window> {
+        App::new(folio_ui::spec())
+            .init(move || Window::with_clock(host, Options::default(), clock))
+            .headless_runtime((900.0, 800.0), Env::new(false, 1.0))
+    }
+
+    #[test]
+    fn a_document_closed_by_done_opens_again_in_one_window() {
+        let d = sandbox();
+        let doc = make(&d, "a.md", Some("Tea for guests"), 0, T);
+        let done = || host::read(&doc).unwrap().doc.done();
+        let started: Arc<Mutex<Vec<Vec<OsString>>>> = Arc::default();
+        let to = started.clone();
+        let start = move |args: &[OsString]| {
+            to.lock().unwrap().push(args.to_vec());
+            Ok(())
+        };
+        let look = LookArgs {
+            size: Some(17),
+            ..LookArgs::default()
+        };
+        let desk = Arc::new(Panels::new(&doc, &look, Arc::new(start)));
+        let mut w = document(FileHost::new(&doc).with_completion(Some(desk)));
+        press(&mut w, "done");
+        assert!(done() && w.take_shell_request() == Some(Shell::Close));
+
+        // The panel is a folio of its own with the same look, and the document's words are not in it.
+        let args = started.lock().unwrap().remove(0);
+        let cli = Cli::try_parse_from([&["folio".into()], &args[..]].concat()).unwrap();
+        let Some(Command::Open {
+            file,
+            look: got,
+            completed: true,
+            ..
+        }) = cli.command
+        else {
+            panic!("{args:?}")
+        };
+        assert_eq!((file.as_path(), got), (&*doc, look));
+
+        // From the list it opens to read: it stays done, and its window stays.
+        let (list, opened) = host(&d);
+        list.open_document(&doc).unwrap();
+        assert_eq!(opened.lock().unwrap().as_slice(), &[doc.to_path_buf()]);
+        let mut w = document(FileHost::new(&doc));
+        (0..3).for_each(|_| _ = w.frame(2.0));
+        assert!(done() && w.find("reopen").is_some() && w.take_shell_request().is_none());
+
+        // With a window open, the list and the panel open no second one.
+        let registry = Registry::of(&d.home());
+        let slot = registry.enter(&doc).unwrap();
+        let shown = list.open_document(&doc);
+        assert_eq!(shown.is_ok(), cfg!(target_os = "macos"), "{shown:?}");
+        let to = opened.clone();
+        let open = move |p: &Path| {
+            to.lock().unwrap().push(p.to_path_buf());
+            Ok(())
+        };
+        let router = Router::new(&d.home(), Arc::new(open), clock);
+        open_again(&doc, &router, NOW).unwrap();
+        assert!(!done() && opened.lock().unwrap().len() == 1);
+        assert!(
+            registry.take(&doc, slot.name(), NOW).is_some(),
+            "the open one comes to the front"
+        );
+        // Pressed again after its window went: only the window is left to open.
+        drop(slot);
+        open_again(&doc, &router, NOW).unwrap();
+        assert!(!done() && opened.lock().unwrap().len() == 2);
+        std::fs::remove_file(&*doc).unwrap();
+        assert!(open_again(&doc, &router, NOW).is_err());
     }
 
     #[test]

@@ -73,6 +73,7 @@ pub(crate) fn changed(s: &mut Window, c: &SelectionChange, tx: &mut Tx) {
         s.forget_pick(sel);
     }
     if c.dragging() {
+        s.dragged = true;
         return;
     }
     s.hint = None;

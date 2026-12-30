@@ -4,7 +4,7 @@
 //! a [`LookChoice`] overrides parts of it. Then the host may restyle the page
 //! ([`crate::Host::restyle`]): its text, surfaces, spacing and colours.
 
-use folio_look::{Mode, Page, Saved, ThemeId, Tokens};
+use folio_look::{MainButton, Mode, Page, Saved, ThemeId, Tokens};
 use rune::{Color, Cx, El, TextEdit, TextStyle, text_input};
 use rune_kit::{Button, ButtonSkin, ButtonVariant, Kit};
 
@@ -119,6 +119,36 @@ pub fn main_button(label: impl Into<String>, look: Look) -> Button {
             ..s
         }),
     }
+}
+
+/// The button that finishes the document: in colour once nothing holds it, grey before. A host with
+/// an action of its own ([`crate::Parts::action`]) draws it with this one.
+pub fn done_button(label: impl Into<String>, ready: bool, look: Look) -> Button {
+    let m = match (ready, look.page.main) {
+        (true, Some(m)) => m,
+        (true, None) => MainButton {
+            fill: look.accent,
+            ink: look.t.bg,
+        },
+        (false, _) => MainButton {
+            fill: look.t.fg.alpha(if look.dark() { 0.12 } else { 0.08 }),
+            ink: look.k.c.text_base,
+        },
+    };
+    let over = m.fill.mix(look.t.fg, 0.12);
+    Button::new(label)
+        .variant(ButtonVariant::Neutral)
+        .skin_with(move |s| ButtonSkin {
+            fill: m.fill,
+            hover: over,
+            pressed: over,
+            ink: m.ink,
+            icon: m.ink,
+            sheen: None,
+            ring: None,
+            shadows: Vec::new(),
+            ..s
+        })
 }
 
 #[cfg(test)]

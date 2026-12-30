@@ -9,8 +9,9 @@ use crate::held::MediaWin;
 use crate::scenes;
 
 /// Texts that are not selected: a part of the path, the words (empty: any), the reason.
-const NOT_READ: [(&str, &str, &str); 5] = [
+const NOT_READ: [(&str, &str, &str); 6] = [
     ("/rec-", "рекомендую", "a mark beside the option"),
+    ("/letter-", "", "the letter of an option whose name is longer"),
     ("/own-", "Свой вариант…", "the words of a button"),
     (
         "/outline-list/outline-",
@@ -26,19 +27,26 @@ const NOT_READ: [(&str, &str, &str); 5] = [
 ];
 
 /// The modules that draw a `say::label` or a badge, texts with no selection.
-const LABELS: [(&str, &str); 6] = [
+const LABELS: [(&str, &str); 7] = [
     ("blocks.rs", "a badge beside the heading: a mark of the block"),
     (
         "changes/view.rs",
         "the badge «Удалён» is a mark beside the words of the block",
     ),
-    ("decision.rs", "«Рекомендую» is a mark beside the option"),
+    (
+        "footer.rs",
+        "a row of what holds Done is a button that leads to its place",
+    ),
     (
         "media/frame.rs",
         "the language stands in the bar of the code, beside its buttons",
     ),
+    (
+        "option_row.rs",
+        "«Рекомендую» and the letter in the circle are marks beside the option",
+    ),
     ("panels.rs", "a row of the outline is a button that leads to its place"),
-    ("pick.rs", "the words of the button «Свой вариант…», and the same mark"),
+    ("pick.rs", "the words of the button «Свой вариант…»"),
 ];
 
 /// Without the signs that keep the direction and the space around inline code: they are not copied.

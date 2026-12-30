@@ -64,11 +64,16 @@ fn markdown_is_drawn_as_markdown_in_every_part() {
     }
 }
 
-/// The check marks drawn in a row; an empty room is no icon.
-fn signs(w: &Win, row: &str) -> usize {
+/// The circle of a row is full: the option is chosen. A screen reader hears it as «selected».
+fn full(w: &Win, row: &str) -> bool {
     let els = w.rt.elements();
-    let of = |e: &&ElementInfo| e.role == "icon" && e.path.contains(&format!("/{row}/"));
-    els.iter().filter(of).count()
+    let of = |e: &&ElementInfo| e.path.contains(&format!("/{row}/")) && e.rect[2] == e.rect[3] && e.radius > 0.0;
+    let circle = els.iter().find(of).expect("a circle");
+    assert!(
+        circle.fill.a > 0.0 || circle.border_color.is_some(),
+        "{row}: nothing is drawn"
+    );
+    circle.fill.a > 0.0
 }
 
 #[test]
@@ -86,9 +91,9 @@ fn the_state_is_read_with_no_colour() {
         assert!(!w.says("waits-store").is_empty());
         assert_eq!(w.says("rec-store-0"), "recommended");
         assert!(!w.has("rec-store-1"));
-        assert_eq!((signs(&w, "opt-store-0"), signs(&w, "opt-store-1")), (1, 0));
+        assert_eq!((full(&w, "opt-store-0"), full(&w, "opt-store-1")), (true, false));
         w.click_at(w.middle(&key(PartKind::OptionText, Some(1)), "second", 0));
-        assert_eq!((signs(&w, "opt-store-0"), signs(&w, "opt-store-1")), (0, 1));
+        assert_eq!((full(&w, "opt-store-0"), full(&w, "opt-store-1")), (false, true));
         assert!(!w.has("waits-store"));
         assert_eq!(w.says("rec-store-0"), "recommended", "still the agent's advice");
     }

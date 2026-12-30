@@ -28,7 +28,7 @@ impl Parts for Mine {
 fn the_hosts_parts_and_keys_come_first() {
     let host = MemoryHost::new(sample::document(), Policy::standalone()).with_navigation();
     let mut w = open(host, Some(Box::new(|w: Window| w.with_parts(Mine))), WIDE);
-    for key in ["outline", "host-side", "host-accept", "host-overlay", "hold-0"] {
+    for key in ["host-side", "host-accept", "host-overlay", "remaining"] {
         assert!(w.has(key), "no `{key}`");
     }
     assert!(!w.has("done"));
@@ -43,7 +43,8 @@ fn the_hosts_parts_and_keys_come_first() {
     assert!(w.has("search"));
     w.press("host-accept");
     assert!(!w.host.document().done());
-    w.press("hold-0");
+    w.press("remaining");
+    w.press("hold-decision-r1");
     assert_eq!(w.focus().as_deref(), Some("decision-r1"));
 }
 

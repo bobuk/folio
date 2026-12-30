@@ -141,7 +141,7 @@ fn the_reader_has_the_whole_result_at_done_and_the_person_goes_on() {
     let mut out = Vec::new();
     let mut window = Turns::new(|turn| {
         if turn == 1 {
-            win.cmd('d');
+            win.press("done-tasks");
         }
         assert!(turn < 3, "the stream waits for the window");
         None
@@ -235,6 +235,7 @@ fn what_was_sent_comes_to_its_end_when_the_window_is_closed() {
     // Each creation waits until the test lets it go on.
     w.fake.state().hook = Some(Arc::new(move || wait.lock().unwrap().recv().unwrap_or(())));
     let mut win = Win::review(&w);
+    win.press("tasks-open");
     win.press("tasks-create");
     win.cmd('w');
     assert!(win.closes());
@@ -249,8 +250,10 @@ fn what_was_sent_comes_to_its_end_when_the_window_is_closed() {
 fn the_preview_opened_and_left_creates_nothing_and_writes_nothing() {
     let w = world();
     let mut win = Win::review(&w);
-    assert!(win.has("tasks"), "a review of a finished document shows its tasks");
+    assert!(!win.has("tasks"), "the preview opens only when the person asks for it");
+    win.press("tasks-open");
     win.press("tasks-close");
+    assert!(!win.has("tasks") && host::read(&w.file()).unwrap().doc.done());
     drop(win);
     assert!(w.fake.state().calls.is_empty(), "not even a look");
     assert!(!w.record().exists());
@@ -268,6 +271,7 @@ fn an_error_of_one_task_is_on_the_page_and_a_second_press_sends_the_rest() {
     w.at(&cm());
     w.fake.will(&[Act::Make, Act::Refuse("no network")]);
     let mut win = Win::review(&w);
+    win.press("tasks-open");
     win.press("tasks-create");
     win.finish();
     let p = win.rt.state.task_preview().unwrap().clone();

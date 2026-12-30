@@ -16,6 +16,7 @@ use folio_core::{
 use folio_look::Saved;
 
 use crate::call::{Call, CallError, Calling};
+use crate::completion::CompletionDesk;
 use crate::look::Look;
 use crate::media::image::ImageFiles;
 use crate::notifications::NotificationDesk;
@@ -237,8 +238,9 @@ pub trait Host: 'static {
     fn forget_document(&self, path: &Path) -> Result<(), String> {
         Err(format!("{}: this host has no list", path.display()))
     }
-    /// The window has an outline of the document: on the left of the text, or over it in a narrow
-    /// window (⇧⌘O). `false`: no such column, button or key. The window asks once, as it opens.
+    /// The window has an outline of the document (⇧⌘O): in the margin of the text, or over it in a
+    /// narrow window. It is closed until the person opens it. `false`: no such rows, button or key.
+    /// The window asks once, as it opens.
     fn outline(&self) -> bool {
         false
     }
@@ -246,9 +248,9 @@ pub trait Host: 'static {
     fn search(&self) -> bool {
         false
     }
-    /// The window goes to the next thing that waits for the person (⇧⌘J), and while something
-    /// holds Done, ⌘D and the list of what holds it lead there. `false`: the list is only words,
-    /// and «Готово» is disabled.
+    /// The window goes to the next thing that holds Done («Дальше», ⇧⌘J), and ⌘D, «Готово» and the
+    /// list of what holds it lead there. `false`: the list is only words, there is no «Дальше», and
+    /// «Готово» is disabled until nothing holds it.
     fn attention(&self) -> bool {
         false
     }
@@ -319,10 +321,17 @@ pub trait Host: 'static {
     fn stop_agent(&self) -> Result<(), String> {
         Ok(())
     }
-    /// Where the tasks of a finished document are kept and made. The window then shows their
-    /// preview after Done, and a review's window stays for it. Asked once, when the window opens.
-    /// `None`: the host makes tasks its own way (CM), or none, and the window is as it was.
+    /// Where the tasks of a finished document are kept and made. A ready document with steps then
+    /// has «Готово и задачи…» beside «Готово»: it finishes the document and opens their preview in
+    /// the same window. A finished one has the way to it in the footer. Asked once, when the window
+    /// opens. `None`: the host makes tasks its own way (CM), or none, and there are no such buttons.
     fn tasks(&self) -> Option<Arc<dyn TaskDesk>> {
+        None
+    }
+    /// The panel that stays for a few seconds after Done closed the window, with the way back.
+    /// Asked once, when the window opens. `None`: the window only closes, and the person opens the
+    /// document again where they open every other.
+    fn completion(&self) -> Option<Arc<dyn CompletionDesk>> {
         None
     }
     /// Lets the person open the document from their other devices. The window then has a button for

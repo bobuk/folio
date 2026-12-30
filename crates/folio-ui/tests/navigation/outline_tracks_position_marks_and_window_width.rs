@@ -38,6 +38,15 @@ fn long() -> Document {
     }
 }
 
+/// A wide window with the outline open: a new window has it closed.
+fn outlined(doc: Document, policy: Policy) -> Win {
+    let mut w = navigated(doc, policy, WIDE);
+    assert!(!w.has("outline") && w.has("nav-outline"));
+    w.press("nav-outline");
+    assert!(w.has("outline"));
+    w
+}
+
 /// The key of the outline's current row.
 fn current(w: &Win) -> String {
     let els = w.rt.elements();
@@ -65,7 +74,7 @@ fn rows(w: &Win) -> Vec<String> {
 
 #[test]
 fn the_outline_follows_the_page_and_a_section_that_comes_again_is_its_own_row() {
-    let mut w = navigated(long(), Policy::standalone(), WIDE);
+    let mut w = outlined(long(), Policy::standalone());
     assert_eq!(
         rows(&w),
         [
@@ -94,7 +103,7 @@ fn the_outline_follows_the_page_and_a_section_that_comes_again_is_its_own_row() 
 
 #[test]
 fn the_current_row_follows_jumps_and_the_persons_scrolling() {
-    let mut w = navigated(long(), Policy::standalone(), WIDE);
+    let mut w = outlined(long(), Policy::standalone());
     assert_eq!(current(&w), "outline-section-section_goal");
     // The last block cannot stand at the top of the page: it is still where the person went.
     for id in ["f", "c", "b", "e"] {
@@ -115,7 +124,7 @@ fn the_current_row_follows_jumps_and_the_persons_scrolling() {
 
 #[test]
 fn a_row_says_what_waits_and_what_is_new_as_the_page_does() {
-    let mut w = navigated(sample::document(), Policy::standalone(), WIDE);
+    let mut w = outlined(sample::document(), Policy::standalone());
     assert!(w.has("outline-block-r1-waits") && !w.has("outline-block-goal-waits"));
     assert!(w.has("outline-block-goal-new") && w.has("outline-block-store-new"));
     assert!(!w.has("outline-block-r1-new"));
@@ -152,27 +161,24 @@ fn the_panels_fit_the_window_and_their_focus_shows(
         inside(&w, key, size);
     }
     let wide = size == WIDE;
-    assert_eq!(w.has("outline"), wide);
-    if !wide {
-        w.press("nav-outline");
+    assert!(!w.has("outline") && !w.has("outline-panel"));
+    w.press("nav-outline");
+    assert_eq!((w.has("outline"), w.has("outline-panel")), (wide, !wide));
+    if wide {
+        let [x, _, width, _] = w.rect("outline");
+        assert!(x + width <= w.rect("column")[0], "the outline lies over the text");
+        let els = w.rt.elements();
+        let e = els.iter().find(|e| e.key.as_deref() == Some("outline")).unwrap();
+        assert_eq!((e.fill.a, e.border_color), (0.0, None), "the outline has a ground");
+    } else {
         inside(&w, "outline-panel", size);
         inside(&w, "outline-close", size);
-        assert!(
-            w.focus().is_some_and(|k| k.starts_with("outline-section")),
-            "{:?}",
-            w.focus()
-        );
-    } else {
-        let [x, _, width, _] = w.rect("outline");
-        assert!(x + width <= w.rect("page")[0], "the outline lies over the page");
-        let fill = |key: &str| {
-            let e = w.rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key));
-            e.unwrap().fill
-        };
-        assert_eq!(fill("outline"), fill("page"), "the outline has no ground of its own");
-        w.shift_cmd('o');
-        w.shift_cmd('o');
     }
+    assert!(
+        w.focus().is_some_and(|k| k.starts_with("outline-section")),
+        "{:?}",
+        w.focus()
+    );
     inside(&w, "outline-list", size);
     // Every row can be reached by Tab, is then in view, and shows its focus.
     let (all, list) = (rows(&w), w.rect("outline-list"));
@@ -237,7 +243,7 @@ fn a_choice_in_a_narrow_outline_closes_it_and_escape_gives_the_focus_back() {
 
 #[test]
 fn the_outline_beside_the_text_hides_and_comes_back_and_the_page_stays() {
-    let mut w = navigated(long(), Policy::standalone(), WIDE);
+    let mut w = outlined(long(), Policy::standalone());
     w.press("outline-block-c");
     let top = w.top("block-c");
     w.shift_cmd('o');
@@ -267,12 +273,45 @@ fn an_outline_over_the_text_is_closed_for_good_when_the_window_grows_wide() {
     w.shift_cmd('o');
     assert!(w.has("outline-panel") && w.has("search"));
     resize(&mut w, WIDE);
-    assert!(!w.has("outline-panel") && w.has("outline"));
+    assert!(!w.has("outline-panel") && !w.has("outline"));
     w.key(Key::Escape, Mods::default());
     assert!(!w.has("search"), "Escape went to an outline that is not drawn");
-    assert!(w.has("outline"));
     resize(&mut w, NARROW);
     assert!(!w.has("outline-panel"), "the outline opened by itself");
+}
+
+/// At 1140 pt the text leaves a margin for the rows; at any width a closed outline stays closed.
+#[test]
+fn the_rows_stand_in_the_margin_from_1140_and_no_width_opens_a_closed_outline() {
+    let (below, from) = ((1139.0, 700.0), (1140.0, 700.0));
+    let mut w = navigated(long(), Policy::standalone(), below);
+    let shown = |w: &Win| (w.has("outline"), w.has("outline-panel"));
+    let middle = |w: &Win| {
+        let [x, _, width, _] = w.rect("column");
+        x + width / 2.0
+    };
+    for size in [from, below, from] {
+        resize(&mut w, size);
+        assert_eq!(shown(&w), (false, false), "{size:?}");
+        assert!(
+            (middle(&w) - size.0 / 2.0).abs() <= 1.0,
+            "the text is not in the middle"
+        );
+    }
+    let column = w.rect("column");
+    w.shift_cmd('o');
+    assert_eq!(shown(&w), (true, false));
+    assert_eq!(w.rect("column"), column, "the outline moved the text");
+    let [x, _, width, _] = w.rect("outline");
+    assert!(x >= 0.0 && x + width <= column[0], "the rows do not fit the margin");
+    // The one in the margin does not come over the text, and does not come back.
+    for size in [below, from] {
+        resize(&mut w, size);
+        assert_eq!(shown(&w), (false, false), "{size:?}");
+    }
+    resize(&mut w, below);
+    w.shift_cmd('o');
+    assert_eq!(shown(&w), (false, true));
 }
 
 #[rstest]
@@ -294,7 +333,12 @@ fn the_focus_from_before_a_narrow_outline_does_not_come_back_in_a_wide_window(#[
         shift: held,
         ..Mods::default()
     };
-    w.key(key, mods);
+    w.key(key.clone(), mods);
+    // ⇧⌘O opens the one in the margin; Escape has nothing to close.
+    assert_eq!(w.has("outline"), held);
+    if held {
+        w.key(key, mods);
+    }
     assert_eq!(w.focus().as_deref(), Some("block-d"), "the focus went to an old place");
     resize(&mut w, NARROW);
     assert!(!w.has("outline-panel"), "the outline opened by itself");

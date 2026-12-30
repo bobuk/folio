@@ -243,18 +243,21 @@ pub fn folded(t: &Thread, look: Look) -> Option<El> {
 }
 
 /// How many instructions remain in the whole document, before Done; and how many messages with
-/// no kind may ask for work.
+/// no kind may ask for work. None of them holds Done, and no words say that there are none.
 pub fn left(s: &Window, look: Look) -> Vec<El> {
     if !s.instructions() {
         return Vec::new();
     }
     let d: &Document = &s.snap.document;
     let old: usize = d.threads.iter().map(|t| t.inherited().count()).sum();
-    let mut out = vec![count("instructions_left", d.open_instructions().count(), look).key("instructions-left")];
-    if old > 0 {
-        out.push(count("inherited_left", old, look).key("inherited-left"));
-    }
-    out
+    let open = d.open_instructions().count();
+    let all = [
+        ("instructions_left", "instructions-left", open),
+        ("inherited_left", "inherited-left", old),
+    ];
+    let some = all.into_iter().filter(|(.., n)| *n > 0);
+    some.map(|(words, key, n)| count(words, n, look).shrink().key(key))
+        .collect()
 }
 
 pub(crate) fn count(key: &str, n: usize, look: Look) -> El {

@@ -7,6 +7,8 @@ use std::sync::Arc;
 pub mod agent;
 pub mod cli;
 pub mod commands;
+#[cfg(feature = "window")]
+pub mod completion;
 pub mod host;
 #[cfg(feature = "window")]
 pub mod list_window;
@@ -22,7 +24,8 @@ pub mod window;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Show {
     Document,
-    /// A review: the window ends with the document, or with the preview of its tasks.
+    /// A review: the window ends with the document, or with the preview of its tasks when the
+    /// person asked for them.
     Review,
     /// The tasks of a finished document.
     Tasks,
@@ -43,7 +46,8 @@ pub fn open_window(file: &host::DocFile, show: Show, look: &cli::LookArgs) -> ho
     let file_host = window::FileHost::new(file)
         .with_prefs(folio_look::cm_prefs_path())
         .with_tasks(desk.clone())
-        .with_share(share.clone());
+        .with_share(share.clone())
+        .with_completion(completion::desk(file, look));
     let notices = notifications::platform()
         .map(|p| notifications::WindowNotifications::new(file, p, Arc::new(list_window::open_window), host::now));
     let file_host = match &notices {
@@ -78,6 +82,14 @@ pub fn open_window(_: &host::DocFile, show: Show, _: &cli::LookArgs) -> host::Re
     }
     eprintln!("folio: {words}");
     Ok(0)
+}
+
+/// The panel of a document whose window ended with Done, until it goes away.
+pub fn open_completed(file: &host::DocFile, look: &cli::LookArgs) -> host::Result<i32> {
+    #[cfg(feature = "window")]
+    return completion::run(file, look);
+    #[cfg(not(feature = "window"))]
+    open_window(file, Show::Document, look)
 }
 
 /// The system's language; CM.app's goes over it, when CM is there.

@@ -11,7 +11,7 @@
 //! selected. Keys: ⌘Enter sends a question or a reply, ⌘W closes, ⌘D is «Готово»; where the host takes
 //! instructions ([`Host::instructions`]), ⌘⇧I makes a message an instruction and back. A host may
 //! turn on more ([`Host::outline`], [`Host::search`], [`Host::attention`]): ⇧⌘O the outline, ⌘F
-//! the search, ⇧⌘J the next thing that waits for the person, ⌘/ the list of all keys. Where it keeps
+//! the search, ⇧⌘J the next thing that holds Done, ⌘/ the list of all keys. Where it keeps
 //! the versions of the blocks ([`Host::history`]), ⌘Z outside a field takes back the last action.
 //!
 //! A host adds its own parts (a header, a side column, its footer action, an overlay, keys,
@@ -20,15 +20,18 @@
 mod agent;
 pub mod anchor;
 mod beside;
+mod blockers;
 mod blocks;
 pub mod call;
 pub mod changes;
 mod clean_copy;
+pub mod completion;
 mod composer;
 mod decision;
 pub mod document_list;
 mod done;
 pub mod edit;
+mod footer;
 mod history;
 pub mod host;
 mod icons;
@@ -40,6 +43,7 @@ mod marks;
 mod media;
 mod navigation;
 pub mod notifications;
+mod option_row;
 mod ordinary;
 mod panels;
 mod parts;
@@ -70,6 +74,10 @@ use rune::{App, AppSpec, Key, KeyEvent, Tx};
 
 pub use document_list::List;
 
+pub use blockers::holds;
+pub use completion::{After, Completed, CompletionDesk, CompletionPanel, OnEnd, OpenAgain, run_completion};
+pub use done::CALM;
+
 pub use call::{Action, Call, CallError, Calling, Failure, Offer, Run, Terms, Unfit};
 pub use edit::{Editor, Writes};
 pub use folio_core::markdown::{Checklist, Include, ListOption, LostChoice};
@@ -91,7 +99,6 @@ pub use share::{Device, Helper, Invitation, Invited, ShareAct, ShareDesk, ShareE
 pub use tasks::{TaskDesk, TaskWork};
 pub use texts::Lang;
 pub use unfinished::{Place, Unfinished};
-pub use view::holds;
 pub use win::{Composer, Options, Shown, Window};
 
 /// How much code, how large a diagram or an image is drawn, and how much is made and kept at once

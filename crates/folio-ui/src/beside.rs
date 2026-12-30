@@ -217,23 +217,43 @@ fn lane(look: Look) -> f32 {
     (look.page.text.small.size * 24.0).clamp(280.0, 360.0)
 }
 
-/// Before the view: whether there is room for the cards on the right of the text. The text keeps
-/// a readable width, more for larger letters.
-pub(crate) fn track(s: &Window, cx: &mut Cx<Window>, look: Look) {
-    if !s.beside.on {
-        return;
-    }
-    let guess = || {
-        let rail = if s.nav.can.outline && s.nav.wide.get() && !s.nav.hidden {
-            panels::width(look)
-        } else {
-            0.0
-        };
-        cx.window_width() - rail - 2.0 * look.page.space.page
+/// The room for the text and its cards: the window without the outline in the margin and the
+/// host's own column (`side`).
+fn room(s: &Window, cx: &mut Cx<Window>, side: bool, look: Look) -> (f32, f32) {
+    let page = look.page.space.page;
+    let side = if side {
+        cx.layout_size("side").map_or(0.0, |[w, _]| w + page)
+    } else {
+        0.0
     };
-    let room = cx.layout_size("column").map_or_else(guess, |[w, _]| w);
+    let left = if panels::rail_shown(s) {
+        panels::width(look).max(page)
+    } else {
+        page
+    };
+    (left, cx.window_width() - left - page - side)
+}
+
+/// Before the view: whether there is room for the cards on the right of the text. The text keeps
+/// a readable width, more for larger letters. With no open thread the text has the middle.
+pub(crate) fn track(s: &Window, cx: &mut Cx<Window>, side: bool, look: Look) {
+    let any = s.snap.document.threads.iter().any(|t| !t.closed());
+    if !s.beside.on || !any {
+        return s.beside.lane.set(None);
+    }
     let least = look.page.text.body.size * 34.0 + look.page.space.page + lane(look);
+    let (_, room) = room(s, cx, side, look);
     s.beside.lane.set((room >= least).then(|| lane(look)));
+}
+
+/// Where the text starts: in the middle of the window, or as near to it as the outline on its left
+/// and what stands on its right let it.
+pub(crate) fn left(s: &Window, cx: &mut Cx<Window>, side: bool, look: Look) -> f32 {
+    let (left, room) = room(s, cx, side, look);
+    let cards = s.beside.lane.get().map_or(0.0, |lane| look.page.space.page + lane);
+    let text = (room - cards).min(look.page.space.column_width);
+    let middle = (cx.window_width() - text) / 2.0;
+    middle.min(left + room - cards - text).max(left)
 }
 
 /// The width of the text in a column `w` points wide.
@@ -247,15 +267,11 @@ pub(crate) fn text_width(s: &Window, w: f32, look: Look) -> f32 {
 /// The text column with the cards on its right, each at the first line of its quote and under
 /// the one before it. The column is as high as they need.
 pub(crate) fn column(s: &Window, cx: &mut Cx<Window>, c: El, look: Look) -> El {
-    if !s.beside.on {
-        return c.max_w(look.page.space.column_width);
-    }
-    let gap = look.page.space.page;
-    let c = c.max_w(look.page.space.column_width + gap + lane(look));
     let Some(lane) = s.beside.lane.get() else {
-        return c;
+        return c.max_w(look.page.space.column_width);
     };
-    let c = c.pr(gap + lane);
+    let gap = look.page.space.page;
+    let c = c.max_w(look.page.space.column_width + gap + lane).pr(gap + lane);
     let [top, width] = cx.layout_with("column", |r| [r[1], r[2]]).unwrap_or_default();
     let d = &s.snap.document;
     let mut end = 0.0;

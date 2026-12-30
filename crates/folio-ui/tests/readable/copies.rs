@@ -33,7 +33,7 @@ fn take(m: &mut MediaWin, part: &str, words: &str) {
 #[case::question("decision-r1", "Как назвать", "Как назвать инструмент?")]
 #[case::option("opt-r1-1", "quill", "quill — перо")]
 #[case::own_answer("own-r1", "answer", "My own answer")]
-#[case::reason("options-r1", "short", "It is short.")]
+#[case::reason("part-reason-x-r1", "short", "It is short.")]
 #[case::code("md-many", "let cups", "let cups = 7;")]
 #[case::links("md-many", "See", "See the site and the code.")]
 #[case::quote("thread-t0001", "«", "«отдельным инструментом»")]
@@ -44,7 +44,7 @@ fn take(m: &mut MediaWin, part: &str, words: &str) {
 #[case::agent_state("live-t0003", "reads", "агент отвечает · reads the notes")]
 #[case::version("version-2", "Блок", "Блок написан")]
 #[case::comparison("version-view", "Зачёркнутое", "Зачёркнутое уйдёт, выделенное вернётся")]
-#[case::holds("holds", "ждёт", "ждёт решения: «р1. Имя»")]
+#[case::standing("waits-r1", "Ждёт", "Ждёт тебя · меняет объём работы")]
 fn each_kind_of_text_is_copied_as_it_is_read(#[case] part: &str, #[case] words: &str, #[case] copied: &str) {
     let mut m = scenes::full();
     take(&mut m, part, words);
@@ -80,7 +80,7 @@ fn a_table_is_copied_as_cells_in_rows() {
 #[test]
 fn a_drag_over_blocks_is_copied_in_the_order_of_reading() {
     let mut m = scenes::full();
-    let from = m.w.ends("options-r1", "short", 0).0;
+    let from = m.w.ends("decision-r1", "short", 0).0;
     let to = m.w.ends("md-store", "Markdown", 0).1;
     m.w.drag(from, to);
     let got = clipboard(&mut m);

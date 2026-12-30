@@ -31,7 +31,7 @@ you change first.
   `notifications/`: folio's `NotificationDesk`: the mode, what the windows tell each other, macOS (`folio.app`) and
   Linux (the session bus), behind traits that the tests replace;
   `window.rs` and `list_window.rs` are `folio_ui::Host` over it (feature `window`, on by
-  default); `commands/` the
+  default); `completion.rs`: the panel after Done, a process of its own (macOS); `commands/` the
   CLI; `agent.rs` the agent skill (`skills/folio/SKILL.md` at the root, built in) and where
   `folio agent install` puts it.
 - `web/`: the page for a browser of a device (docs/phone.md): TypeScript and no framework, built by

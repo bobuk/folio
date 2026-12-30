@@ -7,8 +7,8 @@ kit-root
 bar fill=121716ff border=2e3433ff inset=[83.0, 0.0, 12.0, 0.0]
 (group)
 page fill=121716ff
-(group) inset=[24.0, 24.0, 24.0, 24.0]
-column gap=18 width=880
+(group) inset=[160.0, 24.0, 24.0, 24.0]
+column gap=18 width=660
 head gap=10
 (text) color=e9eeebff text=14/21/500
 conflict color=ff8a5cff text=12/18/400
@@ -46,31 +46,36 @@ ask-r1 radius=4 inset=[10.0, 0.0, 10.0, 0.0] gap=6
 label color=e9eeebff text=11/12/500
 decision-r1 gap=6
 (text) color=e9eeebff text=11/12/500
-(group)
-who-r1 fill=3fc0b224 border=3fc0b299 radius=999 inset=[10.0, 4.0, 10.0, 4.0] gap=6
-(icon) color=3fc0b2ff
-(text) color=e9eeebff text=11/12/500
-options-r1 fill=1b201fff radius=10 inset=[4.0, 4.0, 4.0, 4.0] gap=2
-opt-r1-0 radius=6 inset=[8.0, 6.0, 8.0, 6.0] gap=2
 (group) gap=6
+who-r1 color=a4abaaff text=11/12/400
 (group)
+options-r1 gap=2
+opt-r1-0 radius=7 inset=[8.0, 5.0, 8.0, 5.0] gap=8
+(group) border=a4abaaff radius=10.5
 (text) color=e9eeebff text=11/12/500
+(group) gap=6
+(group) gap=2
+(text) color=e9eeebff text=14/21/400
+(group)
 rec-r1-0 color=3fc0b2ff text=12/18/400
-(text) inset=[18.0, 0.0, 0.0, 0.0] color=a4abaaff text=12/18/400
-opt-r1-1 fill=222726ff radius=6 inset=[8.0, 6.0, 8.0, 6.0] gap=2
+opt-r1-1 fill=3fc0b224 radius=7 inset=[8.0, 5.0, 8.0, 5.0] gap=8
+(group) fill=3fc0b2ff radius=10.5
+(text) color=121716ff text=11/12/500
 (group) gap=6
-(icon) color=3fc0b2ff
+(group) gap=2
+(text) color=e9eeebff text=14/21/400
+opt-r1-2 radius=7 inset=[8.0, 5.0, 8.0, 5.0] gap=8
+(group) border=a4abaaff radius=10.5
 (text) color=e9eeebff text=11/12/500
-(text) inset=[18.0, 0.0, 0.0, 0.0] color=a4abaaff text=12/18/400
-opt-r1-2 radius=6 inset=[8.0, 6.0, 8.0, 6.0] gap=2
 (group) gap=6
-(group)
-(text) color=e9eeebff text=11/12/500
-(text) inset=[18.0, 0.0, 0.0, 0.0] color=a4abaaff text=12/18/400
-own-r1 radius=6 inset=[8.0, 6.0, 8.0, 6.0] gap=6
-(group)
-(text) color=a4abaaff text=11/12/400
-(text) inset=[8.0, 4.0, 8.0, 2.0] color=7c8281ff text=12/18/400
+(group) gap=2
+(text) color=e9eeebff text=14/21/400
+own-r1 radius=7 inset=[8.0, 5.0, 8.0, 5.0] gap=8
+(group) border=a4abaaff radius=10.5
+(icon) color=e9eeebff
+(group) gap=6
+(text) color=a4abaaff text=14/21/400
+reason-r1 color=a4abaaff text=11/12/400
 block-store inset=[10.0, 0.0, 0.0, 0.0] gap=6
 top-store gap=6
 (group) gap=6
@@ -118,11 +123,10 @@ ask-send fill=1b201fff radius=6 inset=[12.0, 0.0, 12.0, 0.0] gap=6
 label color=e9eeebff text=13/20/500
 ask-cancel radius=6 inset=[12.0, 0.0, 12.0, 0.0] gap=6
 label color=e9eeebff text=13/20/500
-footer fill=121716ff border=2e3433ff inset=[24.0, 12.0, 24.0, 12.0] gap=12
-holds gap=2
-(text) color=a4abaaff text=11/12/400
-(group)
-done fill=1b201fff radius=6 inset=[12.0, 0.0, 12.0, 0.0] gap=6
-label color=e9eeebff text=13/20/500
+footer fill=121716ff border=2e3433ff inset=[24.0, 11.0, 24.0, 11.0] gap=4
+footer-strip gap=6
+footer-actions gap=6
+done fill=3fc0b2ff radius=6 inset=[12.0, 0.0, 12.0, 0.0] gap=6
+label color=121716ff text=13/20/500
 md-mark-0 fill=3fc0b21f radius=4 color=e9eeebff text=14/21/400
 md-mark-1 fill=3fc0b21f radius=4 color=e9eeebff text=14/21/400

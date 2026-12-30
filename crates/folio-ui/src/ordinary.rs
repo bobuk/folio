@@ -12,8 +12,8 @@ use crate::call::small;
 use crate::clean_copy::Saving;
 use crate::host::Host;
 use crate::look::{Look, main_button};
+use crate::option_row::{circle, option_row, pencil, row_box, sign};
 use crate::panels::control;
-use crate::pick::{check, row_box};
 use crate::say::text;
 use crate::win::{Shown, Window};
 use crate::{agent, texts, threads};
@@ -126,11 +126,9 @@ pub(crate) fn offers(s: &Window, b: &Block, look: Look) -> Vec<El> {
 /// The list as the file has it, and the question.
 fn consent(c: &Consent, look: Look) -> El {
     let (k, ty, space) = (look.k, &look.page.text, &look.page.space);
-    // In line with the words of the rows.
-    let inset = look.page.option.padding[0];
     let line = |words: String, key: &str| {
         let words = text(words).font(ty.small).color(k.c.text_base).wrap();
-        words.px(inset).key(key)
+        words.key(key)
     };
     let marked = c.list.marked().len();
     let note = match marked {
@@ -149,7 +147,7 @@ fn consent(c: &Consent, look: Look) -> El {
             .label(words.clone());
         if marked > 1 {
             r = control(
-                r.child(check(on, look))
+                r.child(circle(sign(i, on, look), on, look))
                     .cursor(rune::Cursor::Pointer)
                     .a11y_selected(on)
                     .on_press(move |s: &mut Window| {
@@ -180,7 +178,7 @@ fn consent(c: &Consent, look: Look) -> El {
     });
     let mut panel = look
         .page
-        .decision
+        .tldr
         .on(col().key("decide-panel").w_full().gap(space.lines))
         .selection_group(true)
         .on_key(|s: &mut Window, ev: &KeyEvent, _: &mut Tx| {
@@ -195,8 +193,6 @@ fn consent(c: &Consent, look: Look) -> El {
                 .font(ty.small_strong)
                 .color(k.c.text_strong)
                 .wrap()
-                .px(inset)
-                .pt(space.lines)
                 .key("decide-title"),
         )
         .child(options)
@@ -206,7 +202,7 @@ fn consent(c: &Consent, look: Look) -> El {
         let words = look.tf("decide_failed", &[("what", why)]);
         panel = panel.child(line(words, "decide-error").color(look.holds));
     }
-    let buttons = row().gap(space.inline).items_center().px(inset).pb(space.lines);
+    let buttons = row().gap(space.inline).items_center();
     panel.child(
         buttons
             .child(control(agree, look).key("decide-agree"))
@@ -255,43 +251,33 @@ fn choice(l: &LostChoice, look: Look) -> El {
     } else {
         l.question.clone()
     };
-    let inset = look.page.option.padding[0];
     let why = if l.ambiguous { "lost_ambiguous" } else { "lost_missing" };
-    let mut c = look
-        .page
-        .decision
-        .on(col().key(format!("lost-{}", l.block)).w_full().gap(space.lines))
-        .child(
-            text(question)
-                .font(ty.small_strong)
-                .color(k.c.text_strong)
-                .wrap()
-                .px(inset)
-                .pt(space.lines),
-        )
+    let mut c = col()
+        .key(format!("lost-{}", l.block))
+        .w_full()
+        .gap(space.lines)
+        .child(text(question).font(ty.small_strong).color(k.c.text_strong).wrap())
         .child(
             text(look.tr(why))
                 .font(ty.note)
                 .color(look.holds)
                 .wrap()
-                .px(inset)
                 .key(format!("lost-why-{}", l.block)),
         );
-    let line = |on: bool, words: &str, key: String| {
+    let line = |i: usize, on: bool, words: &str, key: String| {
         let words = text(words).font(ty.small).color(k.c.text_base).wrap();
-        row_box(on, look)
-            .on(row().key(key).w_full().gap(space.inline).items_center())
-            .child(check(on, look))
-            .child(words.grow(1.0).min_w(0.0))
+        option_row(key, on, circle(sign(i, on, look), on, look), words, None, look)
     };
     let chosen = l.chosen.filter(|_| l.own.is_none());
     for (i, o) in l.options.iter().enumerate() {
         let on = chosen == Some(i);
         let key = if on { "lost-chosen" } else { "lost-option" };
-        c = c.child(line(on, &o.text, format!("{key}-{}-{i}", l.block)));
+        c = c.child(line(i, on, &o.text, format!("{key}-{}-{i}", l.block)));
     }
     if let Some(own) = &l.own {
-        c = c.child(line(true, own, format!("lost-own-{}", l.block)));
+        let words = text(own).font(ty.small).color(k.c.text_base).wrap();
+        let key = format!("lost-own-{}", l.block);
+        c = c.child(option_row(key, true, pencil(true, look), words, None, look));
     }
     c
 }

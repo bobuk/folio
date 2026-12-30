@@ -22,6 +22,7 @@ use crate::call::{Calling, Panel};
 use crate::changes::{self, Changes};
 pub use crate::composer::Composer;
 use crate::decision::Waiting;
+use crate::done::Finishing;
 use crate::edit::Editor;
 use crate::history;
 use crate::host::{Host, Notify, Snapshot};
@@ -45,9 +46,9 @@ use crate::unfinished::{Kept, Place};
 pub struct Options {
     /// The language; a host that gives CM's look gives its language too.
     pub lang: Lang,
-    /// Close the window once the document is done (`folio review` ends there). A host with
-    /// [`Host::tasks`] shows their preview then, and the window closes when the person leaves it.
-    /// Not for a document that was done before, where the host lets the person change it.
+    /// Close the window also when something else finishes its document (`folio review` ends
+    /// there). Done in the window itself closes every window, unless the person went on to the
+    /// tasks. A document that was done before stays open to be read.
     pub close_on_done: bool,
     /// The theme, mode and size over CM's look; the default follows CM.
     pub look: LookChoice,
@@ -115,6 +116,8 @@ pub struct Window {
     /// The last selection box the view saw; the selection handler reads it.
     pub last_rect: Cell<Option<[f32; 4]>>,
     pub(crate) selection_in_sight: Cell<bool>,
+    /// The press on an option that is held, or just ended, dragged over words.
+    pub(crate) dragged: bool,
     /// The outline, the search and the way to what waits, as far as the host has them.
     pub(crate) nav: Nav,
     /// The pointer is over the question at the selection, or Tab goes into it: when the
@@ -148,6 +151,8 @@ pub struct Window {
     pub(crate) undo: Undo,
     /// The document was done when the window opened, and is since.
     pub(crate) was_done: bool,
+    /// How the person finishes the document here ([`crate::done`]).
+    pub(crate) finishing: Finishing,
     /// What the host has for ordinary Markdown and clean copies.
     pub(crate) ordinary: Ordinary,
     /// Notifications and the badge, where the host has them ([`Host::notifications`]).
@@ -185,6 +190,7 @@ impl Window {
             ordinary: Ordinary::of(&host),
             notifications,
             was_done: snap.document.done() || snap.failed(),
+            finishing: Finishing::default(),
             snap,
             cm,
             path: host.document_path(),
@@ -221,6 +227,7 @@ impl Window {
             copied: false,
             last_rect: Cell::new(None),
             selection_in_sight: Cell::new(false),
+            dragged: false,
             in_ask: false,
             changes: Changes::default(),
             scratch: TextEdit::new(""),
@@ -228,7 +235,8 @@ impl Window {
         };
         w.read_kept();
         w.take_changes(told, None);
-        w.follow_tasks(true);
+        w.follow_tasks();
+        w.begin_done();
         w
     }
 
@@ -288,9 +296,7 @@ impl Window {
         if moved {
             self.reload();
         }
-        if self.review_is_over() {
-            tx.close_window();
-        }
+        let held = self.poll_done(tx);
         // A run may end with no change the host can tell of (its process was killed).
         let called = ticked && self.calling.is_some() && self.reread_calling();
         let line = self.agent_line();
@@ -310,7 +316,7 @@ impl Window {
         let made = self.poll_media(tx);
         let shared = self.poll_share(ticked, tx);
         let noticed = self.poll_notifications(tx);
-        noticed || moved || picked || (ticked && waits) || called || theirs || kept || made || shared
+        noticed || moved || held || picked || (ticked && waits) || called || theirs || kept || made || shared
     }
 
     /// A new snapshot; the composer's words are found again in the new text.
@@ -323,8 +329,9 @@ impl Window {
         self.keep_change_place(&was);
         self.beside.reload(&self.snap.document);
         let old_lang = self.lang();
-        self.follow_done();
-        self.follow_tasks(old.document.done());
+        self.follow_done(old.document.done());
+        self.follow_tasks();
+        self.follow_remaining();
         self.reread_calling();
         if let Some(l) = self.host.look() {
             self.options.lang = Lang::of_code(&l.lang);
@@ -474,14 +481,6 @@ impl Window {
             base: s.base,
         };
         self.op(kind, None);
-    }
-
-    pub fn done(&mut self) {
-        self.finish_pick(None);
-        if self.snap.readiness.ready() && !self.snap.document.done() {
-            let at = (self.clock)();
-            self.op(Kind::Done { at }, None);
-        }
     }
 
     /// A field has text not sent yet.

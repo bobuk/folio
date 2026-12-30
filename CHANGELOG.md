@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- A new window for a document. The text is in the middle, the outline is closed until you press its button or ⇧⌘O, and
+  options are plain rows with a letter in a circle. One strip at the bottom has the agent, what remains and Done.
+- **Remaining N** opens the list of what holds Done, in the order of the document. **Next** and ⇧⌘J go through that same
+  list; they went to new answers and suggestions too, which are marked on the page as before.
+- Done closes the window, by the button and by ⌘D. If it cannot be saved, the window stays and says why. On macOS a
+  panel with the title and **Open again** stays for ten seconds. A finished document opens from the list to read, with
+  **Open again** in its footer.
+- The tasks open only when you ask: **Done and tasks…** beside Done, or **Tasks** in a finished document. They opened by
+  themselves after Done.
+- A document that is open already is not opened a second time from the list: on macOS its window comes to the front, on
+  Linux the list says that it is open.
+- folio-ui: `Host::completion` with `CompletionDesk`, `CompletionPanel`, `run_completion` and `completion::show_in`, none by default;
+  `Parts::done` for a host that finishes in its own way. An ordinary window closes after Done now, whatever
+  `Options::close_on_done` says: that is only about Done from elsewhere. folio-look: `Page::decision` and `Spacing::pill` are gone.
 - The page for a phone: a document opens by itself after its code also when the first connection gets no answer. It was
   only in the list then.
 - The words of a block as it is now beside its open editor, and of the tasks after Done, can be selected. They could not.

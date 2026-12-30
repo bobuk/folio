@@ -2,6 +2,7 @@
 //! `folio_ui::Host`. The rows, their order and the search are [`Lister`]'s, the same as
 //! `folio list` prints. A document opens in a window of its own: another `folio open`.
 
+use std::ffi::OsStr;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -13,15 +14,15 @@ use folio_ui::{DocumentGroup, DocumentRow, Host, Notify, Snapshot};
 
 use crate::host::catalog::{self, Lister, Row};
 use crate::host::{self, Home};
+use crate::notifications::{Brought, Router};
 use crate::window::Prefs;
 
-/// Opens the window of a document.
-pub type Opener = Arc<dyn Fn(&Path) -> io::Result<()> + Send + Sync>;
+pub use crate::notifications::Opener;
 
 pub struct ListHost {
     home: Home,
     list: Mutex<Lister>,
-    open: Opener,
+    router: Router,
     clock: fn() -> i64,
     prefs: Prefs,
 }
@@ -32,7 +33,7 @@ impl ListHost {
         ListHost {
             home: home.clone(),
             list: Mutex::new(Lister::new(home, from)),
-            open: Arc::new(open_window),
+            router: Router::new(home, Arc::new(open_window), host::now),
             clock: host::now,
             prefs: Prefs::default(),
         }
@@ -45,15 +46,21 @@ impl ListHost {
 
     /// Another way to open a document, and the time by another clock, for tests.
     pub fn with_opener(mut self, open: Opener, clock: fn() -> i64) -> ListHost {
-        (self.open, self.clock) = (open, clock);
+        self.router = Router::new(&self.home, open, clock);
+        self.clock = clock;
         self
     }
 }
 
 /// `folio open` in its own process: the document's window outlives the list.
 pub fn open_window(path: &Path) -> io::Result<()> {
+    start(&[OsStr::new("open"), path.as_os_str()])
+}
+
+/// Another folio with these arguments, which outlives this one.
+pub fn start(args: &[impl AsRef<OsStr>]) -> io::Result<()> {
     let mut c = Command::new(std::env::current_exe()?);
-    c.arg("open").arg(path).stdin(Stdio::null()).stdout(Stdio::null());
+    c.args(args).stdin(Stdio::null()).stdout(Stdio::null());
     #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(&mut c, 0);
     let mut child = c.spawn()?;
@@ -111,7 +118,12 @@ impl Host for ListHost {
 
     fn open_document(&self, path: &Path) -> Result<(), String> {
         host::read(path).map_err(|e| e.to_string())?;
-        (self.open)(path).map_err(|e| e.to_string())
+        let brought = self.router.bring(path).map_err(|e| e.to_string())?;
+        // Only macOS lets another program put a window in front.
+        if brought == Brought::Open && !cfg!(target_os = "macos") {
+            return Err("its window is open already".into());
+        }
+        Ok(())
     }
 
     fn forget_document(&self, path: &Path) -> Result<(), String> {

@@ -1,10 +1,10 @@
 //! How the ways through a document look ([`crate::navigation`], [`crate::search`]): the buttons in
-//! the window's bar, the outline beside the text or over it, the search and its count, the words
+//! the window's bar, the outline in the margin of the text or over it, the search and its count, the words
 //! when there is no place to go to, and the list of keys. A host that turned none of it on has
 //! none of these elements.
 
 use rune::{Cx, El, Icon, KeyEvent, Tx, col, el, row};
-use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant};
+use rune_kit::{ControlSize, IconButton, IconButtonVariant};
 
 use crate::changes;
 use crate::clean_copy;
@@ -63,16 +63,6 @@ pub(crate) fn tools(s: &Window, look: Look) -> (Option<El>, Vec<El>) {
         )
     });
     let mut right: Vec<El> = changes::next_button(s, look).into_iter().collect();
-    if can.attention {
-        let n = s.attention().len();
-        let next = Button::new(look.tf("next", &[("n", &n.to_string())]))
-            .variant(ButtonVariant::Ghost)
-            .control_size(ControlSize::Small)
-            .help(format!("{} ⇧⌘J", look.tr("next_help")))
-            .on_press(|s: &mut Window, tx: &mut Tx| s.next_attention(tx))
-            .build(look.k);
-        right.push(control(next, look).key("nav-next"));
-    }
     right.extend(share::button(s, look));
     right.extend(notifications::button(s, look));
     if can.search {
@@ -99,15 +89,17 @@ pub(crate) fn tools(s: &Window, look: Look) -> (Option<El>, Vec<El>) {
     (outline, right)
 }
 
-/// Before the view: whether the outline stands beside the text, and the place being read. That is
+/// Before the view: whether the margin has room for the outline, and the place being read. That is
 /// the place the person came to; after they scrolled, the last one that starts above the page's
 /// first lines, and at the end of the page the last one.
 pub(crate) fn track(s: &Window, cx: &mut Cx<Window>) -> Vec<Entry> {
     s.nav.wide.set(cx.window_width() >= WIDE);
-    if s.nav.wide.get() {
-        // The outline over the text is closed for good: it takes no Escape and gives no focus back.
-        s.nav.over.take();
-    }
+    // The outline of the other width is closed for good: it takes no Escape, gives no focus back,
+    // and does not come again by itself.
+    match s.nav.wide.get() {
+        true => s.nav.over.take(),
+        false => s.nav.rail.take(),
+    };
     if !s.nav.can.outline {
         return Vec::new();
     }
@@ -211,27 +203,30 @@ fn entry(s: &Window, e: &Entry, on: bool, look: Look) -> El {
     control(r, look).focus_ring(2.0, 0.0, look.accent)
 }
 
-/// The width of the outline: more for larger text.
+/// The width of the outline: more for larger text. With the text of [`WIDE`] in the middle, the
+/// margin is as wide.
 pub(crate) fn width(look: Look) -> f32 {
     (look.page.text.small.size * 20.0).clamp(220.0, 300.0)
 }
 
-/// The outline beside the text.
+/// The person opened the outline in the margin.
+pub(crate) fn rail_shown(s: &Window) -> bool {
+    s.nav.can.outline && s.nav.wide.get() && s.nav.rail.borrow().is_some()
+}
+
+/// The outline in the margin of the text: plain rows, with no ground of their own.
 pub(crate) fn rail(s: &Window, entries: &[Entry], look: Look) -> Option<El> {
-    if !s.nav.can.outline || !s.nav.wide.get() || s.nav.hidden {
+    if !rail_shown(s) {
         return None;
     }
     let w = width(look);
     Some(
         col()
             .key("outline")
+            .pin(Some(0.0), Some(0.0), None, Some(0.0))
             .w(w)
-            .min_w(w)
-            .h_full()
-            .min_h(0.0)
+            .pt(look.page.space.page - EDGE)
             .label(look.tr("outline"))
-            .fill(look.k.c.bg_base)
-            .border_sides([0.0, 0.5, 0.0, 0.0], look.k.c.border_weak)
             .on_key(|s: &mut Window, ev: &KeyEvent, tx: &mut Tx| s.escape_rail(ev, tx))
             .child(rows(s, entries, look)),
     )
@@ -428,13 +423,4 @@ pub(crate) fn strips(s: &Window, look: Look) -> Vec<El> {
         out.push(strip("notice").child(words.wrap().grow(1.0).min_w(0.0).key("notice-words")));
     }
     out
-}
-
-/// A line of what holds Done that leads to its place.
-pub(crate) fn blocker(e: El, i: usize, look: Look) -> El {
-    let e = e
-        .color(look.accent)
-        .cursor(rune::Cursor::Pointer)
-        .on_press(move |s: &mut Window, tx: &mut Tx| s.go_blocker(i, tx));
-    control(e, look)
 }

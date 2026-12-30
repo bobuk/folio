@@ -323,7 +323,7 @@ fn a_choice_with_no_certain_list_stands_at_the_end_with_the_reason(#[case] after
     w.settle();
     w.settle();
     assert_eq!(w.words(&format!("lost-why-{id}")), text_of(why));
-    assert_eq!(w.words(&format!("lost-chosen-{id}-1")), "Pears");
+    assert_eq!(w.words(&format!("lost-chosen-{id}-1")), "b Pears");
 }
 
 #[rstest]

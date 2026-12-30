@@ -11,9 +11,9 @@ use folio_ui::{Host, MemoryHost, Options, Parts, Window, sample};
 use rune::{App, Env, Key, KeyEvent, Mods, Runtime};
 
 pub const SIZE: (f32, f32) = (980.0, 2600.0);
-/// The outline opens over the text, or stands beside it.
+/// The outline opens over the text, or in the free margin beside it.
 pub const NARROW: (f32, f32) = (560.0, 420.0);
-pub const WIDE: (f32, f32) = (960.0, 860.0);
+pub const WIDE: (f32, f32) = (1200.0, 860.0);
 
 /// A fixed clock: the statuses read it.
 pub fn clock() -> i64 {

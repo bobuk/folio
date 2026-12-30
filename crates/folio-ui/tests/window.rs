@@ -27,7 +27,7 @@ fn the_window_shows_every_part_of_the_document() {
         "mark-store",
         "mark-goal",
         "done",
-        "hold-0",
+        "remaining",
     ] {
         assert!(w.has(key), "no `{key}`");
     }
@@ -94,7 +94,7 @@ fn done_is_disabled_while_something_holds_it() {
     assert!(!w.host.document().done(), "Done went through a waiting decision");
     w.press("opt-r1-0");
     w.settle();
-    assert!(!w.has("hold-0"), "the list of holds stayed");
+    assert!(!w.has("remaining"), "the count of what holds it stayed");
     assert!(!w.disabled("done"));
     w.cmd(Key::Command('d'));
     assert!(w.host.document().done(), "⌘D did not finish");

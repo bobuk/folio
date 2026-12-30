@@ -96,9 +96,7 @@ pub struct Spacing {
     pub inline: f32,
     /// Between a row's words and what stands apart at its end.
     pub apart: f32,
-    /// Inside the capsule that says who decided: left and right, top and bottom.
-    pub pill: [f32; 2],
-    /// Above and below the footer's words, and before its button.
+    /// Above and below the strip at the bottom, and between the words in it.
     pub footer: f32,
 }
 
@@ -114,9 +112,7 @@ pub struct MainButton {
 pub struct Page {
     pub text: Texts,
     pub space: Spacing,
-    /// The list of a decision's options.
-    pub decision: Surface,
-    /// The chosen option in it; the other options have its room and draw nothing.
+    /// The chosen option of a decision; the other options have its room and draw nothing.
     pub option: Surface,
     /// An open thread. One with a new answer has its border in the accent colour.
     pub thread: Surface,
@@ -125,9 +121,9 @@ pub struct Page {
     /// A suggestion in a thread.
     pub suggestion: Surface,
     pub tldr: Surface,
-    /// The marks of a choice: the check, «recommended», the capsule of what the person chose.
+    /// The marks of a choice: the full circle of the chosen option, and «recommended».
     pub choice: Color,
-    /// `None`: the kit's neutral button.
+    /// `None`: the kit's neutral button, and the accent for Done.
     pub main: Option<MainButton>,
 }
 
@@ -147,7 +143,7 @@ impl Page {
                 note_strong: ty.text_xsmall_medium,
             },
             space: Spacing {
-                column_width: 880.0,
+                column_width: 660.0,
                 page: 24.0,
                 parts: 18.0,
                 head: 10.0,
@@ -160,11 +156,9 @@ impl Page {
                 tight: 2.0,
                 inline: 6.0,
                 apart: 8.0,
-                pill: [10.0, 4.0],
-                footer: 12.0,
+                footer: 11.0,
             },
-            decision: Surface::plain(c.layer_01, 10.0, [4.0, 4.0]),
-            option: Surface::plain(c.layer_02, 6.0, [8.0, 6.0]),
+            option: Surface::plain(t.accent.alpha(0.14), 7.0, [8.0, 5.0]),
             thread: Surface {
                 border: t.look,
                 border_widths: [0.0, 0.0, 0.0, 3.0],

@@ -164,6 +164,9 @@ pub enum Command {
         /// The window of a `folio review`, which starts it.
         #[arg(long, hide = true)]
         review: bool,
+        /// Only the panel after Done, which the window of the document starts as it closes.
+        #[arg(long, hide = true, conflicts_with = "review")]
+        completed: bool,
     },
     /// The person asks about a block, or some words of it.
     Ask {

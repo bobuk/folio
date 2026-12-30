@@ -23,7 +23,7 @@ fn the_exact_count_stands_before_done(#[case] lang: Lang, #[case] words: &str) {
     let mut w = with(plan());
     w.speak(lang);
     let says = |w: &Win, n: usize| assert_eq!(w.says("instructions-left"), format!("{words}{n}"));
-    says(&w, 0);
+    assert!(!w.has("instructions-left"), "nothing is left, and the strip says so");
     for (n, op) in [
         (1, ask("goal", "Add trains.", MessageKind::Instruction)),
         (2, instruct(1, "Add planes.")),
@@ -37,6 +37,10 @@ fn the_exact_count_stands_before_done(#[case] lang: Lang, #[case] words: &str) {
         w.settle();
         says(&w, n);
     }
+    let last = report(mid(2, 1), 1, ReportOutcome::Completed, "Added an index.");
+    w.host.apply(last).unwrap();
+    w.settle();
+    assert!(!w.has("instructions-left") && w.has("done"));
 }
 
 #[rstest]
@@ -50,7 +54,7 @@ fn done_goes_through_with_open_instructions_and_asks_nothing(#[values(true, fals
         w.cmd(Key::Command('d'));
     }
     let d = w.host.document();
-    assert!(d.done());
+    assert!(d.done() && !w.has("done-error"));
     assert_eq!(d.open_instructions().count(), 1, "Done closed the work");
     assert!(w.has("reopen") && !w.has("instructions-left"));
 }

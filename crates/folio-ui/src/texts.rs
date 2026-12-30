@@ -132,6 +132,34 @@ mod tests {
         let keys = |lang| tables(lang).map(|t| t.iter().map(|(k, _)| *k).collect::<Vec<_>>());
         assert_eq!(keys(Lang::En), keys(Lang::Ru));
         assert_eq!(keys(Lang::Uk), keys(Lang::Ru));
+        // The strip at the bottom, its list, and the panel after Done.
+        let all: Vec<&str> = keys(Lang::Ru).into_iter().flatten().collect();
+        for key in [
+            "next",
+            "next_help",
+            "nothing_waits",
+            "footer_empty",
+            "empty_page",
+            "remaining",
+            "remaining_agent",
+            "remaining_list",
+            "waits_choice",
+            "waits_answer",
+            "done_held",
+            "done_tasks",
+            "done_tasks_help",
+            "done_unkept",
+            "done_unsent",
+            "completed",
+            "completed_accepted",
+            "completed_open",
+            "completed_error",
+        ] {
+            assert!(all.contains(&key), "{key}");
+            for lang in [Lang::Ru, Lang::En, Lang::Uk] {
+                assert!(!t(lang, key).trim().is_empty(), "{key}");
+            }
+        }
     }
 
     #[test]

@@ -3,6 +3,8 @@
 //! app does: by the keys and presses of the person, at Done and a year later.
 
 mod common;
+#[path = "edit_done/completion.rs"]
+mod completion;
 
 use std::sync::{Arc, Mutex};
 
@@ -11,7 +13,7 @@ use folio_core::{
     Anchor, Author, Block, Changes, Content, Decision, DecisionOption, Document, DoneEdit, DoneHistory, DoneOp, Error,
     Kind, Message, MessageId, MessageKind, Op, Policy, Thread, ThreadState, apply,
 };
-use folio_ui::{Host, MemoryHost, Notify, Options, Snapshot, Window};
+use folio_ui::{CompletionDesk, Host, MemoryHost, Notify, Options, Snapshot, Window};
 use rstest::rstest;
 use rune::{App, Env, Key};
 
@@ -44,6 +46,7 @@ struct Disk {
 struct SavingHost {
     disk: Arc<Mutex<Disk>>,
     policy: Policy,
+    panels: Option<Arc<completion::Panels>>,
 }
 
 impl SavingHost {
@@ -58,6 +61,7 @@ impl SavingHost {
         SavingHost {
             disk: Arc::new(Mutex::new(disk)),
             policy,
+            panels: None,
         }
     }
 
@@ -126,6 +130,10 @@ impl Host for SavingHost {
 
     fn done_history(&self) -> Option<DoneHistory> {
         serde_json::from_str(&self.disk.lock().unwrap().history).unwrap()
+    }
+
+    fn completion(&self) -> Option<Arc<dyn CompletionDesk>> {
+        self.panels.clone().map(|p| p as Arc<dyn CompletionDesk>)
     }
 }
 
@@ -338,13 +346,13 @@ fn done_in_the_window_still_ends_its_review() {
     );
 }
 
-/// Without the permission the window of a done document is as it was.
+/// Without the permission the window of a done document is for reading, and has the way back.
 #[test]
 fn a_host_that_says_nothing_has_the_window_and_the_refusals_as_before() {
     let was = done_doc(Author::Person);
     let host = SavingHost::new(&was, Policy::standalone());
     let mut w = review(host.clone(), a_year_later);
-    assert!(closes(&mut w) && w.has("reopen"));
+    assert!(!closes(&mut w) && w.has("reopen"));
     all_five(&mut w);
     assert_eq!((host.saves(), host.document()), (0, was));
     assert_eq!(host.done_history(), None);

@@ -85,7 +85,7 @@ fn every_text_of_the_document_is_searched_in_the_order_of_the_page() {
         "opt-r1-0",
         "opt-r1-1",
         "own-r1",
-        "options-r1",
+        "reason-r1",
         "msg-t0002.1",
         "diff-s0001",
     ];
@@ -128,7 +128,7 @@ fn each_match_comes_into_view_and_nothing_is_marked_as_looked_at() {
     }
     assert!(w.has("mark-goal") && w.has("mark-store"));
     assert!(w.host.applied().is_empty());
-    assert_eq!(w.words("nav-next"), "Дальше · 3");
+    assert_eq!(w.words("remaining"), "Осталось 1");
 }
 
 #[test]

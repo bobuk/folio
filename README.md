@@ -79,13 +79,13 @@ folio open docs/example.md
 
 In the window: select any words, also over several blocks or in an answer, and type to comment on them; or press
 **Ask** on a block. ⌘Enter sends,
-⌘D is Done, ⌘W closes. Double-click a paragraph to edit it. ⌘⇧I turns a question into an
+⌘D is Done and closes the window, ⌘W only closes it. Double-click a paragraph to edit it. ⌘⇧I turns a question into an
 instruction: it stays open until the agent reports what it did, also after Done.
 
 When the agent has gone silent, **Call the agent** starts it again in the same conversation, once
 you have allowed its program, folder and rights: [what you allow](docs/commands.md#calling-the-agent).
 
-After Done the window shows the steps as **tasks**. Correct them and create them in CM, on GitHub or in
+**Done and tasks…** finishes and shows the steps as **tasks**. Correct them and create them in CM, on GitHub or in
 a Markdown file; nothing is created before you press the button: [tasks](docs/commands.md#tasks-from-a-finished-document).
 
 ## How it works

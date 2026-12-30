@@ -37,6 +37,8 @@ opt-r1-0
 rec-r1-0
 opt-r1-1
 opt-r1-2
+reason-r1
+dot-r1
 block-store
 mark-store
 ask-store
@@ -69,8 +71,10 @@ label
 close_thread-t0003
 label
 footer
-holds
-hold-0
+footer-strip
+footer-actions
+remaining
+label
 done
 label
 md-mark-0

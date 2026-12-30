@@ -2,6 +2,7 @@
 //! person, a thread with an answer, a thread with a suggestion, and a question still waiting.
 //! Built by ops, as an agent and a person would.
 
+pub mod design;
 pub mod media;
 
 use folio_core::{
