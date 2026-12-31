@@ -119,10 +119,26 @@ impl Seen {
         self.bytes.push(b'\n');
     }
 
-    /// How many times the file at `path` was asked for.
+    /// The first line of each GET.
+    pub fn asked(&self) -> Vec<String> {
+        let all = self.bytes.split(|b| *b == b'\n').filter(|l| l.starts_with(b"GET "));
+        all.map(|l| String::from_utf8_lossy(l).trim_end().to_string()).collect()
+    }
+
+    /// How many times the file at `path` was asked for. A browser that was given a proxy and leaves it
+    /// out may still ask as it asks a proxy, with the whole address, and the service answers that too.
+    /// So WebKit on GitHub's Mac seemed never to ask for its worker, while its own log had five installs.
     pub fn asked_for(&self, path: &str) -> usize {
-        let all = String::from_utf8_lossy(&self.bytes);
-        all.matches(&format!("GET {path} ")).count()
+        let file = |line: &String| {
+            let address = line.split(' ').nth(1)?;
+            let whole = address.strip_prefix("http://");
+            Some(
+                whole
+                    .map_or(address, |a| a.find('/').map_or("/", |at| &a[at..]))
+                    .to_string(),
+            )
+        };
+        self.asked().iter().filter(|l| file(l).as_deref() == Some(path)).count()
     }
 
     /// Whether `what` is there: as it is, in hex, or in base64 beginning at any bit of it.
@@ -204,4 +220,12 @@ pub fn it_finds_what_is_open() {
     let mut open = Seen::default();
     open.add(b"GET /?q=sentinel-word HTTP/1.1\r\n\r\n");
     assert!(open.has(word), "in a plain request");
+    let mut asked = Seen::default();
+    asked.add(b"GET /sw.js HTTP/1.1\r\nHost: a\r\n\r\nGET http://127.0.0.1:1/sw.js HTTP/1.1\r\n\r\n");
+    asked.add(b"GET /sw.json HTTP/1.1\r\nReferer: http://127.0.0.1:1/sw.js \r\n\r\n");
+    assert_eq!(
+        asked.asked_for("/sw.js"),
+        2,
+        "with its path, and with the whole address"
+    );
 }

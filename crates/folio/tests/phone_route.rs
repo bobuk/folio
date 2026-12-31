@@ -210,13 +210,14 @@ fn a_page_whose_worker_was_not_installed_tries_again() {
         // What the service is asked for, also by a browser that leaves the proxy out.
         let again = wire.sees(relay_common::LONG, |seen| seen.asked_for("/sw.js") >= 2);
         if !again {
-            let asked = wire.seen().asked_for("/sw.js");
+            let seen = wire.seen();
+            let (asked, all) = (seen.asked_for("/sw.js"), seen.asked());
             // First: what is done after it changes what the page says.
             let about = p.about();
             // A browser that takes no touch fails there, and these words must not go with it.
             let helped = catch_unwind(AssertUnwindSafe(|| what_helps(&p, &wire, &url)));
             panic!(
-                "{}: the page does not try again, /sw.js was asked for {asked} times\n{}{about}",
+                "{}: the page does not try again, /sw.js was asked for {asked} times\nthe service was asked: {all:?}\n{}{about}",
                 b.engine.name(),
                 helped.unwrap_or_else(|_| "the browser does not take a touch, or opens no new page\n".into())
             );
