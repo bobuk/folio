@@ -31,24 +31,25 @@ pub(crate) fn rolling(words: &str, was: usize, now: usize, part: f32, font: Text
             out = out.child(one(new));
             continue;
         }
-        let old = one(old)
+        let gone = one(old)
             .key(format!("count-old-{i}"))
-            .absolute(0.0, 0.0)
             .offset(0.0, way * line * part)
             .opacity(1.0 - part);
-        let new = one(new)
-            .key(format!("count-new-{i}"))
-            .offset(0.0, -way * line * (1.0 - part))
-            .opacity(part);
-        out = out.child(
-            col()
-                .key(format!("count-{i}"))
-                .h(line)
-                .clip_y()
-                .transition(Transition::none())
-                .child(new)
-                .child(old),
-        );
+        let slot = col()
+            .key(format!("count-{i}"))
+            .h(line)
+            .clip_y()
+            .transition(Transition::none());
+        out = out.child(if new.is_some() {
+            let new = one(new)
+                .key(format!("count-new-{i}"))
+                .offset(0.0, -way * line * (1.0 - part))
+                .opacity(part);
+            slot.child(new).child(gone.absolute(0.0, 0.0))
+        } else {
+            // No digit comes: the one that goes keeps its room to the end, or it covers the next.
+            slot.child(gone)
+        });
     }
     out.child(said(after))
 }

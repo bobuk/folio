@@ -89,6 +89,29 @@ fn a_blocked_done_leads_to_what_holds_it_and_finishes_after(
     assert!(w.host.document().done());
 }
 
+/// From 10 to 9: the room of the digit that goes stays as long as the digit does.
+#[test]
+fn a_digit_that_goes_away_does_not_cover_the_next_one() {
+    let mut doc = design::held();
+    doc.threads.clear();
+    let mut w = navigated(doc.clone(), Policy::cm(), NARROW);
+    assert_eq!(w.words("remaining"), "Осталось 10");
+    doc.blocks.iter_mut().for_each(|b| b.rewrite &= b.id != "light-more");
+    w.host.set_document(doc);
+    w.frames(3);
+    let (mut played, room) = (0, w.drawn_at("count-0")[2]);
+    while w.has("count") {
+        let ([x, _, width, _], [next, ..]) = (w.drawn_at("count-old-0"), w.drawn_at("count-1"));
+        assert!(width > 0.0 && x + width <= next + 0.5, "{x} + {width} is past {next}");
+        assert_eq!(w.drawn_at("count-0")[2], room, "the room of the digit changed");
+        played += 1;
+        assert!(played < 30, "the count does not end");
+        w.frames(1);
+    }
+    assert!(played > 1, "the count is not played");
+    assert_eq!(w.words("remaining"), "Осталось 9");
+}
+
 /// Fifteen things of all kinds: the list scrolls, and stays while the person goes through it.
 #[test]
 fn the_list_holds_fifteen_things_and_keeps_its_place_when_the_document_changes() {
