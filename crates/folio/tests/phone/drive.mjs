@@ -5,6 +5,7 @@
 import { createRequire } from 'node:module';
 import { createInterface } from 'node:readline';
 import { Route, gate } from './route.mjs';
+import { seen, system, watch, worker } from './worker.mjs';
 
 const engines = createRequire(`${process.argv[2]}/`)('playwright-core');
 const { engine, launch } = JSON.parse(process.argv[3]);
@@ -87,16 +88,6 @@ const within = (limit, what, done) => {
   return Promise.race([done, late]).finally(() => clearTimeout(timer));
 };
 
-/** How far the worker of the page is; null in `registration`: the browser has none. */
-const worker = async () => {
-  const at = await navigator.serviceWorker?.getRegistration();
-  const state = (w) => w?.state ?? null;
-  return {
-    registration: at ? { installing: state(at.installing), waiting: state(at.waiting), active: state(at.active) } : null,
-    controller: state(navigator.serviceWorker?.controller),
-  };
-};
-
 const commands = {
   /** `proxied` and `gated` are false only for the tests of this driver: a browser that leaves the proxy
    * out, and one whose WebSockets go past the route. */
@@ -117,6 +108,7 @@ const commands = {
       if (what === 'open' && !route.came.has(id)) goesPast(url);
     });
     if (gated) await context.addInitScript(gate, route.port);
+    await context.addInitScript(watch);
     // A disk that is full, when the test says so.
     await context.addInitScript(() => {
       const put = IDBObjectStore.prototype.put;
@@ -233,8 +225,13 @@ const commands = {
     const { asked, errors, route, became } = people.get(c.who);
     const sockets = asked.filter((a) => a.startsWith('WS '));
     // A browser that does not say even that is told in words, before the driver itself is given up.
-    const how = await within(LONG / 4, 'the browser does not say how its worker is', tab(c).evaluate(worker)).catch(String);
-    return { errors, sockets, route: route.saw(), page: Object.fromEntries(became), worker: how, text: await tab(c).locator('body').innerText().catch(String) };
+    const said = (what, f, given) => within(LONG / 4, `the browser does not say ${what}`, tab(c).evaluate(f, given)).catch(String);
+    const how = await said('how its worker is', worker);
+    const install = await said('what it answered the page', seen, route.begun);
+    // Only macOS keeps it, and it takes seconds.
+    const wanted = engine === 'webkit' && process.platform === 'darwin' && !how.registration?.active;
+    const steps = wanted ? await system(route.begun, LONG).catch((e) => [`macOS does not say: ${e.message}`]) : null;
+    return { errors, sockets, route: route.saw(), page: Object.fromEntries(became), worker: how, install, system: steps, text: await tab(c).locator('body').innerText().catch(String) };
   },
   shot: (c) => tab(c).screenshot({ path: c.to, fullPage: c.whole ?? false }).then(() => null),
 };

@@ -156,13 +156,18 @@ impl Person {
         let about = self
             .try_tell("about", json!({}))
             .unwrap_or_else(|e| json!({ "text": e }));
+        let system = about["system"].as_array().map_or(String::new(), |lines| {
+            let lines = lines.iter().map(|l| format!("\n  {}", l.as_str().unwrap_or_default()));
+            format!("\nwhat macOS wrote down of WebKit:{}", lines.collect::<String>())
+        });
         format!(
-            "errors: {}\nconnections: {}\nthe route saw: {}\nthe page heard: {}\nthe worker: {}\n{}\non the page: {}",
+            "errors: {}\nconnections: {}\nthe route saw: {}\nthe page heard: {}\nthe worker: {}\nits install: {}{system}\n{}\non the page: {}",
             about["errors"],
             about["sockets"],
             about["route"],
             about["page"],
             about["worker"],
+            about["install"],
             shot.display(),
             about["text"]
         )
