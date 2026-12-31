@@ -1,5 +1,7 @@
 # Changelog
 
+## Unreleased
+
 ## 0.4.0
 
 In short: the window moves. What changed is shown by a short, quiet motion, your place in the text stays still, and a pen
