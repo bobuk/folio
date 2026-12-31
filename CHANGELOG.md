@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
+
+In short: the window moves. What changed is shown by a short, quiet motion, your place in the text stays still, and a pen
+shows where the agent writes. Everything, one by one:
 
 - The window moves, shortly and quietly. A block the agent rewrote gets its new height smoothly while the words you read
   or selected stay in their place; a choice, a question, an accepted suggestion, the outline, **Remaining N** and Done
