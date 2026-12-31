@@ -34,7 +34,7 @@ mod wire;
 mod world;
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use serde_json::json;
 
@@ -165,37 +165,6 @@ fn a_failure_says_what_the_browser_answered_to_each_install() {
     });
 }
 
-/// After a page that was left alone did not ask for its worker: whether it, or a new one, does when
-/// somebody touches it every second, and whether a new one does when nobody touches it. A page that
-/// asks only when it is touched slept; a new one that asks in both cases had a browser that began slowly.
-/// It changes nothing in the failure: the first page had its time.
-fn what_helps(p: &Person, wire: &Wire, url: &str) -> String {
-    let new = |who: &str| p.browser.person(who, p.size, url);
-    let tell = |what: &str, touched: bool, open: &dyn Fn() -> Person| {
-        let before = wire.seen().asked_for("/sw.js");
-        let begun = Instant::now();
-        let p = open();
-        let asked = (0..10).any(|_| {
-            if touched {
-                p.press_key("code");
-            }
-            wire.sees(Duration::from_secs(1), |seen| seen.asked_for("/sw.js") > before)
-        });
-        let how = if asked {
-            "asked for /sw.js"
-        } else {
-            "did not ask for /sw.js"
-        };
-        format!("{what} {how} in {:?}\n", begun.elapsed())
-    };
-    [
-        tell("the same page, touched,", true, &|| p.clone()),
-        tell("a new page, touched,", true, &|| new("touched")),
-        tell("a new page, left alone,", false, &|| new("alone")),
-    ]
-    .concat()
-}
-
 /// A file that is of another build, or did not come, ends the install of the worker. The browser
 /// leaves it at that, and the page looks well until somebody opens it with no connection.
 #[test]
@@ -205,21 +174,16 @@ fn a_page_whose_worker_was_not_installed_tries_again() {
         let style = folder.path().join("style.css");
         let right = std::fs::read(&style).unwrap();
         std::fs::write(&style, [&right[..], b"/* another build */"].concat()).unwrap();
-        let url = format!("http://127.0.0.1:{}/", wire.port);
-        let p = b.person("reader", size, &url);
+        let p = b.person("reader", size, &format!("http://127.0.0.1:{}/", wire.port));
         // What the service is asked for, also by a browser that leaves the proxy out.
         let again = wire.sees(relay_common::LONG, |seen| seen.asked_for("/sw.js") >= 2);
         if !again {
             let seen = wire.seen();
             let (asked, all) = (seen.asked_for("/sw.js"), seen.asked());
-            // First: what is done after it changes what the page says.
-            let about = p.about();
-            // A browser that takes no touch fails there, and these words must not go with it.
-            let helped = catch_unwind(AssertUnwindSafe(|| what_helps(&p, &wire, &url)));
             panic!(
-                "{}: the page does not try again, /sw.js was asked for {asked} times\nthe service was asked: {all:?}\n{}{about}",
+                "{}: the page does not try again, /sw.js was asked for {asked} times\nthe service was asked: {all:?}\n{}",
                 b.engine.name(),
-                helped.unwrap_or_else(|_| "the browser does not take a touch, or opens no new page\n".into())
+                p.about()
             );
         }
         std::fs::write(&style, &right).unwrap();
