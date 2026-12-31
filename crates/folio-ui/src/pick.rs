@@ -32,7 +32,12 @@ pub fn decision(s: &Window, b: &Block, dec: &Decision, look: Look) -> El {
     let current = dec.chosen.filter(|_| dec.own.is_none());
     let rows = dec.options.iter().enumerate();
     let rows = rows.map(|(i, o)| option(s, b, dec, i, o, current == Some(i), look));
-    c = c.child(option_row::list(b, look, rows.chain([own(s, b, dec, look)]).collect()));
+    c = c.child(option_row::list(
+        s,
+        b,
+        look,
+        rows.chain([own(s, b, dec, look)]).collect(),
+    ));
     if !dec.reason.is_empty() {
         let reason = text(&dec.reason).font(ty.small).color(k.c.text_muted).wrap();
         let reason = reason.key(format!("reason-{}", b.id));
@@ -63,9 +68,11 @@ fn option(s: &Window, b: &Block, dec: &Decision, i: usize, o: &DecisionOption, c
         search::paint(s, name, &field(Field::Label), k)
     };
     let named = option_row::short(&o.label);
+    let key = format!("opt-{}-{i}", b.id);
+    let (full, on) = option_row::state(s, b, &key, chosen);
     let letter = match named {
-        true => name(option_row::ink(chosen, look)),
-        false => option_row::sign(i, chosen, look).key(format!("letter-{}-{i}", b.id)),
+        true => name(option_row::ink(full, look)),
+        false => option_row::sign(i, full, look).key(format!("letter-{}-{i}", b.id)),
     };
     let mut words = col().gap(look.page.space.tight);
     if !named {
@@ -75,11 +82,10 @@ fn option(s: &Window, b: &Block, dec: &Decision, i: usize, o: &DecisionOption, c
         let said = text(&o.text).font(ty.body).color(k.c.text_base).wrap();
         words = words.child(search::paint(s, said, &field(Field::Words), k));
     }
-    let on = chosen || s.waits_on(&b.id, i);
-    let circle = option_row::circle(letter, chosen, look);
+    let circle = option_row::circle(letter, full, look);
     let after = option_row::recommended(b, dec, i, look);
     let (id, base) = (b.id.clone(), b.content_version());
-    option_row::option_row(format!("opt-{}-{i}", b.id), on, circle, words, after, look)
+    option_row::option_row(key, on, circle, words, after, look)
         .cursor(rune::Cursor::Pointer)
         .a11y_selected(chosen)
         .label(format!("{}: {}", o.label, o.text))
@@ -98,12 +104,13 @@ pub(crate) fn own(s: &Window, b: &Block, dec: &Decision, look: Look) -> El {
     };
     let words = words.font(look.page.text.body).color(color).wrap();
     let words = search::paint(s, words, &Field::Own(b.id.clone()), k);
-    let on = dec.own.is_some();
-    let circle = option_row::pencil(on, look);
-    let mut r = option_row::option_row(format!("own-{}", b.id), on, circle, words, None, look)
+    let key = format!("own-{}", b.id);
+    let (full, boxed) = option_row::state(s, b, &key, dec.own.is_some());
+    let circle = option_row::pencil(full, look);
+    let mut r = option_row::option_row(key, boxed, circle, words, None, look)
         .cursor(rune::Cursor::Pointer)
         .label(look.tr("own_label"));
-    if on {
+    if dec.own.is_some() {
         r = r.child(el().size(0.0, 0.0).key(format!("own-chosen-{}", b.id)));
     }
     let id = b.id.clone();

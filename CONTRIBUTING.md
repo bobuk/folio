@@ -11,6 +11,7 @@ You need Rust 1.99 or newer. On Linux the window also needs headers:
 ```sh
 cargo run -p folio -- open docs/example.md
 cargo run -p folio-ui --example demo     # a pretend agent answers your questions
+cargo run -p folio-ui --example demo -- --motion     # what moves in the window, scene by scene (SPEC §7.2)
 
 cargo fmt --all
 cargo clippy --workspace --all-targets -- -D warnings

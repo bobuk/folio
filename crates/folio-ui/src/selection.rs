@@ -59,6 +59,12 @@ impl Window {
         let here = |p: &Selection| p.path.split('/').any(|part| part == key);
         self.selection_in_sight.get() && self.selection.as_ref().is_some_and(|p| !here(p))
     }
+
+    /// Where the selected words are drawn, when they are on the screen.
+    pub(crate) fn selected_path(&self) -> Option<&str> {
+        let p = self.selection.as_ref().filter(|_| self.selection_in_sight.get())?;
+        Some(&p.path).filter(|p| !p.is_empty()).map(String::as_str)
+    }
 }
 
 /// `el`, keyed `key`, does not hold the page in place while the selected words elsewhere do.

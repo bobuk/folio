@@ -15,6 +15,7 @@ use super::frame::{Frames, Item, Spot, with_code, with_images};
 use super::{Source, code};
 use crate::leaves::{self, Fence, Picture};
 use crate::look::Look;
+use crate::motion::wave::Coming;
 use crate::search::{HIT, Marks};
 use crate::signs::{self, Sign, Signs};
 use crate::win::Window;
@@ -28,6 +29,8 @@ pub(crate) struct Words<'a> {
     /// The matches of the search painted in it, and the one the person is on.
     pub marks: Marks,
     pub hit: Option<Range<usize>>,
+    /// How they come in now.
+    pub coming: Option<Coming>,
     pub color: Color,
 }
 
@@ -60,15 +63,21 @@ impl Parsed {
 
 /// `md` over the words `w`, with their code, diagrams and images when the host has them on;
 /// `finish` makes its element, with the key of the spot.
-pub(crate) fn draw(s: &Window, md: Markdown, w: Words<'_>, look: Look, finish: impl FnOnce(Markdown) -> El) -> El {
+pub(crate) fn draw(s: &Window, md: Markdown, mut w: Words<'_>, look: Look, finish: impl FnOnce(Markdown) -> El) -> El {
     let mut marks = signs::paint(s, &w.signs, look);
     marks.extend_from_slice(&w.marks);
+    let coming = w.coming.take();
+    let frame = coming.as_ref().map(Coming::version);
+    let md = match coming {
+        Some(c) => c.on(md),
+        None => md,
+    };
     if !s.media.on || !may_have(w.src) {
         return finish(md.highlights(marks));
     }
     let parsed = s.media.parsed(&w.spot.key(), w.src);
     let items = Items::of(s, &w, &parsed);
-    let version = items.version(s, &w, &marks);
+    let version = items.version(s, &w, &marks, frame);
     memo(w.spot.key(), version, || {
         finish(items.dress(s, md, &w, look).highlights(marks))
     })
@@ -99,10 +108,10 @@ impl<'a> Items<'a> {
     }
 
     /// Another number when the words must be drawn anew.
-    fn version(&self, s: &Window, w: &Words<'_>, marks: &Marks) -> u64 {
+    fn version(&self, s: &Window, w: &Words<'_>, marks: &Marks, frame: Option<u32>) -> u64 {
         let media = &s.media;
         let mut h = DefaultHasher::new();
-        (w.src, marks, &w.hit, media.look.get()).hash(&mut h);
+        (w.src, marks, &w.hit, media.look.get(), frame).hash(&mut h);
         w.color.hex().hash(&mut h);
         let copied = media.copied.as_ref().map(|(key, _)| key);
         let base = format!("media-{}-", w.spot.key());

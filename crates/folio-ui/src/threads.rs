@@ -10,6 +10,7 @@ use rune_kit::{Button, ButtonVariant, ControlSize, MarkdownStyle};
 
 use crate::instructions;
 use crate::look::{Look, field};
+use crate::motion::{Effect, see, wave::Coming};
 use crate::navigation::place;
 use crate::say::{markdown, text};
 use crate::search::{self, Field};
@@ -18,7 +19,10 @@ use crate::suggest::{self, Gate, Piece};
 use crate::texts::{self, Lang};
 use crate::unfinished::{self, Place};
 use crate::win::Window;
-use crate::{beside, call, reattach, selection};
+use crate::{agent, beside, call, reattach, selection};
+
+/// How a question or an answer comes: from the side of the words it is about.
+const COME: [f32; 2] = [-8.0, 0.0];
 
 pub fn thread(s: &Window, t: &Thread, look: Look) -> El {
     let k = look.k;
@@ -33,6 +37,10 @@ pub fn thread(s: &Window, t: &Thread, look: Look) -> El {
     }
     if s.beside.lit(&t.id) {
         surface.fill = look.accent.alpha(0.12);
+    }
+    let key = see::thread_key(&t.id);
+    if let Some(color) = s.motion.light(Effect::Arrive, &key, look.accent) {
+        surface.fill = color;
     }
     let c = col().key(format!("thread-{}", t.id)).w_full().gap(space.lines);
     let mut c = surface.on(c).selection_group(true);
@@ -52,7 +60,14 @@ pub fn thread(s: &Window, t: &Thread, look: Look) -> El {
     let inherited: Vec<&MessageId> = t.inherited().map(|m| &m.id).collect();
     for m in &t.messages {
         let marks = search::marks(s, &Field::Message(m.id.clone()));
-        let words = message(format!("msg-{}", m.id), who(m, look.lang), &m.text, marks, look);
+        let key = see::message_key(&m.id);
+        let coming = s.motion.coming(&key, &m.text, look);
+        let words = message(key.clone(), who(m, look.lang), &m.text, marks, coming, look);
+        // The messages of a thread that comes are there with it.
+        let words = match s.motion.at(Effect::Reveal, &see::thread_key(&t.id)) {
+            Some(_) => words,
+            None => s.motion.come(Effect::Reveal, &key, words, COME),
+        };
         if let Some(quoted) = &m.selected {
             c = c.child(selection::quoted(s, quoted, format!("quoted-{}", m.id), look));
         }
@@ -73,14 +88,27 @@ pub fn thread(s: &Window, t: &Thread, look: Look) -> El {
         } else {
             k.c.text_faint
         };
+        let (key, works) = (see::live_key(&t.id), matches!(l, Live::Answering(_)));
         let words = live_words(l, "answering", look);
-        c = c.child(text(words).font(ty.note).color(color).key(format!("live-{}", t.id)));
+        let words = text(words).font(ty.note).color(color).wrap().shrink().key(key.clone());
+        let words = s.motion.come(Effect::Note, &key, words, [0.0, agent::NOTE]);
+        c = c.child(match works {
+            true => row()
+                .key(format!("answering-{}", t.id))
+                .w_full()
+                .gap(space.inline)
+                .items_center()
+                .child(s.motion.pen(&format!("pen-{}", t.id), look))
+                .child(words),
+            false => words,
+        });
     }
     if t.awaits_answer() || t.open_instructions().next().is_some() {
         c = c.children(call::at_thread(s, &t.id, look));
     }
     // Last: the buttons before it keep their paths, so a press that lights the card stays a press.
     let c = c.child(reply(s, t, look)).children(beside::lit(s, &t.id));
+    let c = s.motion.come(Effect::Reveal, &see::thread_key(&t.id), c, COME);
     place(s, c, look)
 }
 
@@ -150,13 +178,18 @@ pub fn live_words(l: Live, busy: &str, look: Look) -> String {
 }
 
 /// A message as CM's thread line, «Кто: слова» (Markdown), with the `marks` of the search.
-pub fn message(key: String, who: &str, words: &str, marks: search::Marks, look: Look) -> El {
+/// `coming`: how its words come in now.
+pub fn message(key: String, who: &str, words: &str, marks: search::Marks, coming: Option<Coming>, look: Look) -> El {
     let k = look.k;
     let style = MarkdownStyle::from_kit(k)
         .body_font(look.page.text.small)
         .text(k.c.text_base);
     let (words, name) = drawn(who, words);
     let md = markdown(words).style(style).highlights(marks);
+    let md = match coming {
+        Some(c) => c.on(md),
+        None => md,
+    };
     // Its words are in the one selection of its thread.
     let md = crate::links::wire(md, look.accent)
         .build(k)

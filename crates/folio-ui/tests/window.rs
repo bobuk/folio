@@ -5,8 +5,9 @@ mod common;
 
 use common::*;
 use folio_core::{Author, CharRange, Content, Kind, MessageId, MessageKind, Op, Policy};
-use folio_ui::{Host, MemoryHost, sample};
-use rune::Key;
+use folio_ui::{Host, MemoryHost, Motion, sample};
+use rstest::rstest;
+use rune::{Key, Mods};
 
 #[test]
 fn the_window_shows_every_part_of_the_document() {
@@ -187,6 +188,9 @@ fn a_reload_keeps_the_composer_text_and_finds_its_words_again() {
             heading: None,
         }))
         .unwrap();
+    w.frames(2);
+    assert!(w.shown("msg-t0003.2") < 1.0, "the answer comes");
+    assert_eq!(w.shown("ask-pop"), 1.0, "the open question does not come again");
     w.settle();
     assert!(w.has("msg-t0003.2"), "the answer did not show");
     let c = w.rt.state.composer.as_ref().expect("the composer closed on reload");
@@ -204,11 +208,146 @@ fn a_reload_keeps_the_composer_text_and_finds_its_words_again() {
 fn an_accepted_suggestion_rewrites_its_words() {
     let mut w = window();
     assert!(!w.disabled("accept-s0001"));
-    w.press("accept-s0001");
+    w.tap("accept-s0001");
+    w.frames(1);
     let doc = w.host.document();
     let text = doc.block("store").unwrap().text();
     assert!(text.contains("в файле Markdown в папке docs/plans."), "{text}");
     assert_eq!(doc.block("store").unwrap().author, Author::Person);
+    // The new words are there at once, and the old ones close up before them in 180 ms.
+    assert!(w.words("md-store").contains("в папке docs/plans"));
+    w.frames(2);
+    let width = |w: &Win| w.rect("accept-old")[2];
+    let first = width(&w);
+    w.frames(3);
+    assert!(
+        width(&w) < first && w.shown("accept-old") < 1.0,
+        "{} of {first}",
+        width(&w)
+    );
+    w.frames(8);
+    assert!(!w.has("accept-old") && w.rests());
+}
+
+/// The words changed since the agent offered it: the acceptance is refused, and nothing looks
+/// like a success.
+#[test]
+fn a_refused_suggestion_keeps_the_words_and_shows_no_success() {
+    let mut w = window();
+    let block = w.host.document().block("store").cloned().unwrap();
+    let text = format!("Коротко. {}", block.text());
+    let id = w
+        .host
+        .document()
+        .threads
+        .iter()
+        .flat_map(|t| &t.suggestions)
+        .next()
+        .unwrap()
+        .id
+        .clone();
+    let revise = Kind::Revise {
+        block: "store".into(),
+        base: block.content_version(),
+        content: Content::Text { text: text.clone() },
+        depends_on: None,
+        heading: None,
+    };
+    w.host.apply(Op::agent(revise)).unwrap();
+    w.settle();
+    let ops = w.host.applied().len();
+    w.rt.update(move |s, _| s.accept(&id));
+    for _ in 0..12 {
+        w.frames(1);
+        assert!(!w.has("accept-old"));
+    }
+    assert_eq!(
+        (w.host.applied().len(), w.host.document().block("store").unwrap().text()),
+        (ops, text)
+    );
+    assert!(w.rt.state.error.is_some(), "the window says why");
+}
+
+/// Both wishes hold at once, also in the middle of what moves; the system's is over the host's.
+#[rstest]
+fn reduce_motion_ends_a_transition_at_once_and_the_next_one_does_not_start(#[values(true, false)] system: bool) {
+    let mut w = window();
+    w.settle();
+    w.tap("ask-goal");
+    w.frames(3);
+    assert!(w.shown("ask-inline") < 1.0 && w.wants_frames());
+    match system {
+        true => w.rt.set_system_reduced_motion(true),
+        false => w.host.set_motion(Motion::Still),
+    }
+    w.frames(1);
+    assert_eq!((w.shown("ask-inline"), w.rt.state.motion()), (1.0, Motion::Still));
+    assert!(w.rests());
+    w.tap("accept-s0001");
+    w.frames(1);
+    assert!(!w.has("accept-old") && w.words("md-store").contains("в папке docs/plans"));
+    assert!(w.rests());
+    // Back again: the system's wish goes, and the host's is still there.
+    w.rt.set_system_reduced_motion(false);
+    w.frames(1);
+    let want = if system { Motion::Lively } else { Motion::Still };
+    assert_eq!(w.rt.state.motion(), want);
+}
+
+/// Threads beside their words where there is room, and under their block where there is none.
+#[rstest]
+#[case::wide((1300.0, 900.0), true)]
+#[case::narrow((560.0, 900.0), false)]
+fn a_question_and_its_answer_come_beside_their_words_and_the_field_takes_the_first_letter(
+    #[case] size: (f32, f32),
+    #[case] beside: bool,
+) {
+    let h = beside::host(beside::texts(&[("one", "Some words here."), ("two", "Other words.")]));
+    let mut w = beside::opened(&h, size);
+    w.settle();
+    // The field of a question: the first letter goes into it before it stands.
+    w.tap("ask-one");
+    w.frames(2);
+    let field = |w: &Win| w.rt.state.composer.as_ref().map(|c| c.edit.text.clone());
+    assert!(w.shown("ask-inline") < 1.0, "it is still on its way");
+    w.rt.key(rune::KeyEvent {
+        key: Key::Text("П".into()),
+        mods: Mods::default(),
+    });
+    w.frames(1);
+    assert_eq!(field(&w).as_deref(), Some("П"));
+    w.ms(200);
+    assert_eq!(w.shown("ask-inline"), 1.0);
+
+    let t = beside::ask(&h, "two", Some("Other"));
+    let thread = format!("thread-{t}");
+    w.frames(2);
+    let ([x, ..], shown) = w.rt.presented(&thread).unwrap();
+    assert!(shown < 1.0);
+    w.ms(200);
+    assert_eq!(w.shown(&thread), 1.0);
+    let [end, y, _, high] = w.rect(&thread);
+    assert!(x < end, "it comes from the side of its words");
+    let line = w.line("Other words.");
+    match beside {
+        true => assert!(end >= line[0] + line[2], "beside the words"),
+        false => assert!(y >= line[1] + line[3] && high > 0.0, "under them"),
+    }
+    // The answer comes into its thread, which stands, as does the typed question.
+    agent(
+        &w,
+        Kind::Answer {
+            thread: t.clone(),
+            to: None,
+            text: "So.".into(),
+        },
+    );
+    w.frames(2);
+    assert!(w.shown(&format!("msg-{t}.2")) < 1.0);
+    assert_eq!((w.shown(&thread), w.shown("ask-inline")), (1.0, 1.0));
+    assert_eq!(field(&w).as_deref(), Some("П"));
+    w.ms(600);
+    assert_eq!(w.shown(&format!("msg-{t}.2")), 1.0);
 }
 
 #[test]

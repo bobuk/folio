@@ -93,11 +93,7 @@ fn review(h: impl Host, inner: MemoryHost) -> Win {
         .init(move || Window::with_clock(h, options, clock))
         .headless_runtime(SIZE, Env::new(true, 1.0));
     rt.frame(0.0);
-    let mut w = Win {
-        rt,
-        host: inner,
-        t: 0.0,
-    };
+    let mut w = Win { rt, host: inner };
     w.settle();
     w
 }

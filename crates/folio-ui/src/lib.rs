@@ -41,6 +41,7 @@ pub mod links;
 pub mod look;
 mod marks;
 mod media;
+mod motion;
 mod navigation;
 pub mod notifications;
 mod option_row;
@@ -91,6 +92,7 @@ pub use look::{Look, LookChoice};
 pub use media::image::{ImageFile, ImageFiles, local as local_image};
 pub use media::schedule::{Job, Jobs, Limits, Threads};
 pub use media::{MediaWork, Reason};
+pub use motion::Motion;
 pub use notifications::{
     Notification, NotificationDesk, NotificationMode, NotificationTarget, NotificationTrouble, Raise, Waits,
 };

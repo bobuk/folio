@@ -25,6 +25,7 @@ top-goal gap=6
 (text) color=1d2423ff text=14/21/500
 ask-goal radius=4 inset=[10.0, 0.0, 10.0, 0.0] gap=6
 label color=1d2423ff text=11/12/500
+body-goal
 md-goal
 b0 color=1d2423ff text=14/21/400
 thread-t0001 fill=e6f0eeff border=6c726dff radius=8 inset=[10.0, 10.0, 10.0, 10.0] gap=4
@@ -48,6 +49,7 @@ label color=656d6cff text=11/11/500
 (text) color=1d2423ff text=14/21/500
 ask-r1 radius=4 inset=[10.0, 0.0, 10.0, 0.0] gap=6
 label color=1d2423ff text=11/12/500
+body-r1
 decision-r1 gap=6
 (text) color=1d2423ff text=11/12/500
 (group) gap=6
@@ -87,6 +89,7 @@ top-store gap=6
 (text) color=1d2423ff text=14/21/500
 ask-store radius=4 inset=[10.0, 0.0, 10.0, 0.0] gap=6
 label color=1d2423ff text=11/12/500
+body-store
 md-store
 b0 color=1d2423ff text=14/21/400
 b1 color=1d2423ff text=14/21/400

@@ -3,7 +3,8 @@
 //! nothing, so the window with no parts is folio's standalone window.
 //!
 //! A part is built from the window's state and the look; its presses get the window
-//! (`&mut Window`), so a host keeps its own state behind an `Rc` its parts capture.
+//! (`&mut Window`), so a host keeps its own state behind an `Rc` its parts capture. What moves in a
+//! part asks [`Window::motion`] how much it may: the host's word and the system's Reduce Motion in one.
 
 use folio_core::Block;
 use rune::{El, KeyEvent, Tx, Waker};

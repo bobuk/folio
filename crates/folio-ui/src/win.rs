@@ -29,6 +29,7 @@ use crate::host::{Host, Notify, Snapshot};
 use crate::links::Link;
 use crate::look::{Look, LookChoice};
 use crate::media::Media;
+use crate::motion::Motions;
 use crate::navigation::{Can, Nav};
 use crate::notifications::Notifications;
 use crate::ordinary::Ordinary;
@@ -36,6 +37,7 @@ use crate::parts::{NoParts, Parts};
 use crate::selection::Selection;
 use crate::share::Share;
 use crate::status::{self, Line};
+use crate::suggest;
 use crate::tasks::Tasks;
 use crate::texts::{self, Lang};
 use crate::undo::Undo;
@@ -157,6 +159,10 @@ pub struct Window {
     pub(crate) ordinary: Ordinary,
     /// Notifications and the badge, where the host has them ([`Host::notifications`]).
     pub(crate) notifications: Notifications,
+    /// What moves in the window now ([`crate::motion`]).
+    pub(crate) motion: Motions,
+    /// When the next tick comes that [`Window::tick_in`] asked for.
+    tick: Cell<f64>,
 }
 
 impl Window {
@@ -232,6 +238,8 @@ impl Window {
             changes: Changes::default(),
             scratch: TextEdit::new(""),
             kept: Kept::default(),
+            motion: Motions::default(),
+            tick: Cell::default(),
         };
         w.read_kept();
         w.take_changes(told, None);
@@ -286,6 +294,7 @@ impl Window {
     /// the view must be built again.
     pub fn poll(&mut self, tx: &mut Tx) -> bool {
         self.changes.sight.present(tx.clock());
+        self.motion.tick(tx.clock());
         let now = (self.clock)();
         let ticked = now != self.now;
         self.now = now;
@@ -294,20 +303,26 @@ impl Window {
         let picked = self.finish_pick(Some(tx.clock()));
         let moved = self.dirty.swap(false, Ordering::SeqCst);
         if moved {
+            self.motion.theirs.set(true);
             self.reload();
         }
         let held = self.poll_done(tx);
+        if self.finishing.closed {
+            // The last draw is the one the window goes with.
+            return false;
+        }
         // A run may end with no change the host can tell of (its process was killed).
         let called = ticked && self.calling.is_some() && self.reread_calling();
         let line = self.agent_line();
         let mut threads = self.snap.document.threads.iter();
         let waits = line.is_some()
             || self.run().is_some()
-            || threads.any(|t| t.awaits_answer() || t.open_instructions().next().is_some());
+            || threads.any(|t| t.awaits_answer() || t.open_instructions().next().is_some())
+            || !agent::writes(self).is_empty();
         if waits {
             // The statuses age with no change of a file: «агент отвечает» turns into «в
             // очереди» after two minutes, a silent reader into one that stopped.
-            tx.wake_after(std::time::Duration::from_secs(5));
+            self.tick_in(5.0, tx);
         }
         self.copied &= line.is_some_and(|l| l.needs_person());
         self.poll_sight(moved, tx);
@@ -316,7 +331,18 @@ impl Window {
         let made = self.poll_media(tx);
         let shared = self.poll_share(ticked, tx);
         let noticed = self.poll_notifications(tx);
-        noticed || moved || held || picked || (ticked && waits) || called || theirs || kept || made || shared
+        let moves = self.poll_motion(tx);
+        moves || noticed || moved || held || picked || (ticked && waits) || called || theirs || kept || made || shared
+    }
+
+    /// Asks for a poll `secs` from now, once: the polls of what moves come sixty times a second, and
+    /// each would ask for one more of its own.
+    pub(crate) fn tick_in(&self, secs: f64, tx: &mut Tx) {
+        let (now, asked) = (tx.clock(), self.tick.get());
+        if asked <= now || asked > now + secs {
+            self.tick.set(now + secs);
+            tx.wake_at(now + secs);
+        }
     }
 
     /// A new snapshot; the composer's words are found again in the new text.
@@ -325,6 +351,9 @@ impl Window {
         self.notifications.ahead();
         let (snap, told) = changes::take(&*self.host);
         let old = std::mem::replace(&mut self.snap, snap);
+        if self.motion.theirs.take() {
+            self.motion.follow(&old, &self.snap);
+        }
         self.take_changes(told, Some(&old.document));
         self.keep_change_place(&was);
         self.beside.reload(&self.snap.document);
@@ -473,14 +502,19 @@ impl Window {
     }
 
     pub fn accept(&mut self, id: &SuggestionId) {
-        let Some((_, s)) = self.snap.document.suggestion(id) else {
+        let Some((t, s)) = self.snap.document.suggestion(id) else {
             return;
         };
+        let change = suggest::change(&self.snap.document, t, s);
         let kind = Kind::Accept {
             suggestion: id.clone(),
             base: s.base,
         };
-        self.op(kind, None);
+        if self.op(kind, None)
+            && let Some((key, change)) = change
+        {
+            self.motion.accepted(key, change);
+        }
     }
 
     /// A field has text not sent yet.

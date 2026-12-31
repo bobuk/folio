@@ -9,9 +9,13 @@ use rune::{Align, Cx, El, ElementInfo, Key, KeyEvent, Side, TextEdit, TextMark, 
 use rune_kit::{Button, ButtonVariant};
 
 use crate::look::{Look, field, main_button};
+use crate::motion::Effect;
 use crate::say::text;
 use crate::win::Window;
 use crate::{instructions, selection, unfinished};
+
+/// How the field of a question comes: down to its place.
+pub(crate) const COME: [f32; 2] = [0.0, -6.0];
 
 /// A question being written: on some words of a block, or on the whole block.
 pub struct Composer {
@@ -121,12 +125,12 @@ pub fn floating(s: &Window, look: Look) -> Option<El> {
     };
     // A selection made by a key has no box before the next frame.
     let at = c.rect.or_else(|| c.mark.as_ref().and(s.last_rect.get()))?;
-    Some(
-        card(s, c, look)
-            .key("ask-pop")
-            .on_hover_change(|s: &mut Window, over, _| s.in_ask = over)
-            .anchored_rect(at, Side::Bottom, Align::Start, 6.0),
-    )
+    let card = card(s, c, look)
+        .key("ask-pop")
+        .on_hover_change(|s: &mut Window, over, _| s.in_ask = over)
+        .anchored_rect(at, Side::Bottom, Align::Start, 6.0);
+    let key = format!("ask-{}", c.block);
+    Some(s.motion.come(Effect::Reveal, &key, card, COME))
 }
 
 /// The composer: the quote, the field (⌘Enter sends, Esc closes), Send and Cancel; for a host

@@ -1,7 +1,7 @@
 //! Diagrams and images: their places, their pictures, and why there is none.
 
 use folio_core::{Content, Kind, Op};
-use folio_ui::{Host, LookChoice, Mode, Reason};
+use folio_ui::{Host, LookChoice, Mode, Motion, Reason};
 use rstest::rstest;
 use rune::{Key, Mods};
 
@@ -167,6 +167,44 @@ fn a_picture_opens_over_the_window_grows_and_closes_where_the_person_was() {
     m.frames(60);
     assert!(!m.w.has("media-zoom"));
     assert_eq!(m.offset(), at);
+
+    // It moves as the window does: by the wish of the host under the system's, also while open.
+    m.press("media-md-goal-p0-open");
+    m.all();
+    // How wide it is after each frame of a press on «+».
+    let zoomed = |m: &mut MediaWin| {
+        m.w.tap("image-preview-zoom-in");
+        let mut wide = |n| {
+            m.frames(n);
+            m.w.rect("media-zoom")[2]
+        };
+        (wide(2), wide(60))
+    };
+    let (soon, end) = zoomed(&mut m);
+    assert!(soon < end - 1.0, "it grows: {soon} to {end}");
+    m.w.rt.set_system_reduced_motion(true);
+    m.frames(2);
+    let (soon, end) = zoomed(&mut m);
+    assert_eq!(soon, end, "the system wants no motion");
+    esc(&mut m);
+    m.w.rt.set_system_reduced_motion(false);
+    m.w.host.set_motion(Motion::Still);
+    m.frames(2);
+    let (soon, end) = zoomed(&mut m);
+    assert_eq!(soon, end, "the host wants no motion");
+    // The hand moves a picture larger than the window all the same.
+    for _ in 0..8 {
+        m.w.tap("image-preview-zoom-in");
+        m.frames(1);
+    }
+    let before = m.w.rect("media-zoom");
+    m.w.rt.pointer_move(450.0, 250.0);
+    m.w.rt.pointer_down(450.0, 250.0);
+    m.w.rt.pointer_move(420.0, 230.0);
+    m.frames(1);
+    let now = m.w.rect("media-zoom");
+    assert_eq!((now[0], now[1]), (before[0] - 30.0, before[1] - 20.0), "at once");
+    m.w.rt.pointer_up(420.0, 230.0);
 }
 
 #[test]

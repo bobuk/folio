@@ -139,7 +139,7 @@ fn next_goes_round_the_changes_in_the_order_of_the_page() {
     let went = |w: &mut Win| {
         // Too short on the page to be read.
         tap(w, "changes-next");
-        frame(w, 0.1);
+        frame(w, 0.3);
         let at = w.focused().unwrap();
         assert!(w.on_page(&at), "{at}");
         at
@@ -164,7 +164,7 @@ fn next_leads_to_the_changed_line_of_a_block_longer_than_the_page() {
     let now = doc(vec![text_block("a", &format!("{long}The end is new.\n\n{long}"))]);
     let mut w = opened_with(changes(&was, &now, "v1"), &now, WIDE);
     tap(&mut w, "changes-next");
-    frame(&mut w, 0.1);
+    frame(&mut w, 0.3);
     assert!(w.on_page("changed-1-a"));
     pass(&mut w, 1.3);
     assert_eq!(unread(&w), [""; 0]);

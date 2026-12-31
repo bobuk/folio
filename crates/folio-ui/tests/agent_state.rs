@@ -3,6 +3,8 @@
 //! host says nothing when only time passes.
 
 mod common;
+#[path = "agent_state/motion.rs"]
+mod motion;
 
 use std::cell::Cell;
 
@@ -118,7 +120,6 @@ fn reader(since: i64, at: i64) -> AgentStatus {
 struct Win {
     rt: rune::Runtime<Window>,
     host: MemoryHost,
-    t: f64,
 }
 
 fn open(doc: Document, lang: Lang, path: Option<&str>) -> Win {
@@ -136,7 +137,7 @@ fn open(doc: Document, lang: Lang, path: Option<&str>) -> Win {
         .init(move || Window::with_clock(h, options, now))
         .headless_runtime(SIZE, Env::new(true, 1.0));
     rt.frame(0.0);
-    let mut w = Win { rt, host, t: 0.0 };
+    let mut w = Win { rt, host };
     w.at(T);
     w
 }
@@ -146,8 +147,7 @@ impl Win {
     fn at(&mut self, now: i64) {
         NOW.set(now);
         for _ in 0..3 {
-            self.t += 6.0;
-            self.rt.frame(self.t);
+            self.rt.frame(1.0);
         }
     }
 
@@ -416,7 +416,10 @@ fn a_decision_and_its_blocks_say_where_the_agent_is() {
     );
     assert_eq!(w.line(), "The agent is rewriting: «Steps»");
     let hold = |w: &Win, id| w.hold(&format!("hold-block-{id}"));
-    assert_eq!(hold(&w, "steps").as_deref(), Some("Steps: being rewritten · Agent"));
+    assert_eq!(
+        hold(&w, "steps").as_deref(),
+        Some("Steps: the agent is writing · Agent")
+    );
     assert_eq!(
         hold(&w, "risks").as_deref(),
         Some("Risks: waiting to be rewritten · Agent")
@@ -493,7 +496,7 @@ fn a_host_that_watches_its_agent_itself_has_no_line_and_no_new_words() {
     w.press("remaining");
     assert_eq!(
         w.hold("hold-block-steps").as_deref(),
-        Some("Steps: being rewritten · Agent")
+        Some("Steps: waiting to be rewritten · Agent")
     );
     w.press("opt-colour-0");
     assert!(w.host.applied().is_empty(), "CM's window sends no such choice");

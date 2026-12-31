@@ -7,6 +7,10 @@ use std::ops::Range;
 use folio_core::{Document, Found, Suggestion, SuggestionStatus, Thread, byte_range};
 use similar::{ChangeTag, TextDiff};
 
+use crate::beside::drawn_at;
+use crate::blocks::WORDS;
+use crate::motion::wave::Change;
+
 /// Whether a suggestion can be accepted now.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Gate {
@@ -60,6 +64,31 @@ pub fn replaced(doc: &Document, thread: &Thread) -> String {
             text[byte_range(&text, at.start..at.end)].to_owned()
         }
         _ => thread.anchor.quote.clone(),
+    }
+}
+
+/// What the acceptance of `s` changes in the words on the page: the key they are drawn at, with the
+/// old words and the new ones. `None`: the quote is not in one place, so it changes nothing there.
+pub(crate) fn change(doc: &Document, thread: &Thread, s: &Suggestion) -> Option<(String, Change)> {
+    let block = doc.block(thread.block())?;
+    let (old, new) = (replaced(doc, thread), s.text.clone());
+    match doc.find(&thread.anchor) {
+        // The whole block is new: its height goes to the new one, and no words stand out.
+        Found::WholeBlock { .. } => {
+            let (old, new, at) = Default::default();
+            Some((format!("{WORDS}{}", block.id), Change { old, new, at }))
+        }
+        Found::At(at) if at.block == block.id => {
+            let text = block.anchored_text(&thread.anchor)?;
+            let start = byte_range(&text, at.start..at.end).start;
+            let key = match drawn_at(block, &thread.anchor) {
+                Some(part) => part.key(),
+                None => format!("{WORDS}{}", block.id),
+            };
+            let at = start..start + new.len();
+            Some((key, Change { old, new, at }))
+        }
+        _ => None,
     }
 }
 

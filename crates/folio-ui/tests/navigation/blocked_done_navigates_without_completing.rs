@@ -52,7 +52,16 @@ fn a_blocked_done_leads_to_what_holds_it_and_finishes_after(
     let mut doc = w.host.document();
     doc.blocks[2].rewrite = false;
     doc.threads.clear();
+    assert!(!w.has("count"), "the first number is not played");
     w.host.set_document(doc);
+    w.frames(3);
+    // Fewer are left: the digit that differs goes down, and the new one comes from above.
+    let ([_, old, ..], [_, new, ..]) = (w.drawn_at("count-old-0"), w.drawn_at("count-new-0"));
+    assert!(new < old && w.shown("count-old-0") < 1.0, "{new} {old}");
+    assert_eq!(w.words("count-new-0"), "1");
+    w.ms(200);
+    assert!(!w.has("count") && w.rests());
+    assert_eq!(w.words("remaining"), "Осталось 1");
     person(
         &w,
         Kind::Pick {
@@ -60,6 +69,19 @@ fn a_blocked_done_leads_to_what_holds_it_and_finishes_after(
             option: 0,
             base: None,
         },
+    );
+    // The colour fills Done from the left, and a press on what just came still does nothing.
+    w.frames(4);
+    let (part, whole) = (w.drawn_at("done-fill"), w.drawn_at("done"));
+    assert!(
+        part[2] > 0.0 && part[2] < whole[2] && (part[0] - whole[0]).abs() < 1.0,
+        "{part:?} {whole:?}"
+    );
+    w.tap("done");
+    w.frames(12);
+    assert!(
+        !w.has("done-fill") && !w.host.document().done(),
+        "an accidental press finished it"
     );
     w.settle();
     assert!(!w.has("remaining") && !w.has("remaining-list") && !w.has("nav-next"));
@@ -86,7 +108,7 @@ fn the_list_holds_fifteen_things_and_keeps_its_place_when_the_document_changes()
     for (key, who, why) in [
         ("hold-decision-body", "you", "waits_scope"),
         ("hold-decision-floor", "you", "waits_irreversible"),
-        ("hold-block-door-more", "agent", "rewrite"),
+        ("hold-block-door-more", "agent", "rewrite_waits"),
         ("hold-thread-t0001", "agent", "waits_answer"),
     ] {
         assert!(w.words(key).ends_with(text_of(why)), "{key}: {}", w.words(key));

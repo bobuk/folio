@@ -10,6 +10,7 @@ use crate::changes;
 use crate::clean_copy;
 use crate::icons;
 use crate::look::{Look, field};
+use crate::motion::Effect;
 use crate::navigation::{Can, Entry, WIDE};
 use crate::notifications;
 use crate::places::{Target, block_of, place_key};
@@ -18,6 +19,8 @@ use crate::search;
 use crate::share;
 use crate::win::Window;
 
+/// The outline comes from the edge of the window.
+const OPEN: [f32; 2] = [-14.0, 0.0];
 /// The room around a panel over the text.
 const EDGE: f32 = 8.0;
 /// Under the top of the page a block counts as the one being read.
@@ -220,7 +223,7 @@ pub(crate) fn rail(s: &Window, entries: &[Entry], look: Look) -> Option<El> {
         return None;
     }
     let w = width(look);
-    Some(
+    let rail = Some(
         col()
             .key("outline")
             .pin(Some(0.0), Some(0.0), None, Some(0.0))
@@ -229,7 +232,8 @@ pub(crate) fn rail(s: &Window, entries: &[Entry], look: Look) -> Option<El> {
             .label(look.tr("outline"))
             .on_key(|s: &mut Window, ev: &KeyEvent, tx: &mut Tx| s.escape_rail(ev, tx))
             .child(rows(s, entries, look)),
-    )
+    );
+    rail.map(|e| s.motion.come(Effect::Outline, "", e, OPEN))
 }
 
 /// The panels over the text: the outline of a narrow window, and the help on top of it.
@@ -279,7 +283,8 @@ pub(crate) fn over(s: &Window, entries: &[Entry], look: Look, (w, h): (f32, f32)
     if s.nav.over.borrow().is_some() {
         let wide = (width(look) + 60.0).min(w - 2.0 * EDGE);
         let title = head("outline", "outline-close");
-        out.push(card("outline-panel", EDGE, wide, title, rows(s, entries, look)));
+        let panel = card("outline-panel", EDGE, wide, title, rows(s, entries, look));
+        out.push(s.motion.come(Effect::Outline, "", panel, OPEN));
     }
     if s.nav.help.is_some() {
         let wide = (look.page.text.small.size * 38.0).min(w - 2.0 * EDGE);

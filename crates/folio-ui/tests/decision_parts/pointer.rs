@@ -73,16 +73,19 @@ fn the_choice_of_a_click_is_made_after_the_time_of_a_double_click_and_shows_befo
     w.rt.pointer_up(at.0, at.1);
     w.rt.frame(0.1);
     assert!(w.host.applied().is_empty(), "chosen before a second click could come");
-    let row = |w: &Win| {
-        let els = w.rt.elements();
-        els.iter()
-            .find(|e| e.key.as_deref() == Some("opt-store-1"))
-            .unwrap()
-            .fill
-    };
-    assert!(row(&w).a > 0.0, "the pressed row does not show");
+    w.rt.frame(0.03);
+    // The box is on its way from the old row before the choice is made.
+    let (old, new) = (w.rect("opt-store-0"), w.rect("opt-store-1"));
+    let on_way = w.rect("box-store")[1];
+    assert!(on_way > old[1] + 1.0 && on_way < new[1], "{on_way}: {old:?} to {new:?}");
     w.settle();
     assert_eq!(w.host.applied().len(), 1);
+    let fill = |key: &str| {
+        let els = w.rt.elements();
+        els.iter().find(|e| e.key.as_deref() == Some(key)).unwrap().fill.a
+    };
+    assert!(!w.has("box-store"), "it is over");
+    assert!(fill("opt-store-1") > 0.0 && fill("opt-store-0") == 0.0);
 }
 
 #[test]

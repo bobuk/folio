@@ -27,7 +27,7 @@ section-section_goal gap=10
 block-goal border=3fc0b2ff inset=[10.0, 0.0, 0.0, 0.0] gap=6
 mark-goal
 top-goal gap=8
-(group)
+body-goal
 md-goal
 b0 color=e9eeebff text=14/21/400
 ask-goal radius=4 inset=[10.0, 0.0, 10.0, 0.0] gap=6
@@ -50,7 +50,7 @@ section-section_what gap=10
 block-where border=3fc0b2ff inset=[10.0, 0.0, 0.0, 0.0] gap=6
 mark-where
 top-where gap=8
-(group)
+body-where
 decision-where gap=6
 (text) color=e9eeebff text=11/12/500
 (group) gap=6
@@ -85,7 +85,7 @@ dot-where fill=ff8a5cff radius=3.5
 block-lang border=3fc0b2ff inset=[10.0, 0.0, 0.0, 0.0] gap=6
 mark-lang
 top-lang gap=8
-(group)
+body-lang
 decision-lang gap=6
 (text) color=e9eeebff text=11/12/500
 (group) gap=6
@@ -118,7 +118,7 @@ label color=e9eeebff text=11/12/500
 block-how border=3fc0b2ff inset=[10.0, 0.0, 0.0, 0.0] gap=6
 mark-how
 top-how gap=8
-(group)
+body-how
 md-how
 b0 color=e9eeebff text=14/21/400
 b1
@@ -162,7 +162,7 @@ section-section_bounds gap=10
 block-bounds border=3fc0b2ff inset=[10.0, 0.0, 0.0, 0.0] gap=6
 mark-bounds
 top-bounds gap=8
-(group)
+body-bounds
 md-bounds
 b0 color=e9eeebff text=14/21/400
 ask-bounds radius=4 inset=[10.0, 0.0, 10.0, 0.0] gap=6
@@ -172,7 +172,7 @@ section-section_check gap=10
 block-check border=3fc0b2ff inset=[10.0, 0.0, 0.0, 0.0] gap=6
 mark-check
 top-check gap=8
-(group)
+body-check
 md-check
 b0 color=e9eeebff text=14/21/400
 ask-check radius=4 inset=[10.0, 0.0, 10.0, 0.0] gap=6

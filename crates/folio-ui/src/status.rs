@@ -104,6 +104,11 @@ fn work(agent: &AgentStatus, now: i64) -> Option<(i64, Line)> {
         })
 }
 
+/// The agent does something now, by its own fresh word about a question, an instruction or a choice.
+pub fn at_work(agent: &AgentStatus, now: i64) -> bool {
+    work(agent, now).is_some()
+}
+
 /// Since when each question, open instruction and choice waits for the agent. One whose work went stale waits again from then;
 /// a choice the agent saw waits only while a block must still be rewritten for it.
 fn waiting(d: &Document, agent: &AgentStatus, opened: i64, now: i64) -> Vec<i64> {

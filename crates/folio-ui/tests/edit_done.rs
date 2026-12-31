@@ -206,11 +206,7 @@ fn review(host: impl Host, clock: Clock) -> Win {
         .headless_runtime((980.0, 1400.0), Env::new(true, 1.0));
     rt.frame(0.0);
     let inner = MemoryHost::new(Document::default(), Policy::standalone());
-    let mut w = Win {
-        rt,
-        host: inner,
-        t: 0.0,
-    };
+    let mut w = Win { rt, host: inner };
     w.settle();
     w
 }

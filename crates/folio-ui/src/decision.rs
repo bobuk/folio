@@ -108,6 +108,7 @@ pub fn decision(s: &Window, b: &Block, dec: &Decision, look: Look) -> El {
         std::iter::once(option(s, b, dec, i, current == Some(i), look)).chain(cards)
     });
     c = c.child(option_row::list(
+        s,
         b,
         look,
         rows.collect::<Vec<_>>()
@@ -139,17 +140,19 @@ pub fn decision(s: &Window, b: &Block, dec: &Decision, look: Look) -> El {
 fn option(s: &Window, b: &Block, dec: &Decision, i: usize, chosen: bool, look: Look) -> El {
     let o = &dec.options[i];
     let named = option_row::short(&o.label);
+    let key = format!("opt-{}-{i}", b.id);
+    let (full, on) = option_row::state(s, b, &key, chosen);
     let letter = match named {
         true => colored(
             s,
             b,
             dec,
             (PartKind::OptionLabel, Some(i)),
-            option_row::ink(chosen, look),
+            option_row::ink(full, look),
             look,
         )
         .w_fit(),
-        false => option_row::sign(i, chosen, look).key(format!("letter-{}-{i}", b.id)),
+        false => option_row::sign(i, full, look).key(format!("letter-{}-{i}", b.id)),
     };
     let mut words = col().gap(look.page.space.tight);
     if !named {
@@ -158,10 +161,9 @@ fn option(s: &Window, b: &Block, dec: &Decision, i: usize, chosen: bool, look: L
     if !o.text.trim().is_empty() {
         words = words.child(part(s, b, dec, PartKind::OptionText, Some(i), look));
     }
-    let on = chosen || s.waits_on(&b.id, i);
-    let circle = option_row::circle(letter, chosen, look);
+    let circle = option_row::circle(letter, full, look);
     let after = option_row::recommended(b, dec, i, look);
-    let mut r = option_row::option_row(format!("opt-{}-{i}", b.id), on, circle, words, after, look)
+    let mut r = option_row::option_row(key, on, circle, words, after, look)
         .cursor(rune::Cursor::Pointer)
         .a11y_selected(chosen)
         .label(format!("{}: {}", o.label, o.text));
@@ -188,8 +190,10 @@ fn own(s: &Window, b: &Block, dec: &Decision, look: Look) -> El {
         .build(look.k)
         .key(format!("own-edit-{}", b.id));
     let words = col().child(part(s, b, dec, PartKind::Own, None, look));
-    let circle = option_row::pencil(true, look);
-    option_row::option_row(format!("own-{}", b.id), true, circle, words, Some(edit), look)
+    let key = format!("own-{}", b.id);
+    let (full, on) = option_row::state(s, b, &key, true);
+    let circle = option_row::pencil(full, look);
+    option_row::option_row(key, on, circle, words, Some(edit), look)
         .child(el().size(0.0, 0.0).key(format!("own-chosen-{}", b.id)))
 }
 
@@ -214,12 +218,16 @@ fn colored(s: &Window, b: &Block, dec: &Decision, at: (PartKind, Option<usize>),
     let style = MarkdownStyle::from_kit(look.k).body_font(font).text(color);
     let md = markdown(src).scroll_wide(true).wrap_anywhere(true).style(style);
     let field = field(&at, dec);
+    let coming = s.motion.coming(&at.key(), src, look);
+    let mut marks = field.as_ref().map(|f| search::marks(s, f)).unwrap_or_default();
+    marks.extend(coming.as_ref().and_then(|c| c.light(look)));
     let words = Words {
         spot: Spot::Part(at.clone()),
         src,
         signs: signs(s, b, &at, src),
-        marks: field.as_ref().map(|f| search::marks(s, f)).unwrap_or_default(),
+        marks,
         hit: field.as_ref().and_then(|f| s.hit_in(f)),
+        coming,
         color,
     };
     // Its words are in the page's one selection, not in one of their own: a drag into another

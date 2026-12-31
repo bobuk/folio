@@ -8,7 +8,6 @@
 mod panel;
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use rune::{Pixels, TextEdit, Tx};
 
@@ -217,10 +216,12 @@ impl Window {
     /// Follows what others change. True when something did.
     pub(crate) fn poll_share(&mut self, ticked: bool, tx: &mut Tx) -> bool {
         let now = self.now;
+        if self.share.as_ref().is_some_and(|s| s.open) {
+            self.tick_in(1.0, tx);
+        }
         let Some(s) = self.share.as_mut().filter(|s| s.open) else {
             return false;
         };
-        tx.wake_after(Duration::from_secs(1));
         // The minutes of an open code go too.
         ticked && (s.read(now) || s.view.as_ref().is_ok_and(|v| !v.invited.is_empty()))
     }

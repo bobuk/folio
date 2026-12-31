@@ -8,6 +8,7 @@ use rune_kit::{Button, ButtonVariant};
 use crate::blockers::{Row, row_key, rows};
 use crate::icons;
 use crate::look::{Look, done_button};
+use crate::motion::{Effect, count};
 use crate::panels::control;
 use crate::say::{label, text};
 use crate::win::Window;
@@ -124,6 +125,10 @@ fn before(s: &Window, look: Look) -> Vec<El> {
             .build(k);
         out.push(control(both, look).key("done-tasks"));
     }
+    let look = Look {
+        filled: s.motion.at(Effect::Fill, "").unwrap_or(1.0),
+        ..look
+    };
     out.push(s.parts().action(s, look).unwrap_or_else(|| {
         // Where the host has the way to what waits, the button leads to what holds Done.
         let leads = !ready && s.nav.can.attention;
@@ -164,7 +169,15 @@ fn remaining(s: &Window, rows: &[Row], look: Look) -> El {
     let key = if theirs { "remaining_agent" } else { "remaining" };
     let words = look.tf(key, &[("n", &rows.len().to_string())]);
     let sign = if open { &icons::DOWN } else { &icons::UP };
-    let b = button(words, open)
+    let b = match s.motion.at(Effect::Count, "") {
+        // The words keep their place: only the digits that differ go down, or up.
+        Some(part) => {
+            let (was, now, words) = (s.motion.seen.left.get(), rows.len(), words.clone());
+            button(words.clone(), open).label_with(move |font, ink| count::rolling(&words, was, now, part, font, ink))
+        }
+        None => button(words, open),
+    };
+    let b = b
         .leading(dot(theirs, look))
         .trailing(icons::ic(sign, 12.0, look.k.c.text_muted))
         .expanded(open)

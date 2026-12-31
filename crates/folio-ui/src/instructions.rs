@@ -131,7 +131,12 @@ pub fn sent(s: &Window, m: &Message, inherited: bool, words: El, look: Look) -> 
     let space = &look.page.space;
     let done = s.snap.document.done();
     let open = m.open_instruction();
-    let mut line = row().w_full().gap(space.inline).items_center().child(
+    let works = open && !done && {
+        let live = status::live_on(&m.id, &s.snap.agent, s.opened, s.now);
+        matches!(live, status::Live::Answering(_))
+    };
+    let pen = works.then(|| s.motion.pen(&format!("pen-{}", m.id), look));
+    let mut line = row().w_full().gap(space.inline).items_center().children(pen).child(
         text(state_words(s, m, inherited, look))
             .font(look.page.text.note)
             .color(if open || inherited { look.holds } else { k.c.text_muted })
@@ -226,7 +231,7 @@ fn report(s: &Window, m: &Message, n: usize, a: &Activation, look: Look) -> Opti
     Some(match &a.report {
         Some(r) => {
             let marks = search::marks(s, &Field::Report(m.id.clone(), n));
-            threads::message(key, &who, &r.text, marks, look)
+            threads::message(key, &who, &r.text, marks, None, look)
         }
         None => text(who).font(look.page.text.small).color(look.k.c.text_base).key(key),
     })

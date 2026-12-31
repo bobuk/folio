@@ -13,6 +13,7 @@ use folio_core::{DoneHistory, Kind};
 use rune::Tx;
 
 use crate::completion::{After, Completed, CompletionDesk};
+use crate::motion::Effect;
 use crate::texts;
 use crate::win::{Window, refusal};
 
@@ -25,8 +26,10 @@ pub const CALM: f64 = 0.4;
 pub(crate) struct Finishing {
     /// The panel that stays after the window ([`crate::Host::completion`]).
     pub desk: Option<Arc<dyn CompletionDesk>>,
-    /// Done went through here: the window closes with the next poll.
+    /// Done went through here: the window goes, and closes when it is gone.
     leaving: bool,
+    /// It is gone: it closes with this frame.
+    pub closed: bool,
     /// Why Done did not go through, or why the window did not close after it.
     pub error: Option<String>,
     /// The reason is words of the person that nobody keeps: it goes when they do.
@@ -109,7 +112,10 @@ impl Window {
         match out {
             Err(why) => self.finishing.error = Some(why),
             Ok(()) if tasks => self.open_tasks(),
-            Ok(()) => self.finishing.leaving = true,
+            Ok(()) => {
+                self.finishing.leaving = true;
+                self.motion.start(Effect::Leave, "");
+            }
         }
     }
 
@@ -129,6 +135,7 @@ impl Window {
     /// Before the view: closes the window when its document is finished here, or its review is over.
     /// Words that nobody keeps hold it open, with the reason. True when that reason came or went.
     pub(crate) fn poll_done(&mut self, tx: &mut Tx) -> bool {
+        self.finishing.closed = false;
         let ready = self.snap.readiness.ready() && !self.snap.document.done();
         let now = tx.clock();
         if !ready {
@@ -146,7 +153,12 @@ impl Window {
             return held && !self.held_by_words();
         }
         if self.held_by_words() {
+            self.motion.stop(Effect::Leave);
             return !held;
+        }
+        // Nobody sees a hidden window go, and it has no frames to go in.
+        if self.motion.at(Effect::Leave, "").is_some() && tx.window_visible() {
+            return held;
         }
         if std::mem::take(&mut self.finishing.leaving)
             && let Some(desk) = &self.finishing.desk
@@ -161,6 +173,7 @@ impl Window {
             });
         }
         tx.close_window();
+        self.finishing.closed = true;
         held
     }
 
@@ -178,6 +191,7 @@ impl Window {
         if was_done && !done {
             self.finishing.leaving = false;
             self.finishing.error = None;
+            self.motion.stop(Effect::Leave);
         }
     }
 

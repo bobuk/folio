@@ -4,6 +4,7 @@
 #![allow(dead_code)]
 
 pub mod beside;
+mod motion;
 mod pointer;
 
 use folio_core::{Attrs, Author, Block, Content, Document, Kind, Op, Policy, ThreadId};
@@ -23,7 +24,6 @@ pub fn clock() -> i64 {
 pub struct Win {
     pub rt: Runtime<Window>,
     pub host: MemoryHost,
-    pub t: f64,
 }
 
 /// folio's sample in the standalone window.
@@ -58,7 +58,7 @@ pub fn open_over(
         })
         .headless_runtime(size, Env::new(true, 1.0));
     rt.frame(0.0);
-    let mut w = Win { rt, host, t: 0.0 };
+    let mut w = Win { rt, host };
     w.settle();
     w
 }
@@ -69,11 +69,7 @@ pub fn open_host(host: impl folio_ui::Host, inner: MemoryHost, size: (f32, f32))
         .init(move || Window::with_clock(host, Options::default(), clock))
         .headless_runtime(size, Env::new(true, 1.0));
     rt.frame(0.0);
-    let mut w = Win {
-        rt,
-        host: inner,
-        t: 0.0,
-    };
+    let mut w = Win { rt, host: inner };
     w.settle();
     w
 }
@@ -106,8 +102,10 @@ pub fn text_block(id: &str, text: &str) -> Block {
 impl Win {
     /// Lets motion finish (new elements take presses only once they are in).
     pub fn settle(&mut self) {
-        self.t += 2.0;
-        self.rt.frame(self.t);
+        // A choice waits for the time of a double click and then moves; what the last moment of a
+        // frame starts moves in the next one. No longer: a pen at work draws sixty times a second.
+        self.rt.frame(0.7);
+        self.rt.frame(0.35);
     }
 
     pub fn has(&self, key: &str) -> bool {
@@ -166,6 +164,13 @@ impl Win {
         self.rt.pointer_down(x, y);
         self.rt.pointer_up(x, y);
         self.settle();
+    }
+
+    /// A press alone: the test counts its own frames after it.
+    pub fn tap(&mut self, key: &str) {
+        let (x, y) = self.rt.find(key).unwrap_or_else(|| panic!("no element `{key}`"));
+        self.rt.pointer_down(x, y);
+        self.rt.pointer_up(x, y);
     }
 
     pub fn key(&mut self, key: Key, mods: Mods) {

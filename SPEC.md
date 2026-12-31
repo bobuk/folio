@@ -46,6 +46,7 @@ person can open a standalone file in a plain editor and lose nothing at the agen
   document (`Host::tasks`, a `TaskDesk`; §9): by default there is none, and the window is as it was. A host
   may turn on code, diagrams and images (`Host::code_media`) and give the image files of its document
   (`Host::image_files`, an `ImageFiles`; §7): by default neither, and the window is as it was, to the pixel.
+  A host may say how much the window moves (`Host::motion`; §7.2): by default everything does.
   A host may keep a text that is not folio's to write (`Host::text_edits`, `checklists`, `make_decision`,
   `lost_choices`; §3.1) and save clean copies (`Host::clean_copy`, `save_clean_copy`; §9.1): by default the text
   is edited in the window as ever, and none of these parts is there.
@@ -954,6 +955,40 @@ elsewhere. `folio` has one on macOS and Linux; CM's host has none and its window
   permission at the first notification, not before.
 - **Linux** goes through `org.freedesktop.Notifications`, and the badge through the `LauncherEntry` signal. Its limits
   are in docs/commands.md.
+
+### 7.2. What moves
+
+- **One policy.** `Host::motion` says how much the window moves (`folio_ui::Motion`): `Lively` (the default) moves
+  everything; `Soft` lets things appear in their places, and nothing travels or changes its size on the way; `Still`
+  shows at once how everything ends. The system's Reduce Motion is `Still` whatever the host says. The window reads both
+  at every draw, so a change counts at once, also in the middle of a transition. The big view of a picture and a host's
+  own parts (`Window::motion`) follow the same policy. The file host says nothing: `Lively`.
+- **Transitions** have no bounce and end within 320 ms, with their delays. A new action counts at once, and what moves
+  goes on from where it is on the screen. While something moves the window asks for the next frame; at rest for none.
+- **A block the agent rewrote** gets its new height in 200 ms and is lit once. What the person reads, or the words they
+  selected, stay at their place on the screen meanwhile: it is the anchor of the page that holds them, there is no
+  second one. A person who scrolls is not held.
+- **A choice**: a press lights its row at once, and the rules of a click, a double click and a drag stay. Then the box
+  goes to the row in 150 ms, the circle fills and the dot of what waited fades.
+- **A question, an answer or a field** comes in 170 ms from the side of its words. It takes the focus and letters from its
+  first frame; a reload does not play it again.
+- **An accepted suggestion**: the old words go and the new ones take their place in 180 ms, only after the host has
+  accepted. Refused, the words stay, with the reason.
+- **The outline** opens in 180 ms, in the margin or over the page. The way to a block takes 220 ms, and the block is
+  lit for a moment. The wheel, a finger or the bar of the page ends the way at once.
+- **Done** fills in 240 ms when nothing holds it any more (the readiness of the host's policy); the guard of the first
+  0.4 s stays. After a saved Done the window goes in 160 ms; a refused one moves nothing. Of «Осталось N» only the digits
+  that changed roll, in 150 ms, down when less is left; never when the document opens.
+- **The agent at work.** While a word of the agent about its work is fresh (§5), a pen writes a line and begins again: at
+  the question or instruction, at the heading of the block it rewrites, and at the state in the footer, where the host has
+  one. Its note changes in 150 ms. The old words of the block are pale, and a light goes along its edge. The label at the
+  heading says «агент пишет» only then; a block that only waits to be rewritten says so and does not move. A question that
+  waits, a choice the agent saw or a listening program moves nothing either. With `Still` the pen stands.
+- **Finished words**, of a block or an answer, come in one wave of 500 ms, as long for a line as for a page. The whole text
+  has its place, and can be selected and copied, from the first frame. The same snapshot again, and a document that opens,
+  play nothing.
+- **It stops** when the work is done or not fresh any more, when the window is hidden, and for what is off the screen. A
+  window that is shown again draws what is true then and does not play what it missed.
 
 ## 8. Order of work
 

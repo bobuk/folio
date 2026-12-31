@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- The window moves, shortly and quietly. A block the agent rewrote gets its new height smoothly while the words you read
+  or selected stay in their place; a choice, a question, an accepted suggestion, the outline, **Remaining N** and Done
+  show what changed. Reduce Motion of the system turns all of it off, also while a window is open.
+- While the agent works, a pen writes at the question, at the block it rewrites and in the strip at the bottom, with what
+  the agent says it does. New words come in one short wave; they can be selected and copied at once.
+- A block that waits to be rewritten says so. «The agent is writing» stands there only while the agent works on it.
+- The way to a block from the outline or by **Next** ends as soon as you turn the wheel.
+- folio-ui: `Host::motion` with `Motion` (`Lively` by default, `Soft`, `Still`), and `Window::motion` for a host's own parts.
+
 ## 0.3.0
 
 In short: a new, quieter window. The text is in the middle, the outline opens by a button, one thin strip at the bottom

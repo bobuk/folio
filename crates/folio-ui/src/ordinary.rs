@@ -147,7 +147,7 @@ fn consent(c: &Consent, look: Look) -> El {
             .label(words.clone());
         if marked > 1 {
             r = control(
-                r.child(circle(sign(i, on, look), on, look))
+                r.child(circle(sign(i, f32::from(on), look), f32::from(on), look))
                     .cursor(rune::Cursor::Pointer)
                     .a11y_selected(on)
                     .on_press(move |s: &mut Window| {
@@ -266,7 +266,14 @@ fn choice(l: &LostChoice, look: Look) -> El {
         );
     let line = |i: usize, on: bool, words: &str, key: String| {
         let words = text(words).font(ty.small).color(k.c.text_base).wrap();
-        option_row(key, on, circle(sign(i, on, look), on, look), words, None, look)
+        option_row(
+            key,
+            on,
+            circle(sign(i, f32::from(on), look), f32::from(on), look),
+            words,
+            None,
+            look,
+        )
     };
     let chosen = l.chosen.filter(|_| l.own.is_none());
     for (i, o) in l.options.iter().enumerate() {
@@ -277,7 +284,7 @@ fn choice(l: &LostChoice, look: Look) -> El {
     if let Some(own) = &l.own {
         let words = text(own).font(ty.small).color(k.c.text_base).wrap();
         let key = format!("lost-own-{}", l.block);
-        c = c.child(option_row(key, true, pencil(true, look), words, None, look));
+        c = c.child(option_row(key, true, pencil(1.0, look), words, None, look));
     }
     c
 }

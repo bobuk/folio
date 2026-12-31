@@ -15,11 +15,12 @@ use crate::say::{markdown, text};
 use crate::search::{self, Field};
 use crate::win::Window;
 use crate::{
-    agent, beside, blocks, call, changes, clean_copy, composer, notifications, ordinary, panels, reattach, selection,
-    share, tasks, undo, unfinished,
+    agent, beside, blocks, call, changes, clean_copy, composer, motion, notifications, ordinary, panels, reattach,
+    selection, share, tasks, undo, unfinished,
 };
 
 pub fn root(s: &Window, cx: &mut Cx<Window>) -> El {
+    motion::begin(s, cx);
     let look = Look::of(s, cx);
     let k = look.k;
     composer::track_selection(s, cx);
@@ -37,8 +38,9 @@ pub fn root(s: &Window, cx: &mut Cx<Window>) -> El {
         let root = rune_kit::root(window, parts.overlay(s, look));
         s.changes.sight.away(cx.window_focused());
         s.notifications.drew(cx.window_focused());
-        return watched(s, root);
+        return motion::end(s, watched(s, root));
     }
+    motion::see::see(s, cx);
     if s.media.on {
         let column = cx.layout_size("column").map(|[w, _]| beside::text_width(s, w, look));
         s.media.begin(look, column, cx.env().scale);
@@ -86,10 +88,8 @@ pub fn root(s: &Window, cx: &mut Cx<Window>) -> El {
         .child(text_row);
     if s.media.on {
         s.media.ask();
-        page = page.on_scroll_offset_state(Window::page_moved);
-    } else if s.nav.can.any() || s.changes.on {
-        page = page.on_scroll_offset_state(Window::scrolled);
     }
+    page = page.on_scroll_offset_state(Window::rolled);
     if s.nav.can.any() {
         // Always in a row, so the page keeps its scroll when the outline comes and goes. That one
         // lies in the margin the text leaves it.
@@ -133,7 +133,7 @@ pub fn root(s: &Window, cx: &mut Cx<Window>) -> El {
     let root = rune_kit::root(window, layer);
     s.changes.sight.draw(cx.window_focused(), covered);
     s.notifications.drew(cx.window_focused());
-    watched(s, root)
+    motion::end(s, watched(s, root))
 }
 
 /// The window tells what the person does in it, where the host follows changes, and that they came
@@ -214,6 +214,7 @@ fn head(s: &Window, look: Look) -> El {
             signs: Vec::new(),
             marks: search::marks(s, &Field::Preamble),
             hit: s.hit_in(&Field::Preamble),
+            coming: None,
             color: k.c.text_base,
         };
         h = h.child(media::draw(s, md, words, look, |md| {

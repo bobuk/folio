@@ -1,8 +1,68 @@
 //! What a test gives and asks about the history of blocks.
 
-use folio_core::{BlockHistory, Kept, Preview, Reaction, Revert};
+use std::collections::BTreeMap;
 
-use super::{History, MemoryHost};
+use folio_core::{BlockHistory, Error, Kept, Kind, Op, Preview, Reaction, Revert, Stopped, preview};
+
+use super::{Inner, MemoryHost};
+
+/// The history of a host in memory: what the test gave, and what the window asked.
+#[derive(Default)]
+pub(super) struct History {
+    pub versions: BTreeMap<String, BlockHistory>,
+    pub reactions: Vec<Reaction>,
+    pub kept: Vec<Kept>,
+    pub unsaved: Option<String>,
+    pub previews: Vec<Revert>,
+    pub reverts: Vec<(Revert, Preview)>,
+}
+
+impl Inner {
+    /// The op of `r` and what it would do now.
+    pub(super) fn plan(&self, r: &Revert) -> Result<(Op, Preview), Stopped> {
+        let doc = &self.doc;
+        let refused = |message: &str| {
+            Stopped::Refused(Error::Refused {
+                rule: "history",
+                message: message.into(),
+            })
+        };
+        let h = self
+            .history
+            .as_ref()
+            .ok_or_else(|| refused("this host keeps no history"))?;
+        let kind = match r {
+            Revert::Restore { block, version } => {
+                let all = h.versions.get(block).into_iter().flat_map(|h| &h.versions);
+                let words = all.into_iter().find(|v| v.id == *version).and_then(|v| v.words.clone());
+                let at = doc.block(block).map(|b| b.content_version());
+                let (Some(words), Some(base)) = (words, at) else {
+                    return Err(Stopped::Refused(Error::Refused {
+                        rule: "restore.gone",
+                        message: "the version is not kept any more".into(),
+                    }));
+                };
+                Kind::Restore {
+                    block: block.clone(),
+                    base,
+                    words,
+                    version: *version,
+                    stale: Vec::new(),
+                }
+            }
+            Revert::Undo(a) => Kind::Undo {
+                action: a.clone(),
+                settled: a.settles(doc),
+            },
+        };
+        let op = Op::person(kind);
+        let mut p = preview(doc, op.clone(), &self.policy).map_err(|e| Stopped::by(e, r, doc))?;
+        if matches!(r, Revert::Undo(_)) {
+            (p.reactions, p.kept) = (h.reactions.clone(), h.kept.clone());
+        }
+        Ok((op, p))
+    }
+}
 
 impl MemoryHost {
     /// The host has the versions the test gives, and takes actions back ([`Host::history`]).

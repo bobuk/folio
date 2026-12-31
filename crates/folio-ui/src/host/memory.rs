@@ -3,21 +3,22 @@
 
 mod history;
 
-use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use folio_core::{
-    Action, Author, BlockChange, BlockHistory, Changes, Document, DoneHistory, Error, Kept, Kind, MessageId, Op,
-    Policy, Preview, Reaction, Revert, Selected, Stopped, apply, preview,
+    Action, Author, BlockChange, BlockHistory, Changes, Document, DoneHistory, Error, MessageId, Op, Policy, Preview,
+    Revert, Selected, Stopped, apply,
 };
 use folio_look::Saved;
 
+use self::history::History;
 use crate::call::{Call, CallError, Calling};
 use crate::completion::CompletionDesk;
 use crate::host::{AgentStatus, Applied, Host, Notify, Snapshot, Working};
 use crate::look::Look;
 use crate::media::image::ImageFiles;
+use crate::motion::Motion;
 use crate::notifications::NotificationDesk;
 use crate::tasks::TaskDesk;
 use crate::unfinished::{Place, Unfinished};
@@ -38,6 +39,7 @@ struct Inner {
     conflict: Option<String>,
     look: Option<Saved>,
     restyle: Option<Restyle>,
+    motion: Motion,
     root: Option<PathBuf>,
     path: Option<PathBuf>,
     parts: bool,
@@ -72,17 +74,6 @@ struct Inner {
     watchers: Vec<Notify>,
 }
 
-/// The history of a host in memory: what the test gave, and what the window asked.
-#[derive(Default)]
-struct History {
-    versions: BTreeMap<String, BlockHistory>,
-    reactions: Vec<Reaction>,
-    kept: Vec<Kept>,
-    unsaved: Option<String>,
-    previews: Vec<Revert>,
-    reverts: Vec<(Revert, Preview)>,
-}
-
 impl MemoryHost {
     pub fn new(doc: Document, policy: Policy) -> MemoryHost {
         MemoryHost {
@@ -93,6 +84,7 @@ impl MemoryHost {
                 conflict: None,
                 look: None,
                 restyle: None,
+                motion: Motion::default(),
                 root: None,
                 path: None,
                 parts: false,
@@ -306,54 +298,14 @@ impl MemoryHost {
     pub fn set_restyle(&self, f: impl Fn(Look) -> Look + Send + Sync + 'static) {
         self.change(|i| i.restyle = Some(Arc::new(f)));
     }
+
+    /// How much the window moves from now on ([`Host::motion`]).
+    pub fn set_motion(&self, motion: Motion) {
+        self.change(|i| i.motion = motion);
+    }
 }
 
 impl Inner {
-    /// The op of `r` and what it would do now.
-    fn plan(&self, r: &Revert) -> Result<(Op, Preview), Stopped> {
-        let doc = &self.doc;
-        let refused = |message: &str| {
-            Stopped::Refused(Error::Refused {
-                rule: "history",
-                message: message.into(),
-            })
-        };
-        let h = self
-            .history
-            .as_ref()
-            .ok_or_else(|| refused("this host keeps no history"))?;
-        let kind = match r {
-            Revert::Restore { block, version } => {
-                let all = h.versions.get(block).into_iter().flat_map(|h| &h.versions);
-                let words = all.into_iter().find(|v| v.id == *version).and_then(|v| v.words.clone());
-                let at = doc.block(block).map(|b| b.content_version());
-                let (Some(words), Some(base)) = (words, at) else {
-                    return Err(Stopped::Refused(Error::Refused {
-                        rule: "restore.gone",
-                        message: "the version is not kept any more".into(),
-                    }));
-                };
-                Kind::Restore {
-                    block: block.clone(),
-                    base,
-                    words,
-                    version: *version,
-                    stale: Vec::new(),
-                }
-            }
-            Revert::Undo(a) => Kind::Undo {
-                action: a.clone(),
-                settled: a.settles(doc),
-            },
-        };
-        let op = Op::person(kind);
-        let mut p = preview(doc, op.clone(), &self.policy).map_err(|e| Stopped::by(e, r, doc))?;
-        if matches!(r, Revert::Undo(_)) {
-            (p.reactions, p.kept) = (h.reactions.clone(), h.kept.clone());
-        }
-        Ok((op, p))
-    }
-
     fn apply(&mut self, op: Op) -> Result<Applied, Error> {
         let c = apply(&self.doc, op.clone(), &self.policy)?;
         let action = (op.by == Author::Person).then(|| Action::of(&self.doc, &c.document, &op.kind));
@@ -442,6 +394,10 @@ impl Host for MemoryHost {
     fn restyle(&self, look: Look) -> Look {
         let f = self.lock().restyle.clone();
         f.map_or(look, |f| f(look))
+    }
+
+    fn motion(&self) -> Motion {
+        self.lock().motion
     }
 
     fn files_root(&self) -> Option<PathBuf> {

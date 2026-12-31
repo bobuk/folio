@@ -7,13 +7,14 @@
 use std::cell::{Cell, RefCell};
 
 use folio_core::{ChangeKind, Document};
-use rune::{El, ElementInfo, Key, KeyEvent, LiveRegion, ScrollPos, ScrollSource, Tx};
+use rune::{Curve, El, ElementInfo, Key, KeyEvent, LiveRegion, ScrollAlign, ScrollGlide, ScrollPos, ScrollSource, Tx};
 
 use crate::changes::Gone;
 use crate::host::Host;
 use crate::look::Look;
+use crate::motion::{Effect, JOURNEY, Motion, TRAVEL, see};
 use crate::parts::block_key;
-use crate::places::{Target, entry_words, groups, index, place_key, section_key, thread_of};
+use crate::places::{Target, block_of, entry_words, groups, index, place_key, section_key, thread_of};
 use crate::search::Search;
 use crate::texts;
 use crate::win::Window;
@@ -238,10 +239,25 @@ impl Window {
             Target::Decision(b) => block_key(b),
             _ => focus.clone(),
         };
+        let lit = match thread_of(d, &target) {
+            Some(t) => see::thread_key(&t),
+            None => block_of(d, &target).map_or_else(|| show.clone(), |b| block_key(&b)),
+        };
         self.uncover();
         self.arrive(Some(target));
         tx.focus(focus, true);
-        tx.scroll_key_to(line.unwrap_or(show), ABOVE);
+        let to = line.unwrap_or(show);
+        self.motion.stop(Effect::Arrive);
+        self.motion.start(Effect::Arrive, lit);
+        match self.motion.mode() {
+            // Rune's own glide: it follows its place, and the wheel takes the page from it.
+            Motion::Lively => tx.scroll_key_glide(
+                to,
+                ScrollAlign::Start(ABOVE),
+                ScrollGlide::new().curve(Curve::tween(JOURNEY, TRAVEL)),
+            ),
+            _ => tx.scroll_key_to(to, ABOVE),
+        }
     }
 
     /// A closed thread at `target` unfolds, and stays closed.
@@ -399,7 +415,8 @@ impl Window {
         let end = pos.max[1] > 0.5 && pos.offset[1] >= pos.max[1] - 1.0;
         let by_hand = !matches!(pos.source, ScrollSource::None | ScrollSource::Programmatic);
         self.changes.sight.moved(by_hand, tx);
-        if end == self.nav.end && (!by_hand || self.nav.scrolled) {
+        let lit = by_hand && self.motion.stop(Effect::Arrive);
+        if !lit && end == self.nav.end && (!by_hand || self.nav.scrolled) {
             return tx.live_only();
         }
         self.nav.end = end;

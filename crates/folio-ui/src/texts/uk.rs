@@ -25,7 +25,7 @@ pub(super) const UK: &[(&str, &str)] = &[
     ("recommended", "рекомендую"),
     ("chosen_by_agent", "обрав агент"),
     ("chosen_by_you", "обрав ти"),
-    ("rewrite", "переписується"),
+    ("rewrite", "агент пише"),
     ("by_you", "твій текст"),
     ("changed", "змінилося"),
     ("new_answer", "нова відповідь"),

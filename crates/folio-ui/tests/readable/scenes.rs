@@ -6,7 +6,7 @@ use folio_core::{
     Block, BlockChange, BlockHistory, Cause, ChangeKind, Choice, Content, Document, Kind, MessageId, MessageKind, Op,
     Passage, Policy, Reason, Report, ReportOutcome, Version, Writer,
 };
-use folio_ui::{Host, MemoryHost, sample};
+use folio_ui::{Host, MemoryHost, Motion, sample};
 
 use crate::common::*;
 use crate::held::{Files, MediaWin, png};
@@ -39,8 +39,14 @@ pub fn said(text: &str) -> Option<Passage> {
     Some(Passage::of(&text_block("x", text)))
 }
 
-/// Everything folio's own host has.
+/// Everything folio's own host has. Its window stands still: these tests are about words.
 pub fn host() -> MemoryHost {
+    let h = lively();
+    h.set_motion(Motion::Still);
+    h
+}
+
+pub fn lively() -> MemoryHost {
     let h = MemoryHost::new(document(), Policy::standalone())
         .with_decision_parts()
         .with_navigation()

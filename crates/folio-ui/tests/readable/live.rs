@@ -25,7 +25,7 @@ fn what_the_agent_says_neither_takes_nor_moves_the_selected_words(
     #[case] words: &str,
     #[values(true, false)] folio: bool,
 ) {
-    let h = scenes::host();
+    let h = scenes::lively();
     let mut m = if folio {
         scenes::over(h.clone(), (980.0, 700.0))
     } else {
@@ -52,12 +52,26 @@ fn what_the_agent_says_neither_takes_nor_moves_the_selected_words(
     };
     goal.author = Author::Agent;
     h.set_document(doc);
+    // The block above grows for a fifth of a second: the words stand in each frame of it.
+    let mut heights = Vec::new();
+    for frame in 0..40 {
+        m.w.frames(1);
+        assert_eq!(m.w.rt.selected_text(), copied, "the selection went away");
+        let now = m.w.drawn(part, words, 0).1[1];
+        assert!(
+            (now - top).abs() < 1.0,
+            "frame {frame}: the words moved from {top} to {now}"
+        );
+        heights.push(m.w.rect("body-goal")[3]);
+    }
+    let last = heights[39];
+    assert!(
+        heights[0] < last && heights.is_sorted() && heights[13] == last,
+        "{heights:?}"
+    );
     m.rest();
     m.w.settle();
-
-    assert_eq!(m.w.rt.selected_text(), copied, "the selection went away");
-    let now = m.w.drawn(part, words, 0).1[1];
-    assert!((now - top).abs() < 1.0, "the words moved from {top} to {now}");
+    assert!((m.w.drawn(part, words, 0).1[1] - top).abs() < 1.0);
     assert!(m.w.has("selection-bar"));
 }
 
@@ -73,7 +87,44 @@ fn a_drag_and_a_double_click_on_an_option_select_and_a_click_chooses() {
     m.w.double_click_at(at);
     assert_eq!(m.w.rt.selected_text().as_deref(), Some("репозиторий"));
     assert_eq!(applied(&m), 0, "a double click chose");
-    m.w.click_at(at);
+    // The press shows at once: the box leaves the old row while the choice still waits.
+    m.w.rt.pointer_down(at.0, at.1);
+    m.w.rt.pointer_up(at.0, at.1);
+    m.w.frames(4);
+    assert_eq!(applied(&m), 0, "chosen before a second click could come");
+    let els = m.w.rt.elements();
+    let row = els.iter().find(|e| e.key.as_deref() == Some("opt-where-1")).unwrap();
+    assert!(row.fill.a > 0.0, "nothing shows the press");
     m.w.settle();
     assert!(matches!(m.w.last_op().unwrap().kind, Kind::Pick { option: 1, .. }));
+}
+
+/// With nothing selected the page keeps its place by what the person reads.
+#[rstest]
+#[case::longer(24)]
+#[case::shorter(1)]
+fn a_block_above_that_changes_its_height_does_not_move_what_the_person_reads(#[case] lines: usize) {
+    let h = scenes::lively();
+    let goal = |lines: usize| {
+        let mut d = h.document();
+        let goal = d.blocks.iter_mut().find(|b| b.id == "goal").unwrap();
+        let text = "A line of the goal.\n\n".repeat(lines);
+        goal.content = folio_core::Content::Text { text };
+        d
+    };
+    h.set_document(goal(10));
+    let mut m = scenes::over(h.clone(), (980.0, 700.0));
+    let top = |m: &crate::held::MediaWin| m.w.drawn("md-many", "seven cups", 0).1[1];
+    let down = top(&m) - 350.0;
+    m.w.wheel(-down);
+    m.rest();
+    let (before, was) = (top(&m), m.w.rect("body-goal")[3]);
+    h.set_document(goal(lines));
+    for frame in 0..30 {
+        m.w.frames(1);
+        let now = top(&m);
+        assert!((now - before).abs() < 1.0, "frame {frame}: from {before} to {now}");
+    }
+    let now = m.w.rect("body-goal")[3];
+    assert!((now - was).abs() > 100.0, "{was} to {now}");
 }

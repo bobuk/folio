@@ -6,13 +6,20 @@
 //! `FOLIO_SIZE=13|15|17|20`; with none, CM's defaults. `FOLIO_SAMPLE=cm` shows CM.app's fake
 //! Draft instead of folio's sample, to put the two windows side by side.
 //!
+//! `cargo run -p folio-ui --example demo -- --motion` shows what moves in the window, scene by
+//! scene, over a document of its own ([`motion`]): a strip over the footer has the buttons and says
+//! what to look at. The variables of the look work there too.
+//!
 //! A pretend agent answers: it says it works on every waiting question and open instruction,
 //! then answers it, or reports on it, a few seconds later.
+
+#[path = "demo/motion.rs"]
+mod motion;
 
 use std::time::Duration;
 
 use folio_core::{Kind, MessageKind, Op, Policy, Report, ReportOutcome};
-use folio_ui::{Host, LookChoice, MemoryHost, Mode, Options, ThemeId, sample, win::now_secs};
+use folio_ui::{Host, Lang, LookChoice, MemoryHost, Mode, Options, ThemeId, sample, win::now_secs};
 
 fn agent(host: MemoryHost) {
     loop {
@@ -60,6 +67,15 @@ fn look() -> LookChoice {
 }
 
 fn main() {
+    let (ours, rune_args): (Vec<_>, Vec<_>) = std::env::args().skip(1).partition(|a| a == "--motion");
+    if !ours.is_empty() {
+        let options = Options {
+            lang: Lang::En,
+            look: look(),
+            ..Options::default()
+        };
+        return motion::run(options, rune_args);
+    }
     let host = match std::env::var("FOLIO_SAMPLE").as_deref() {
         Ok("cm") => MemoryHost::new(sample::cm_draft(), Policy::cm()),
         _ => MemoryHost::new(sample::document(), Policy::standalone()),

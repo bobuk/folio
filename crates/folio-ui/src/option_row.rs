@@ -4,12 +4,13 @@
 
 use folio_core::{Author, Block, Decision};
 use folio_look::Surface;
-use rune::{Color, El, col, el, row};
+use rune::{Color, El, Transition, col, el, row};
 
 use crate::agent;
 use crate::blockers::reason_key;
 use crate::icons;
 use crate::look::Look;
+use crate::motion::see;
 use crate::say::{label, text};
 use crate::win::Window;
 
@@ -30,29 +31,47 @@ pub(crate) fn letter(i: usize) -> String {
     }
 }
 
-/// The colour of what is in the circle.
-pub(crate) fn ink(on: bool, look: Look) -> Color {
-    if on { look.t.bg } else { look.k.c.text_base }
-}
-
-/// The circle of a row, with `inside` in its middle.
-pub(crate) fn circle(inside: El, on: bool, look: Look) -> El {
-    let size = look.page.text.body.line_px().max(CIRCLE);
-    let c = el()
-        .size(size, size)
-        .min_w(size)
-        .radius(size / 2.0)
-        .center()
-        .child(inside);
-    match on {
-        true => c.fill(look.page.choice),
-        false => c.border(1.2, look.k.c.text_muted),
+/// The colour of what is in a circle that is so full, from 0 to 1.
+pub(crate) fn ink(full: f32, look: Look) -> Color {
+    match full {
+        0.0 => look.k.c.text_base,
+        1.0 => look.t.bg,
+        part => look.k.c.text_base.mix(look.t.bg, part),
     }
 }
 
+/// The circle of a row, so full, with `inside` in its middle.
+pub(crate) fn circle(inside: El, full: f32, look: Look) -> El {
+    let size = look.page.text.body.line_px().max(CIRCLE);
+    let round = || el().size(size, size).min_w(size).radius(size / 2.0);
+    let c = round().center();
+    match full {
+        0.0 => c.border(1.2, look.k.c.text_muted).child(inside),
+        1.0 => c.fill(look.page.choice).child(inside),
+        part => {
+            let fill = round().absolute(0.0, 0.0).fill(look.page.choice);
+            c.border(1.2, look.k.c.text_muted)
+                .child(fill.scale(0.3 + 0.7 * part).opacity(part))
+                .child(inside)
+        }
+    }
+}
+
+/// How full the circle of the row `key` is, and whether the row has the box of the current answer:
+/// not while the box is on its way there.
+pub(crate) fn state(s: &Window, b: &Block, key: &str, chosen: bool) -> (f32, bool) {
+    let boxed = see::row_of(s, b).is_some_and(|row| row == key);
+    (
+        s.motion.fullness(key, chosen),
+        boxed && s.motion.seen.sliding(&b.id).is_none(),
+    )
+}
+
 /// A letter that is no part of the document's words.
-pub(crate) fn sign(i: usize, on: bool, look: Look) -> El {
-    label(letter(i)).font(look.page.text.small_strong).color(ink(on, look))
+pub(crate) fn sign(i: usize, full: f32, look: Look) -> El {
+    label(letter(i))
+        .font(look.page.text.small_strong)
+        .color(ink(full, look))
 }
 
 /// The box of a row: the look's for the current answer, the same room for the rest.
@@ -79,11 +98,17 @@ pub(crate) fn option_row(key: String, on: bool, circle: El, words: El, after: Op
     row_box(on, look).on(r).child(circle).child(words)
 }
 
-/// The list of the rows: their circles stand under the first letter of the question.
-pub(crate) fn list(b: &Block, look: Look, rows: Vec<El>) -> El {
+/// The list of the rows: their circles stand under the first letter of the question. The box of the
+/// current answer lies under them while it goes from row to row.
+pub(crate) fn list(s: &Window, b: &Block, look: Look, rows: Vec<El>) -> El {
     let space = &look.page.space;
     let out = look.page.option.padding[0].min(space.block_inset);
-    let c = col().key(format!("options-{}", b.id)).gap(space.tight).children(rows);
+    let sliding = s.motion.seen.sliding(&b.id).map(|[y, h]| {
+        let e = el().key(format!("box-{}", b.id)).absolute(0.0, y).w_full();
+        row_box(true, look).on(e).h(h).transition(Transition::none()).inert()
+    });
+    let c = col().key(format!("options-{}", b.id)).gap(space.tight);
+    let c = c.children(sliding).children(rows);
     row().w_full().child(c.grow(1.0).min_w(0.0).ml(-out))
 }
 
@@ -129,6 +154,6 @@ pub(crate) fn standing(s: &Window, b: &Block, dec: &Decision, look: Look) -> Opt
 }
 
 /// The circle of the own answer: a pencil.
-pub(crate) fn pencil(on: bool, look: Look) -> El {
-    circle(icons::ic(&icons::CHANGED, 12.0, ink(on, look)), on, look)
+pub(crate) fn pencil(full: f32, look: Look) -> El {
+    circle(icons::ic(&icons::CHANGED, 12.0, ink(full, look)), full, look)
 }

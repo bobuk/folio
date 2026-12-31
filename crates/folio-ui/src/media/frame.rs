@@ -21,6 +21,7 @@ use super::{MARGIN, Made, Reason, Source, code};
 use crate::blocks::WORDS;
 use crate::links::Link;
 use crate::look::Look;
+use crate::motion::Motion;
 use crate::picked::Drawn;
 use crate::say::{label, text};
 use crate::search::HIT;
@@ -432,7 +433,8 @@ pub(crate) fn overlay(s: &Window, cx: &mut Cx<Window>, look: Look) -> Option<El>
         .pixels(&p.pixels);
     let shown = shown.fill(look.k.c.bg_base);
     let (w, h) = cx.window_size();
-    let reduced = cx.is_reduced_motion();
+    // The kit's viewer springs or stands still: a soft window has no travel either.
+    let reduced = s.motion() != Motion::Lively;
     let preview = Preview::new(|s: &mut Window| &mut s.media.zoom, p.size, shown)
         .on_close(|s: &mut Window, tx: &mut Tx| s.close_picture(tx))
         .labels(

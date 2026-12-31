@@ -19,6 +19,7 @@ use crate::call::{Call, CallError, Calling};
 use crate::completion::CompletionDesk;
 use crate::look::Look;
 use crate::media::image::ImageFiles;
+use crate::motion::Motion;
 use crate::notifications::NotificationDesk;
 use crate::share::ShareDesk;
 use crate::tasks::TaskDesk;
@@ -178,6 +179,12 @@ pub trait Host: 'static {
     /// window asks on every draw, so keep it cheap; after a change call `notify`.
     fn restyle(&self, look: Look) -> Look {
         look
+    }
+    /// How much the window moves: transitions, the pen of an agent at work, finished words that come
+    /// in a wave. The window asks on every draw, so keep it cheap; after a change call `notify`. The
+    /// system's Reduce Motion is over it: the window is then [`Motion::Still`] whatever this says.
+    fn motion(&self) -> Motion {
+        Motion::Lively
     }
     /// The folder the document's relative paths start from (`src/x.rs:12` in the words): a
     /// press on one opens that file with the system's opener, unless the host's

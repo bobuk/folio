@@ -5,7 +5,7 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use folio_ui::{After, Completed, CompletionDesk, CompletionPanel, LookChoice, Saved, completion};
-use rune::Runtime;
+use rune::{Mods, Runtime};
 
 use super::*;
 
@@ -78,8 +78,23 @@ fn done_is_saved_then_the_window_closes_and_the_panel_stays(
     w.settle();
     // Nothing holds it, and that alone finishes nothing.
     assert!(!closes(&mut w) && !host.document().done() && panels.shown().is_empty());
-    finish(&mut w, by);
+    // It is saved with the press; then the window goes in 160 ms, and only then it closes.
+    match by {
+        By::Button => w.tap("done"),
+        By::Key => w.rt.key(rune::KeyEvent {
+            key: Key::Command('d'),
+            mods: Mods {
+                cmd: true,
+                ..Mods::default()
+            },
+        }),
+    }
+    w.frames(5);
     assert_eq!((host.document().done(), host.saves()), (true, 1));
+    let part = w.shown("kit-root");
+    assert!(part > 0.0 && part < 1.0, "{part}");
+    assert!(!closes(&mut w) && panels.shown().is_empty(), "it is still going");
+    w.frames(7);
     assert!(closes(&mut w));
     let want = Completed {
         title: Some("Tea for guests".into()),
@@ -98,7 +113,14 @@ fn a_failed_done_leaves_the_window_open_with_the_reason(
     let panels = Panels::over(&mut host);
     let mut w = opened(&host, close_on_done);
     host.breaks(Some("the disk is full"));
-    finish(&mut w, by);
+    match by {
+        By::Button => w.tap("done"),
+        By::Key => w.cmd(Key::Command('d')),
+    }
+    for _ in 0..15 {
+        w.frames(1);
+        assert_eq!(w.shown("kit-root"), 1.0, "it looks as if it went");
+    }
     assert!(w.words("done-error").contains("the disk is full"));
     assert!(!closes(&mut w) && !host.document().done() && panels.shown().is_empty());
     host.breaks(None);

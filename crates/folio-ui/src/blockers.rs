@@ -57,7 +57,7 @@ pub(crate) fn rows(s: &Window, look: Look) -> Vec<Row> {
                 if matches!(target, Target::Block(_)) {
                     (
                         name,
-                        b.and_then(|b| agent::rewrite_key(s, b)).unwrap_or("rewrite"),
+                        b.and_then(|b| agent::rewrite_key(s, b)).unwrap_or("rewrite_waits"),
                         true,
                     )
                 } else {

@@ -30,7 +30,7 @@ fn plain(doc: Document) -> Win {
         .init(move || Window::with_clock(h, Options::default(), clock))
         .headless_runtime(SIZE, Env::new(true, 1.0));
     rt.frame(0.0);
-    let mut w = Win { rt, host, t: 0.0 };
+    let mut w = Win { rt, host };
     w.settle();
     w
 }
@@ -43,7 +43,7 @@ fn the_window_has_the_parts_it_had() {
     let w = plain(sample::document());
     let keys = w.keys().into_iter();
     let now: Vec<_> = keys
-        .filter(|k| !k.starts_with("own-") && !k.starts_with("top-"))
+        .filter(|k| !["own-", "top-", "body-"].iter().any(|new| k.starts_with(new)))
         .collect();
     assert_eq!(now.join("\n"), before);
 }

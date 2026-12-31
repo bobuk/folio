@@ -5,8 +5,8 @@
 //! ([`crate::Host::restyle`]): its text, surfaces, spacing and colours.
 
 use folio_look::{MainButton, Mode, Page, Saved, ThemeId, Tokens};
-use rune::{Color, Cx, El, TextEdit, TextStyle, text_input};
-use rune_kit::{Button, ButtonSkin, ButtonVariant, Kit};
+use rune::{Color, Cx, El, TextEdit, TextStyle, Transition, el, text_input};
+use rune_kit::{Button, ButtonMetrics, ButtonSkin, ButtonVariant, BySize, ControlSize, Kit};
 
 use crate::texts::{self, Lang};
 use crate::win::Window;
@@ -50,6 +50,8 @@ pub struct Look {
     /// The text styles, surfaces and spacing of the page, and the colours of a choice and of the
     /// main button.
     pub page: Page,
+    /// How much of Done has its colour while it fills, from 0 to 1 ([`done_button`]).
+    pub filled: f32,
 }
 
 impl Look {
@@ -69,6 +71,7 @@ impl Look {
             gone: k.c.danger.fg,
             new: k.c.success.fg,
             page: Page::of(t, k),
+            filled: 1.0,
         }
     }
 
@@ -121,34 +124,55 @@ pub fn main_button(label: impl Into<String>, look: Look) -> Button {
     }
 }
 
-/// The button that finishes the document: in colour once nothing holds it, grey before. A host with
-/// an action of its own ([`crate::Parts::action`]) draws it with this one.
+/// The button that finishes the document: in colour once nothing holds it, grey before. When that
+/// goes, the colour fills it from the left ([`Look::filled`]). A host with an action of its own
+/// ([`crate::Parts::action`]) draws it with this one.
 pub fn done_button(label: impl Into<String>, ready: bool, look: Look) -> Button {
-    let m = match (ready, look.page.main) {
-        (true, Some(m)) => m,
-        (true, None) => MainButton {
-            fill: look.accent,
-            ink: look.t.bg,
-        },
-        (false, _) => MainButton {
-            fill: look.t.fg.alpha(if look.dark() { 0.12 } else { 0.08 }),
-            ink: look.k.c.text_base,
+    let full = look.page.main.unwrap_or(MainButton {
+        fill: look.accent,
+        ink: look.t.bg,
+    });
+    let grey = MainButton {
+        fill: look.t.fg.alpha(if look.dark() { 0.12 } else { 0.08 }),
+        ink: look.k.c.text_base,
+    };
+    let part = if ready { look.filled } else { 0.0 };
+    let m = match part {
+        0.0 => grey,
+        1.0 => full,
+        part => MainButton {
+            fill: grey.fill,
+            ink: grey.ink.mix(full.ink, part),
         },
     };
     let over = m.fill.mix(look.t.fg, 0.12);
-    Button::new(label)
-        .variant(ButtonVariant::Neutral)
-        .skin_with(move |s| ButtonSkin {
-            fill: m.fill,
-            hover: over,
-            pressed: over,
-            ink: m.ink,
-            icon: m.ink,
-            sheen: None,
-            ring: None,
-            shadows: Vec::new(),
-            ..s
-        })
+    let b = Button::new(label);
+    let size = |all: BySize<ButtonMetrics>| all.get(ControlSize::Regular);
+    let radius = size(look.k.metrics.button.unwrap_or_else(|| ButtonMetrics::kit(look.k))).radius;
+    let b = match part > 0.0 && part < 1.0 {
+        true => b.leading(
+            el().key("done-fill")
+                .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+                .radius(radius)
+                .fill(full.fill)
+                .origin(0.0, 0.5)
+                .scale_xy(part, 1.0)
+                .transition(Transition::none())
+                .inert(),
+        ),
+        false => b,
+    };
+    b.variant(ButtonVariant::Neutral).skin_with(move |s| ButtonSkin {
+        fill: m.fill,
+        hover: over,
+        pressed: over,
+        ink: m.ink,
+        icon: m.ink,
+        sheen: None,
+        ring: None,
+        shadows: Vec::new(),
+        ..s
+    })
 }
 
 #[cfg(test)]

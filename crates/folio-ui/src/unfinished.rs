@@ -451,7 +451,7 @@ impl Window {
         if self.kept.unsaved.is_empty() && self.kept.undropped.is_empty() {
             return false;
         }
-        tx.wake_after(std::time::Duration::from_secs(5));
+        self.tick_in(5.0, tx);
         if self.kept.tried == self.now {
             return false;
         }

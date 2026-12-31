@@ -2,16 +2,22 @@
 //! that copies a request when the agent has to be called back, and the state of each choice on
 //! its decision. The states are [`crate::status`]'s.
 
+use std::collections::BTreeSet;
+
 use folio_core::{Author, Block, Decision, Document};
 use rune::{El, Tx, row};
 use rune_kit::{Button, ButtonVariant, ControlSize};
 
 use crate::call;
 use crate::look::Look;
+use crate::motion::Effect;
 use crate::say::text;
 use crate::status::{self, Line, Step};
 use crate::texts;
 use crate::win::Window;
+
+/// How far a new note rises to its place.
+pub(crate) const NOTE: f32 = 6.0;
 
 /// A block as the person knows it: its heading, its question, else its id. `short`: where code and
 /// diagrams are drawn, only the first line of a question with them ([`brief`]).
@@ -100,20 +106,22 @@ pub fn line(s: &Window, look: Look) -> Option<El> {
     };
     let why = calls.then(|| call::failure_words(s, look)).flatten();
     let color = if calls { look.holds } else { k.c.text_muted };
+    // A run that starts or stops is no work, nor is a program that only listens.
+    let works = matches!(l, Some(Line::Working { .. } | Line::Busy(_)))
+        && matches!(run, None | Some(call::Run::Working))
+        && status::at_work(&s.snap.agent, s.now);
+    let words = text(why.unwrap_or(words)).font(ty.small).color(color).wrap().shrink();
+    let words = s
+        .motion
+        .come(Effect::Note, "agent-words", words.key("agent-words"), [0.0, NOTE]);
     let mut r = row()
         .key("agent-line")
         .min_w(0.0)
         .shrink()
         .gap(space.inline)
         .items_center()
-        .child(
-            text(why.unwrap_or(words))
-                .font(ty.small)
-                .color(color)
-                .wrap()
-                .shrink()
-                .key("agent-words"),
-        );
+        .children(works.then(|| s.motion.pen("agent-pen", look)))
+        .child(words);
     if run.is_some_and(|r| r != call::Run::Stopping) {
         r = r.child(call::stop_button(look));
     }
@@ -155,14 +163,29 @@ pub fn step(s: &Window, b: &Block, dec: &Decision, look: Look) -> Option<El> {
     )
 }
 
-/// The key of the words on a block marked `rewrite`, or of one the agent rewrites. Where the
-/// host follows no choices, the mark alone means a rewrite, as in CM.
+/// The key of the words on a block the agent writes anew now, or on one marked `rewrite`: the mark
+/// alone says that the block waits for it, not that anybody writes.
 pub fn rewrite_key(s: &Window, b: &Block) -> Option<&'static str> {
-    if status::rewriting(&s.snap.agent, s.now).contains(&b.id) {
+    if writes(s).contains(&b.id) {
         return Some("rewrite");
     }
-    b.rewrite
-        .then(|| if s.path().is_some() { "rewrite_waits" } else { "rewrite" })
+    b.rewrite.then_some("rewrite_waits")
+}
+
+/// The blocks the agent writes anew now, by its own fresh word.
+pub fn writes(s: &Window) -> BTreeSet<String> {
+    match s.snap.document.done() {
+        true => BTreeSet::new(),
+        false => status::rewriting(&s.snap.agent, s.now),
+    }
+}
+
+/// The note of the agent's work on the line of the window.
+pub fn note(s: &Window) -> Option<String> {
+    match s.agent_line()? {
+        Line::Working { note, .. } if status::at_work(&s.snap.agent, s.now) => Some(note),
+        _ => None,
+    }
 }
 
 /// The request the person gives to the agent.

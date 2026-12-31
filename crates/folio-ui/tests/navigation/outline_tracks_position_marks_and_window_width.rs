@@ -280,6 +280,19 @@ fn an_outline_over_the_text_is_closed_for_good_when_the_window_grows_wide() {
     assert!(!w.has("outline-panel"), "the outline opened by itself");
 }
 
+/// The outline comes from the edge of the window in 180 ms, with the focus in it from the first
+/// frame.
+fn opens(w: &mut Win, panel: &str) {
+    w.tap("nav-outline");
+    w.frames(3);
+    let ([x, ..], part) = w.rt.presented(panel).unwrap();
+    assert!(part > 0.0 && part < 1.0, "{part}");
+    assert!(w.focus().is_some_and(|k| k.starts_with("outline-")), "{:?}", w.focus());
+    w.frames(9);
+    assert_eq!(w.shown(panel), 1.0);
+    assert!(w.rect(panel)[0] > x && w.rests());
+}
+
 /// At 1140 pt the text leaves a margin for the rows; at any width a closed outline stays closed.
 #[test]
 fn the_rows_stand_in_the_margin_from_1140_and_no_width_opens_a_closed_outline() {
@@ -299,6 +312,9 @@ fn the_rows_stand_in_the_margin_from_1140_and_no_width_opens_a_closed_outline() 
         );
     }
     let column = w.rect("column");
+    opens(&mut w, "outline");
+    assert_eq!(w.rect("column"), column, "the text moved with it");
+    w.shift_cmd('o');
     w.shift_cmd('o');
     assert_eq!(shown(&w), (true, false));
     assert_eq!(w.rect("column"), column, "the outline moved the text");
@@ -310,8 +326,52 @@ fn the_rows_stand_in_the_margin_from_1140_and_no_width_opens_a_closed_outline() 
         assert_eq!(shown(&w), (false, false), "{size:?}");
     }
     resize(&mut w, below);
-    w.shift_cmd('o');
+    opens(&mut w, "outline-panel");
     assert_eq!(shown(&w), (false, true));
+}
+
+/// The way to a block takes 220 ms and its light goes within 320; the wheel takes the page at once.
+#[test]
+fn the_page_goes_to_a_block_and_the_wheel_takes_it_from_the_way() {
+    let offset = |w: &Win| w.rt.scroll_offset_f64("page").unwrap().1;
+    let fill_of = |w: &Win, key: &str| {
+        let els = w.rt.elements();
+        els.iter().find(|e| e.key.as_deref() == Some(key)).unwrap().fill.a
+    };
+    let fill = |w: &Win| fill_of(w, "block-c");
+    let mut w = outlined(long(), Policy::standalone());
+    w.tap("outline-block-c");
+    w.frames(4);
+    let on_way = offset(&w);
+    assert_eq!(current(&w), "outline-block-c", "the outline shows the end of the way");
+    assert_eq!(w.focus().as_deref(), Some("block-c"));
+    assert!(fill(&w) > 0.0);
+    w.frames(12);
+    let there = offset(&w);
+    assert!(on_way > 0.0 && on_way < there, "{on_way} of {there}");
+    assert!((w.top("block-c") - w.rect("page")[1] - 12.0).abs() < 1.0);
+    w.frames(6);
+    assert_eq!((fill(&w), offset(&w)), (0.0, there));
+    assert!(w.rests());
+
+    w.tap("outline-block-a");
+    w.frames(4);
+    let [x, y, width, height] = w.rect("page");
+    let before = offset(&w);
+    w.rt.wheel(x + width / 2.0, y + height / 2.0, -40.0);
+    w.frames(2);
+    assert_eq!(fill_of(&w, "block-a"), 0.0, "the light goes with the way");
+    w.ms(600);
+    let after = offset(&w);
+    assert!(
+        after > 100.0 && after < there && after >= before - 60.0,
+        "{before}, {after}"
+    );
+    assert_eq!(
+        w.focus().as_deref(),
+        Some("block-a"),
+        "the focus stays where the person went"
+    );
 }
 
 #[rstest]

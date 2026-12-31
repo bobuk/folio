@@ -2,6 +2,7 @@
 //! and follow their links, also with the comparison open.
 
 use folio_core::{Kind, PartKind};
+use rstest::rstest;
 use rune::{Key, Mods};
 
 use super::*;
@@ -122,4 +123,42 @@ fn the_mark_is_a_control_for_the_keyboard() {
     assert!(w.has("compare-a"));
     w.key(Key::Enter, Mods::default());
     assert!(!w.has("compare-a"));
+}
+
+/// A block written anew: a line, or a page of words.
+#[rstest]
+#[case::short("Three new words.")]
+#[case::long(&"Many more new words of a long block. ".repeat(60))]
+fn the_words_the_agent_wrote_come_in_one_wave_of_half_a_second_and_can_be_copied_at_once(#[case] text: &str) {
+    let text = text.trim();
+    let host = MemoryHost::new(
+        doc(vec![text_block("a", "Old."), text_block("b", "Below.")]),
+        Policy::standalone(),
+    );
+    let mut w = open(host.clone(), None, SIZE);
+    w.settle();
+    assert!(w.rests(), "what is there at first is not played");
+    let new = doc(vec![text_block("a", text), text_block("b", "Below.")]);
+    host.set_document(new.clone());
+    w.frames(1);
+    assert_eq!(said(&w, "md-a"), text, "the whole text is there in the first frame");
+    w.rt.update(|_, tx| tx.select_all_text("md-a"));
+    w.frames(1);
+    assert_eq!(w.rt.selected_text().as_deref(), Some(text), "and can be selected");
+    w.rt.update(|_, tx| tx.clear_text_selection());
+    let whole = w.rect("md-a");
+
+    w.ms(330);
+    let late = w.pixels("md-a");
+    assert_eq!(w.rect("md-a"), whole, "the words have their place from the start");
+    w.ms(250);
+    let end = w.pixels("md-a");
+    assert_ne!(late, end, "the last words come at the end of the half second");
+    assert!(w.rests());
+    w.ms(300);
+    assert!(w.pixels("md-a") == end, "it is over");
+    // The same document again, and a change of another block: nothing is played twice.
+    host.set_document(new);
+    w.frames(3);
+    assert!(w.rests() && w.pixels("md-a") == end);
 }
